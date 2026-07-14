@@ -135,20 +135,20 @@ class GerenciadorComEscopoDeUnidade(models.Manager):
 
 ### 5.2 Snapshot (ADR-002)
 No momento do checkout, `criar_pedido` **copia** nome e preço para os campos `_snapshot`.
-`OrderItem.product` é FK **só para rastreio** — nunca para ler preço depois.
+`ItemPedido.produto` é FK **só para rastreio** — nunca para ler preço depois.
 
 ### 5.3 Máquina de estados (orders)
 Transições declaradas como dado; toda transição carrega com `select_for_update` (dois
 cliques simultâneos no painel não geram transição dupla) e grava um `OrderEvent`.
 
 ```python
-TRANSICOES = {
-    ("criado", "confirmado"), ("criado", "cancelado"),
-    ("confirmado", "em_preparo"), ("confirmado", "cancelado"),
-    ("em_preparo", "pronto"), ("em_preparo", "cancelado"),
+TRANSICOES_OPERACIONAIS = {
+    ("confirmado", "em_preparo"),
+    ("em_preparo", "pronto"),
     ("pronto", "concluido"),
 }
-# NÃO existe estado "aguardando_pagamento": é Order=criado + Payment=pendente.
+# criado -> confirmado pertence somente ao futuro contrato de pagamento online.
+# Cancelar estado pago aguarda a integração de estorno; não criar atalho manual.
 ```
 
 ### 5.4 Adaptador de serviço externo
@@ -216,7 +216,7 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 ## 9. Convenções rápidas
 
 - Idioma do código: **português** nos identificadores de domínio (`criar_pedido`,
-  `preco_vigente`, `transicionar_status`) — mantenha a consistência com o modelo.
+  `obter_produto_publico`, `transicionar_pedido`) — mantenha a consistência com o modelo.
 - `codigo_publico` do pedido é **token aleatório** (`secrets.token_urlsafe(8)`), nunca o
   id do banco — o id na URL pública vaza pedidos de terceiros por enumeração.
 - Numeração `BH-042`: sequencial por unidade/dia via `OrderSequence` +

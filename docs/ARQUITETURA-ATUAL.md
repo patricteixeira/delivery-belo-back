@@ -102,17 +102,25 @@ Define:
 - `AdicionalItemPedido`: snapshot de cada opção escolhida;
 - `EventoPedido`: linha do tempo auditável;
 - `SequenciaPedido`: contador diário protegido por lock por unidade;
-- `servicos.py`: validação e criação transacional com todos os cálculos no servidor.
+- `servicos.py`: criação transacional, máquina de estados e autorização operacional.
 
 O serviço relê o produto no cardápio público da unidade no instante da criação, valida
 os grupos de adicionais e persiste todos os snapshots em uma transação. O banco protege
 valores não negativos, quantidade positiva, estados e tipos válidos, unicidade da
 sequência e a equação `total = subtotal - desconto + taxa_entrega`.
 
+As transições humanas implementadas são `confirmado -> em_preparo -> pronto ->
+concluido`. Elas bloqueiam a linha, exigem usuário e vínculo ativos com a unidade e
+gravam um evento na mesma transação. A confirmação de `criado` continua reservada ao
+futuro pagamento online. Cancelamento humano só alcança pedido `criado` e exige gerente
+ou administrador com motivo; estados já confirmados aguardam o futuro contrato de
+estorno.
+
 O domínio não possui view nem serializador nesta etapa. Consequentemente, ainda não
-existe endpoint de checkout ou acompanhamento. O Django Admin permite consulta, mas
-bloqueia criação, alteração e exclusão dos registros transacionais. O contrato interno
-completo está em [`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md).
+existe endpoint de checkout, acompanhamento ou operação do painel. O Django Admin
+permite consulta, mas bloqueia criação, alteração e exclusão dos registros
+transacionais. O contrato interno completo está em
+[`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md).
 
 ## Isolamento estrutural
 
@@ -253,8 +261,8 @@ erDiagram
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
-- A criação de pedidos existe como serviço interno; checkout público, acompanhamento e
-  transições operacionais ainda não estão implementados.
+- Criação e transições de pedidos existem como serviços internos; checkout público,
+  acompanhamento e endpoints do painel ainda não estão implementados.
 - O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
   aguardam confirmação antes da carga, sem inferência de conteúdo.
 - Painel, mensagens, promoções e relatórios pertencem a incrementos futuros.

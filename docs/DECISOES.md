@@ -45,6 +45,16 @@ em registros operacionais sem pagamento possível.
 O estado inicial é `criado`. O Django Admin é somente leitura para pedidos, itens,
 adicionais, eventos e sequências; ele não é um caminho alternativo de confirmação.
 
+## Operação e confirmação são fronteiras distintas
+
+Pessoas operadoras podem avançar apenas `confirmado -> em_preparo -> pronto ->
+concluido`, sempre com vínculo ativo na unidade. `criado -> confirmado` não pertence ao
+fluxo humano e permanece reservado à futura confirmação online.
+
+Gerente ou administrador pode cancelar manualmente um pedido ainda `criado`, com motivo
+auditável. Cancelar estados já confirmados fica bloqueado até existir o contrato de
+estorno do pagamento; a implementação não simula essa dependência.
+
 ## Material de cardápio recebido
 
 O PDF do cardápio de BH é preservado como fonte visual. Nomes, descrições, preços e

@@ -9,7 +9,13 @@ from django.utils import timezone
 
 from cardapio.models import Adicional, Produto
 from cardapio.servicos import obter_produto_publico
-from unidades.models import ModoFrete, Unidade
+from contas.models import Usuario
+from unidades.models import (
+    ModoFrete,
+    PapelUsuarioUnidade,
+    Unidade,
+    VinculoUsuarioUnidade,
+)
 from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
 
 from .models import (
@@ -30,6 +36,28 @@ CAMPOS_OBRIGATORIOS_ENDERECO = {
     "bairro",
     "cidade",
 }
+TRANSICOES_OPERACIONAIS = frozenset(
+    {
+        (EstadoPedido.CONFIRMADO, EstadoPedido.EM_PREPARO),
+        (EstadoPedido.EM_PREPARO, EstadoPedido.PRONTO),
+        (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO),
+    }
+)
+PAPEIS_OPERACIONAIS = frozenset(PapelUsuarioUnidade.values)
+PAPEIS_QUE_CANCELAM = frozenset(
+    {
+        PapelUsuarioUnidade.ADMIN_GERAL,
+        PapelUsuarioUnidade.GERENTE_UNIDADE,
+    }
+)
+ESTADOS_DEPENDENTES_DE_ESTORNO = frozenset(
+    {
+        EstadoPedido.CONFIRMADO,
+        EstadoPedido.EM_PREPARO,
+        EstadoPedido.PRONTO,
+        EstadoPedido.CONCLUIDO,
+    }
+)
 
 
 class ItemPedidoInvalido(ValueError):
@@ -56,6 +84,26 @@ class ConfiguracaoFreteInvalida(ValueError):
     pass
 
 
+class PedidoOperacionalNaoEncontrado(LookupError):
+    pass
+
+
+class PermissaoOperacionalNegada(PermissionError):
+    pass
+
+
+class TransicaoPedidoInvalida(ValueError):
+    pass
+
+
+class MotivoCancelamentoObrigatorio(ValueError):
+    pass
+
+
+class CancelamentoAguardaPagamento(ValueError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class ItemSolicitado:
     produto_id: int
@@ -76,6 +124,68 @@ class ItemCalculado:
     adicionais: tuple[AdicionalCalculado, ...]
     observacao: str
     total: Decimal
+
+
+@transaction.atomic
+def transicionar_pedido(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    para_estado: str,
+    ator: Usuario,
+) -> Pedido:
+    pedido = _bloquear_pedido(pedido_id, unidade)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    de_estado = pedido.estado
+
+    if (de_estado, para_estado) == (EstadoPedido.CRIADO, EstadoPedido.CONFIRMADO):
+        raise TransicaoPedidoInvalida(
+            "A confirmação depende do futuro pagamento online e não pode ser manual."
+        )
+    if (de_estado, para_estado) not in TRANSICOES_OPERACIONAIS:
+        raise TransicaoPedidoInvalida(
+            f"A transição de {de_estado} para {para_estado} não é permitida."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=para_estado,
+        ator=ator,
+        tipo_evento="estado_alterado",
+    )
+    return pedido
+
+
+@transaction.atomic
+def cancelar_pedido(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    ator: Usuario,
+    motivo: str,
+) -> Pedido:
+    pedido = _bloquear_pedido(pedido_id, unidade)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
+    motivo_normalizado = motivo.strip()
+    if not motivo_normalizado:
+        raise MotivoCancelamentoObrigatorio("O motivo do cancelamento é obrigatório.")
+    if pedido.estado in ESTADOS_DEPENDENTES_DE_ESTORNO:
+        raise CancelamentoAguardaPagamento(
+            "O cancelamento deste estado depende do futuro estorno online."
+        )
+    if pedido.estado != EstadoPedido.CRIADO:
+        raise TransicaoPedidoInvalida(
+            f"A transição de {pedido.estado} para cancelado não é permitida."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.CANCELADO,
+        ator=ator,
+        tipo_evento="pedido_cancelado",
+        detalhes={"motivo": motivo_normalizado},
+    )
+    return pedido
 
 
 @transaction.atomic
@@ -358,3 +468,49 @@ def _persistir_itens(
                 for adicional_calculado in item_calculado.adicionais
             ]
         )
+
+
+def _bloquear_pedido(pedido_id: int, unidade: Unidade) -> Pedido:
+    try:
+        return Pedido.objetos.por_unidade(unidade).select_for_update().get(id=pedido_id)
+    except Pedido.DoesNotExist as erro:
+        raise PedidoOperacionalNaoEncontrado("Pedido não encontrado.") from erro
+
+
+def _validar_permissao_operacional(
+    ator: Usuario,
+    unidade: Unidade,
+    papeis_permitidos: frozenset[str],
+) -> None:
+    possui_vinculo = VinculoUsuarioUnidade.objects.filter(
+        usuario_id=ator.pk,
+        usuario__is_active=True,
+        unidade=unidade,
+        ativo=True,
+        papel__in=papeis_permitidos,
+    ).exists()
+    if not possui_vinculo:
+        raise PermissaoOperacionalNegada(
+            "O usuário não possui permissão ativa para operar esta unidade."
+        )
+
+
+def _alterar_estado_e_registrar_evento(
+    *,
+    pedido: Pedido,
+    para_estado: str,
+    ator: Usuario,
+    tipo_evento: str,
+    detalhes: dict | None = None,
+) -> None:
+    de_estado = pedido.estado
+    pedido.estado = para_estado
+    pedido.save(update_fields=["estado", "atualizado_em"])
+    EventoPedido.objects.create(
+        pedido=pedido,
+        tipo=tipo_evento,
+        de_estado=de_estado,
+        para_estado=para_estado,
+        ator=ator,
+        detalhes=detalhes or {},
+    )

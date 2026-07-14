@@ -19,6 +19,8 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - informações públicas de atendimento, frete e estimativas da unidade;
 - domínio interno de pedidos com recálculo no servidor, snapshots financeiros,
   numeração diária por unidade, frete e primeiro evento de auditoria;
+- máquina de estados operacional com lock transacional, autorização por vínculo e
+  eventos para cada mudança;
 - pedidos e histórico disponíveis no Django Admin somente para consulta, sem alteração
   manual de estado;
 - relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
@@ -218,13 +220,12 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. implementar e testar as transições operacionais do pedido, sem confirmação manual
-   do estado `criado`;
-2. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
+1. construir autenticação por sessão, bootstrap de CSRF e contratos administrativos;
+2. expor as transições operacionais no painel com autorização HTTP por unidade;
+3. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
    publicar agora um fluxo incompleto;
-3. transcrever o cardápio de BH após resolver os pontos de observação com a
+4. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
-4. construir autenticação operacional e os contratos do painel;
 5. integrar serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.
