@@ -16,6 +16,7 @@ A fundação executável está pronta:
 - domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
+- informações públicas de atendimento, frete e estimativas da unidade;
 - relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
   de seleção também garantidos por constraints do banco;
 - administração interna para usuários, unidades e cardápio;
@@ -100,6 +101,15 @@ GET /api/unidades/{slug_unidade}/produtos/{produto_id}/
 As rotas são públicas, mas retornam somente unidades, categorias, produtos e adicionais
 publicáveis. O contrato completo está em
 [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md).
+
+### Informações públicas da unidade
+
+```http
+GET /api/unidades/{slug_unidade}/informacoes/
+```
+
+A resposta informa retirada, entrega, frete e tempos estimados sem expor identificadores
+operacionais. Consulte [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md).
 
 ## Desenvolvimento por TDD
 
@@ -193,6 +203,7 @@ copiado para arquivos versionados.
 | [`docs/DECISOES.md`](docs/DECISOES.md) | decisões vigentes e precedência documental |
 | [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
 | [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
+| [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
@@ -201,11 +212,10 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. expor informações públicas de atendimento da unidade;
+1. construir pedidos e seus snapshots financeiros, sem integrar pagamento;
 2. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
-3. construir pedidos e seus snapshots financeiros;
-4. construir autenticação operacional e os contratos do painel;
-5. integrar serviços externos somente nas fases específicas.
+3. construir autenticação operacional e os contratos do painel;
+4. integrar serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.

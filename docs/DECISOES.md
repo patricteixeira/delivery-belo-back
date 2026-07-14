@@ -53,6 +53,11 @@ relatórios comparativos.
 O endpoint de diagnóstico é `GET /api/saude/`. Campos e estados da resposta usam
 português: `estado`, `banco_dados`, `ok` e `indisponivel`.
 
+As informações públicas da unidade usam
+`GET /api/unidades/{slug_unidade}/informacoes/`. Somente configuração de atendimento,
+frete e estimativas é exposta; identificadores operacionais e dados da equipe não fazem
+parte do contrato.
+
 O cardápio público usa `GET /api/unidades/{slug_unidade}/cardapio/` e
 `GET /api/unidades/{slug_unidade}/produtos/{produto_id}/`. Recursos não publicados ou de
 outra unidade devolvem o mesmo erro `NAO_ENCONTRADO` para não revelar dados internos.

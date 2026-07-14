@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
 
 from unidades.models import Unidade
+from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
 
 from .models import Adicional, Categoria, GrupoAdicional, Produto
 
@@ -16,10 +17,6 @@ class ValorMonetarioInvalido(ValueError):
 
 
 class LimitesDeSelecaoInvalidos(ValueError):
-    pass
-
-
-class RecursoPublicoNaoEncontrado(LookupError):
     pass
 
 
@@ -95,7 +92,7 @@ def criar_adicional(
 def consultar_cardapio_publico(
     slug_unidade: str,
 ) -> tuple[Unidade, QuerySet[Categoria]]:
-    unidade = _obter_unidade_publica(slug_unidade)
+    unidade = obter_unidade_publica(slug_unidade)
     produtos_publicos = _produtos_publicos_da_unidade(unidade)
 
     # O queryset explícito preserva o escopo também durante o prefetch do Django.
@@ -117,7 +114,7 @@ def consultar_cardapio_publico(
 
 
 def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
-    unidade = _obter_unidade_publica(slug_unidade)
+    unidade = obter_unidade_publica(slug_unidade)
     adicionais_publicos = Adicional.objetos.por_unidade(unidade).filter(disponivel=True)
     grupos_publicos = (
         GrupoAdicional.objetos.por_unidade(unidade)
@@ -181,13 +178,6 @@ def _produtos_publicos_da_unidade(unidade: Unidade) -> QuerySet[Produto]:
         .annotate(possui_grupo_inviavel=Exists(grupos_inviaveis))
         .filter(possui_grupo_inviavel=False)
     )
-
-
-def _obter_unidade_publica(slug_unidade: str) -> Unidade:
-    try:
-        return Unidade.objects.get(slug=slug_unidade, ativo=True)
-    except Unidade.DoesNotExist as erro:
-        raise RecursoPublicoNaoEncontrado from erro
 
 
 def _garantir_pertencimento(unidade: Unidade, recurso, nome_recurso: str) -> None:

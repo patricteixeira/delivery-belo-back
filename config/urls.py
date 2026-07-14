@@ -2,12 +2,18 @@ from django.contrib import admin
 from django.urls import path
 
 from cardapio.visoes import detalhar_produto_publico, listar_cardapio_publico
+from unidades.visoes import detalhar_informacoes_publicas_unidade
 
 from .visoes import informar_saude
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/saude/", informar_saude, name="saude"),
+    path(
+        "api/unidades/<slug:slug_unidade>/informacoes/",
+        detalhar_informacoes_publicas_unidade,
+        name="informacoes-publicas-unidade",
+    ),
     path(
         "api/unidades/<slug:slug_unidade>/cardapio/",
         listar_cardapio_publico,

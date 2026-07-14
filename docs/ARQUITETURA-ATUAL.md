@@ -49,9 +49,16 @@ Define:
 - `VinculoUsuarioUnidade`: relação entre equipe e unidade;
 - `PapelUsuarioUnidade`: `admin_geral`, `gerente_unidade` e `atendente`;
 - `ModeloComEscopoDeUnidade`: base abstrata para dados operacionais;
-- `GerenciadorComEscopoDeUnidade`: porta obrigatória para consultas isoladas.
+- `GerenciadorComEscopoDeUnidade`: porta obrigatória para consultas isoladas;
+- `servicos.py`: resolução reutilizável de unidade pública ativa;
+- `serializadores.py` e `visoes.py`: contrato público de atendimento.
 
 O vínculo entre um usuário e uma unidade é único no banco.
+
+`GET /api/unidades/{slug_unidade}/informacoes/` devolve modos de atendimento, frete e
+tempos estimados. Identificador de WhatsApp, ativação interna, timestamps e dados da
+equipe não atravessam essa fronteira. O contrato está em
+[`API-UNIDADES.md`](API-UNIDADES.md).
 
 ### `cardapio`
 
@@ -173,7 +180,6 @@ erDiagram
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
-- Informações públicas de atendimento da unidade ainda não possuem endpoint.
 - O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
   aguardam confirmação antes da carga, sem inferência de conteúdo.
 - Pedidos, painel, mensagens, promoções e relatórios pertencem a incrementos futuros.

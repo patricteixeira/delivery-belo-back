@@ -241,7 +241,7 @@ o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
 
 | Método | Rota | Faz |
 |--------|------|-----|
-| GET | `/api/{unit}/info` | modos aceitos, frete e tempos estimados (exibir antes do checkout) |
+| GET | `/api/unidades/{slug_unidade}/informacoes/` | modos aceitos, frete e tempos estimados (exibir antes do checkout) |
 | GET | `/api/unidades/{slug_unidade}/cardapio/` | categorias + produtos disponíveis, preço vigente resolvido |
 | GET | `/api/unidades/{slug_unidade}/produtos/{produto_id}/` | produto com grupos de adicionais |
 | POST | `/api/{unit}/coupons/validate` | valida cupom contra o carrinho |
@@ -365,7 +365,7 @@ para uma pessoa manter. Migrar depois não toca o domínio.
 O frete é config viva da `Unit` (`fixo`/`por_faixa`/`gratis`), calculado pelo servidor no
 checkout e **copiado** para `Order.taxa_entrega`. A Proposta promete frete configurável
 mas exclui cálculo por distância. O frontend nunca decide o frete; exibe o que
-`GET /api/{unit}/info` informa e o servidor recalcula.
+`GET /api/unidades/{slug_unidade}/informacoes/` informa e o servidor recalcula.
 
 ### ADR-007 — Retenção e anonimização de dados pessoais (LGPD)
 Dados pessoais vivem só no pedido (`cliente_nome`, `cliente_telefone`, `endereco`) e no
