@@ -21,3 +21,12 @@ Todo código de aplicação segue Red, Green, Refactor:
 
 Toda correção de bug começa por um teste que reproduz a falha. Testes devem verificar
 comportamento, não detalhes internos de implementação.
+
+## Linguagem do código
+
+Domínio, módulos, funções, variáveis, campos, estados, payloads e rotas próprias usam
+português brasileiro claro. Identificadores não usam acentos; comentários, mensagens e
+documentação usam acentuação correta em UTF-8. Convenções impostas por Python, Django,
+DRF, bibliotecas e protocolos externos permanecem no formato original quando necessário.
+
+O mesmo conceito deve ter o mesmo nome no domínio, API, banco, testes e documentação.

@@ -19,3 +19,7 @@ serão tratadas posteriormente.
 ## Desenvolvimento
 
 TDD é obrigatório para todo código de aplicação. O ciclo é Red, Green, Refactor.
+
+O código e os contratos próprios usam português brasileiro e a linguagem do domínio.
+Identificadores são escritos sem acentos; comentários e documentação usam UTF-8 com
+acentuação correta. Nomes técnicos impostos pelo ecossistema permanecem convencionais.
