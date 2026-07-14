@@ -24,7 +24,6 @@ O domínio atual implementa:
 Ainda não existem:
 
 - rota HTTP de checkout ou acompanhamento;
-- endpoint HTTP para as transições operacionais;
 - cupom aplicado, embora o campo de snapshot já preserve a fronteira;
 - pagamento, gateway, Pix, webhook, estorno ou confirmação manual.
 
@@ -128,6 +127,27 @@ será implementado junto do domínio de pagamentos.
 Toda alteração grava `de_estado`, `para_estado`, ator e tipo do evento dentro da mesma
 transação. O cancelamento também registra o motivo normalizado em `detalhes`.
 
+## API administrativa
+
+A camada HTTP expõe a fila e as mutações sem duplicar regras nas views:
+
+```text
+GET   /api/administracao/unidades/{slug_unidade}/pedidos/
+PATCH /api/administracao/unidades/{slug_unidade}/pedidos/{pedido_id}/estado/
+```
+
+A fila padrão consulta somente `confirmado`, `em_preparo` e `pronto`, em ordem FIFO. O
+filtro aceita também `criado`, mas não transforma o polling em consulta histórica sem
+paginação. Itens e adicionais são carregados com prefetch e serializados a partir dos
+snapshots; o cardápio atual não participa da leitura.
+
+A permission class resolve a unidade ativa e revalida o vínculo. A mutação exige sessão
+e CSRF e delega a `alterar_estado_pedido`, que encaminha para `transicionar_pedido` ou
+`cancelar_pedido`. As respostas contêm dados pessoais e, por isso, usam `no-store`.
+
+O contrato JSON e os erros estão em
+[`API-PEDIDOS-ADMINISTRATIVOS.md`](API-PEDIDOS-ADMINISTRATIVOS.md).
+
 ## Consulta por unidade
 
 `Pedido` herda de `ModeloComEscopoDeUnidade`:
@@ -148,3 +168,7 @@ rollback, constraint do total e imutabilidade operacional no Admin.
 `tests/test_transicoes_pedido.py` cobre o fluxo operacional completo, permissões,
 usuários e vínculos inativos, isolamento por unidade, confirmação manual proibida,
 saltos e repetições inválidos, cancelamento com motivo e a fronteira de estorno futuro.
+
+`tests/test_api_pedidos_administrativos.py` cobre sessão, CSRF, fila FIFO, filtros,
+snapshots, cache, vínculo ativo, isolamento entre unidades, transições HTTP e
+cancelamento por papel.

@@ -15,6 +15,12 @@ class CredenciaisInvalidasApi(APIException):
     default_code = "credenciais_invalidas"
 
 
+class TransicaoPedidoInvalidaApi(APIException):
+    status_code = 409
+    default_detail = "Transição de estado não permitida."
+    default_code = "transicao_invalida"
+
+
 def tratar_excecao_api(excecao, contexto):
     resposta = exception_handler(excecao, contexto)
     if resposta is None:
@@ -47,6 +53,8 @@ def tratar_excecao_api(excecao, contexto):
 def _traduzir_excecao(excecao, status_http: int) -> tuple[str, str]:
     if isinstance(excecao, CredenciaisInvalidasApi):
         return "CREDENCIAIS_INVALIDAS", "Credenciais inválidas."
+    if isinstance(excecao, TransicaoPedidoInvalidaApi):
+        return "TRANSICAO_INVALIDA", "Transição de estado não permitida."
     if isinstance(excecao, NotAuthenticated):
         return "NAO_AUTENTICADO", "Autenticação necessária."
     if isinstance(excecao, Throttled):

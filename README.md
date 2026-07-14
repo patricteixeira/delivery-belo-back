@@ -23,6 +23,9 @@ A fundação executável e o núcleo transacional inicial estão prontos:
   numeração diária por unidade, frete e primeiro evento de auditoria;
 - máquina de estados operacional com lock transacional, autorização por vínculo e
   eventos para cada mudança;
+- fila administrativa FIFO por unidade, com snapshots completos e filtro por estado;
+- mutação administrativa protegida por sessão e CSRF, sem confirmação manual de
+  pagamento e sem cancelamento que exigiria estorno;
 - pedidos e histórico disponíveis no Django Admin somente para consulta, sem alteração
   manual de estado;
 - relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
@@ -132,6 +135,18 @@ O painel usa sessão do Django e CSRF real. Não existe JWT ou token de autentic
 armazenamento do navegador. O fluxo completo está em
 [`docs/API-AUTENTICACAO.md`](docs/API-AUTENTICACAO.md).
 
+### Fila administrativa de pedidos
+
+```http
+GET   /api/administracao/unidades/{slug_unidade}/pedidos/
+PATCH /api/administracao/unidades/{slug_unidade}/pedidos/{pedido_id}/estado/
+```
+
+A fila padrão traz `confirmado`, `em_preparo` e `pronto` em ordem FIFO. Ambas as rotas
+revalidam o vínculo com a unidade; a mutação exige CSRF e respeita a máquina de estados.
+Consulte
+[`docs/API-PEDIDOS-ADMINISTRATIVOS.md`](docs/API-PEDIDOS-ADMINISTRATIVOS.md).
+
 ## Desenvolvimento por TDD
 
 Para cada comportamento:
@@ -227,6 +242,7 @@ copiado para arquivos versionados.
 | [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
 | [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
 | [`docs/API-AUTENTICACAO.md`](docs/API-AUTENTICACAO.md) | sessão, CSRF, login e logout do painel |
+| [`docs/API-PEDIDOS-ADMINISTRATIVOS.md`](docs/API-PEDIDOS-ADMINISTRATIVOS.md) | fila, autorização e transições do painel |
 | [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
@@ -236,8 +252,8 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. publicar a fila administrativa de pedidos com escopo e autorização por unidade;
-2. expor as transições operacionais no painel usando os serviços já testados;
+1. publicar a configuração de entrega da unidade para o painel autenticado;
+2. construir as operações administrativas de cardápio com disponibilidade em um clique;
 3. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
    publicar agora um fluxo incompleto;
 4. transcrever o cardápio de BH após resolver os pontos de observação com a

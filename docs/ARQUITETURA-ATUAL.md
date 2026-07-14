@@ -16,7 +16,7 @@ flowchart LR
     API --> Contas["Contas"]
     API --> Unidades["Unidades"]
     API --> Cardapio["Cardápio"]
-    API --> Pedidos["Pedidos — serviço interno"]
+    API --> Pedidos["Pedidos — domínio e API administrativa"]
     Saude --> PostgreSQL[("PostgreSQL 16")]
     Contas --> PostgreSQL
     Unidades --> PostgreSQL
@@ -119,7 +119,10 @@ Define:
 - `AdicionalItemPedido`: snapshot de cada opção escolhida;
 - `EventoPedido`: linha do tempo auditável;
 - `SequenciaPedido`: contador diário protegido por lock por unidade;
-- `servicos.py`: criação transacional, máquina de estados e autorização operacional.
+- `servicos.py`: criação transacional, fila FIFO, máquina de estados e autorização;
+- `permissoes.py`: vínculo ativo com a unidade em toda rota administrativa;
+- `serializadores.py`: cartões operacionais baseados somente em snapshots;
+- `visoes.py` e `urls.py`: fila e mutação de estado sob `/api/administracao/`.
 
 O serviço relê o produto no cardápio público da unidade no instante da criação, valida
 os grupos de adicionais e persiste todos os snapshots em uma transação. O banco protege
@@ -133,11 +136,16 @@ futuro pagamento online. Cancelamento humano só alcança pedido `criado` e exig
 ou administrador com motivo; estados já confirmados aguardam o futuro contrato de
 estorno.
 
-O domínio não possui view nem serializador nesta etapa. Consequentemente, ainda não
-existe endpoint de checkout, acompanhamento ou operação do painel. O Django Admin
-permite consulta, mas bloqueia criação, alteração e exclusão dos registros
-transacionais. O contrato interno completo está em
-[`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md).
+A API administrativa publica a fila padrão de pedidos `confirmado`, `em_preparo` e
+`pronto` em ordem FIFO, com filtro opcional por estado operacional. Os cartões incluem
+itens e adicionais de snapshot, evitando releitura do cardápio e requisições por item.
+A mutação HTTP reaproveita os serviços transacionais já testados e exige sessão, CSRF e
+escopo de unidade. Respostas usam `no-store` por conterem dados pessoais.
+
+Ainda não existe endpoint público de checkout ou acompanhamento. O Django Admin permite
+consulta, mas bloqueia criação, alteração e exclusão dos registros transacionais. Os
+contratos estão em [`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md) e
+[`API-PEDIDOS-ADMINISTRATIVOS.md`](API-PEDIDOS-ADMINISTRATIVOS.md).
 
 ## Isolamento estrutural
 
@@ -278,11 +286,11 @@ erDiagram
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
-- Autenticação por sessão e CSRF está implementada; endpoints administrativos de pedidos
-  ainda não existem.
-- Criação e transições de pedidos existem como serviços internos; checkout público,
-  acompanhamento e endpoints do painel ainda não estão implementados.
+- Autenticação, fila administrativa e mutações de pedidos estão implementadas com
+  sessão, CSRF e autorização por unidade.
+- Criação de pedidos permanece como serviço interno; checkout público e acompanhamento
+  ainda não estão implementados.
 - O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
   aguardam confirmação antes da carga, sem inferência de conteúdo.
-- Painel, mensagens, promoções e relatórios pertencem a incrementos futuros.
+- O restante do painel, mensagens, promoções e relatórios pertence a incrementos futuros.
 - Infraestrutura externa e publicação permanecem adiadas.

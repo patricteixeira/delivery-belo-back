@@ -88,7 +88,7 @@ config/        settings por ambiente, URLs e interfaces ASGI/WSGI
 unidades/      Unidade, vínculos e manager com escopo (ADR-001)
 contas/        Usuario, sessão, CSRF e autenticação da equipe
 cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
-pedidos/       Pedido, itens (snapshot), eventos, sequência e criação transacional
+pedidos/       Domínio transacional, fila administrativa e mutações de estado
 pagamentos/    fase futura: integração exclusivamente online
 mensagens/     Contato, mensagens processadas, adaptador Meta e templates
 promocoes/     Cupom e aplicar()
