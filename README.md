@@ -15,6 +15,7 @@ A fundação executável está pronta:
 - vínculo de usuários com unidades e papéis operacionais;
 - domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
   `Adicional`;
+- leitura pública do cardápio e do detalhe de produto, isolada por unidade;
 - relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
   de seleção também garantidos por constraints do banco;
 - administração interna para usuários, unidades e cardápio;
@@ -89,6 +90,17 @@ Se o banco não responder, a rota devolve HTTP `503`:
 }
 ```
 
+### Cardápio público
+
+```http
+GET /api/unidades/{slug_unidade}/cardapio/
+GET /api/unidades/{slug_unidade}/produtos/{produto_id}/
+```
+
+As rotas são públicas, mas retornam somente unidades, categorias, produtos e adicionais
+publicáveis. O contrato completo está em
+[`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md).
+
 ## Desenvolvimento por TDD
 
 Para cada comportamento:
@@ -141,7 +153,7 @@ administração, relatórios comparativos, migrações de dados e testes control
 ## Estrutura atual
 
 ```text
-cardapio/               Categorias, produtos, grupos, adicionais e regras de criação
+cardapio/               Domínio, serviços, serializadores e visões do cardápio
 config/                 URLs, ASGI/WSGI e settings por ambiente
 contas/                 Usuario próprio
 unidades/               Unidade, vínculos, papéis e escopo estrutural
@@ -180,6 +192,7 @@ copiado para arquivos versionados.
 | [`AGENTS.md`](AGENTS.md) | regras de trabalho deste repositório |
 | [`docs/DECISOES.md`](docs/DECISOES.md) | decisões vigentes e precedência documental |
 | [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
+| [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
@@ -188,7 +201,7 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. expor leitura pública do cardápio;
+1. expor informações públicas de atendimento da unidade;
 2. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
 3. construir pedidos e seus snapshots financeiros;

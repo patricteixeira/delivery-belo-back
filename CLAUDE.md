@@ -105,8 +105,8 @@ relatorios/    agregações sobre snapshots, sem modelos próprios
 <app>/
 ├── models.py         # só estrutura de dados; nada de regra
 ├── servicos.py       # TODA a regra de negócio vive aqui (ADR-004)
-├── serializers.py    # tradução de/para JSON; finos
-├── views.py          # tradução HTTP; finos, sem decisão de negócio
+├── serializadores.py # tradução de/para JSON; finos
+├── visoes.py         # tradução HTTP; finos, sem decisão de negócio
 ├── tasks.py          # Celery, quando houver
 └── tests/            # transições, serviços, escopo, snapshot
 ```

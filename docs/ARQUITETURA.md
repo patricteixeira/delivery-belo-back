@@ -242,8 +242,8 @@ o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
 | Método | Rota | Faz |
 |--------|------|-----|
 | GET | `/api/{unit}/info` | modos aceitos, frete e tempos estimados (exibir antes do checkout) |
-| GET | `/api/{unit}/menu` | categorias + produtos disponíveis, preço vigente resolvido |
-| GET | `/api/{unit}/products/{id}` | produto com grupos de adicionais |
+| GET | `/api/unidades/{slug_unidade}/cardapio/` | categorias + produtos disponíveis, preço vigente resolvido |
+| GET | `/api/unidades/{slug_unidade}/produtos/{produto_id}/` | produto com grupos de adicionais |
 | POST | `/api/{unit}/coupons/validate` | valida cupom contra o carrinho |
 | POST | `/api/{unit}/orders` | checkout — cria pedido (+ Pix se `metodo=pix`); **servidor recalcula tudo** |
 | GET | `/api/orders/{codigo_publico}` | acompanhamento público (sem login) |

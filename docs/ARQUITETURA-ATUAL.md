@@ -61,7 +61,9 @@ Define:
 - `Produto`: item com descrição, preço, imagem, disponibilidade e ordem;
 - `GrupoAdicional`: regra de seleção mínima e máxima ligada a um produto;
 - `Adicional`: opção com acréscimo monetário ligada a um grupo;
-- `servicos.py`: portas de criação que aplicam as invariantes do domínio.
+- `servicos.py`: portas de criação e consultas públicas que aplicam as invariantes;
+- `serializadores.py`: contratos de saída do cardápio público;
+- `visoes.py`: tradução fina entre HTTP e os serviços de domínio.
 
 Todas as entidades pertencem diretamente a uma unidade. As relações internas são
 validadas para impedir que categoria, produto, grupo ou adicional atravessem a fronteira
@@ -69,6 +71,18 @@ da unidade. Preços negativos e limites de escolha incoerentes também são recu
 aplicação e por constraints do banco.
 
 Não existe catálogo compartilhado nem entidade intermediária de produto por unidade.
+
+### API pública do cardápio
+
+As rotas implementadas são:
+
+- `GET /api/unidades/{slug_unidade}/cardapio/`;
+- `GET /api/unidades/{slug_unidade}/produtos/{produto_id}/`.
+
+Os serviços exigem unidade ativa e constroem consultas já isoladas. Categorias vazias,
+itens inativos ou indisponíveis, adicionais indisponíveis e produtos com grupos
+obrigatórios inviáveis não atravessam a fronteira pública. O contrato de resposta está
+em [`API-CARDAPIO.md`](API-CARDAPIO.md).
 
 ## Isolamento estrutural
 
@@ -159,7 +173,7 @@ erDiagram
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
-- Não há endpoint público de cardápio ainda.
+- Informações públicas de atendimento da unidade ainda não possuem endpoint.
 - O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
   aguardam confirmação antes da carga, sem inferência de conteúdo.
 - Pedidos, painel, mensagens, promoções e relatórios pertencem a incrementos futuros.

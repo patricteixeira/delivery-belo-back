@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
+
 from unidades.models import Unidade
 
 from .models import Adicional, Categoria, GrupoAdicional, Produto
@@ -14,6 +16,10 @@ class ValorMonetarioInvalido(ValueError):
 
 
 class LimitesDeSelecaoInvalidos(ValueError):
+    pass
+
+
+class RecursoPublicoNaoEncontrado(LookupError):
     pass
 
 
@@ -84,6 +90,104 @@ def criar_adicional(
         acrescimo_preco=acrescimo_preco,
         disponivel=disponivel,
     )
+
+
+def consultar_cardapio_publico(
+    slug_unidade: str,
+) -> tuple[Unidade, QuerySet[Categoria]]:
+    unidade = _obter_unidade_publica(slug_unidade)
+    produtos_publicos = _produtos_publicos_da_unidade(unidade)
+
+    # O queryset explícito preserva o escopo também durante o prefetch do Django.
+    categorias = (
+        Categoria.objetos.por_unidade(unidade)
+        .filter(
+            ativo=True,
+            id__in=produtos_publicos.order_by().values("categoria_id"),
+        )
+        .prefetch_related(
+            Prefetch(
+                "produtos",
+                queryset=produtos_publicos,
+                to_attr="produtos_publicos",
+            )
+        )
+    )
+    return unidade, categorias
+
+
+def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
+    unidade = _obter_unidade_publica(slug_unidade)
+    adicionais_publicos = Adicional.objetos.por_unidade(unidade).filter(disponivel=True)
+    grupos_publicos = (
+        GrupoAdicional.objetos.por_unidade(unidade)
+        .filter(
+            adicionais__unidade=unidade,
+            adicionais__disponivel=True,
+        )
+        .distinct()
+        .prefetch_related(
+            Prefetch(
+                "adicionais",
+                queryset=adicionais_publicos,
+                to_attr="adicionais_publicos",
+            )
+        )
+    )
+    produtos_publicos = (
+        _produtos_publicos_da_unidade(unidade)
+        .filter(
+            categoria__ativo=True,
+        )
+        .select_related("categoria")
+        .prefetch_related(
+            Prefetch(
+                "grupos_adicionais",
+                queryset=grupos_publicos,
+                to_attr="grupos_publicos",
+            )
+        )
+    )
+
+    try:
+        return produtos_publicos.get(id=produto_id)
+    except Produto.DoesNotExist as erro:
+        raise RecursoPublicoNaoEncontrado from erro
+
+
+def _produtos_publicos_da_unidade(unidade: Unidade) -> QuerySet[Produto]:
+    grupos_inviaveis = (
+        GrupoAdicional.objetos.por_unidade(unidade)
+        .filter(
+            produto_id=OuterRef("pk"),
+            minimo_selecoes__gt=0,
+        )
+        .annotate(
+            quantidade_adicionais_disponiveis=Count(
+                "adicionais",
+                filter=Q(
+                    adicionais__unidade=unidade,
+                    adicionais__disponivel=True,
+                ),
+            )
+        )
+        .filter(
+            quantidade_adicionais_disponiveis__lt=F("minimo_selecoes"),
+        )
+    )
+    return (
+        Produto.objetos.por_unidade(unidade)
+        .filter(ativo=True, disponivel=True)
+        .annotate(possui_grupo_inviavel=Exists(grupos_inviaveis))
+        .filter(possui_grupo_inviavel=False)
+    )
+
+
+def _obter_unidade_publica(slug_unidade: str) -> Unidade:
+    try:
+        return Unidade.objects.get(slug=slug_unidade, ativo=True)
+    except Unidade.DoesNotExist as erro:
+        raise RecursoPublicoNaoEncontrado from erro
 
 
 def _garantir_pertencimento(unidade: Unidade, recurso, nome_recurso: str) -> None:
