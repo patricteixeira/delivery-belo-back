@@ -86,7 +86,7 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 ```
 config/        settings por ambiente, URLs e interfaces ASGI/WSGI
 unidades/      Unidade, vínculos e manager com escopo (ADR-001)
-contas/        Usuario customizado e autenticação da equipe
+contas/        Usuario, sessão, CSRF e autenticação da equipe
 cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
 pedidos/       Pedido, itens (snapshot), eventos, sequência e criação transacional
 pagamentos/    fase futura: integração exclusivamente online

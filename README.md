@@ -13,6 +13,8 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - modelo próprio `contas.Usuario`;
 - unidades com configurações próprias de retirada, entrega e frete;
 - vínculo de usuários com unidades e papéis operacionais;
+- autenticação do painel por sessão, com bootstrap CSRF, login, consulta da sessão,
+  logout e limite de tentativas;
 - domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
@@ -117,6 +119,19 @@ GET /api/unidades/{slug_unidade}/informacoes/
 A resposta informa retirada, entrega, frete e tempos estimados sem expor identificadores
 operacionais. Consulte [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md).
 
+### Autenticação do painel
+
+```http
+GET  /api/autenticacao/csrf/
+POST /api/autenticacao/entrar/
+GET  /api/autenticacao/sessao/
+POST /api/autenticacao/sair/
+```
+
+O painel usa sessão do Django e CSRF real. Não existe JWT ou token de autenticação no
+armazenamento do navegador. O fluxo completo está em
+[`docs/API-AUTENTICACAO.md`](docs/API-AUTENTICACAO.md).
+
 ## Desenvolvimento por TDD
 
 Para cada comportamento:
@@ -171,7 +186,7 @@ administração, relatórios comparativos, migrações de dados e testes control
 ```text
 cardapio/               Domínio, serviços, serializadores e visões do cardápio
 config/                 URLs, ASGI/WSGI e settings por ambiente
-contas/                 Usuario próprio
+contas/                 Usuario, sessão, CSRF e contratos de autenticação
 pedidos/                Núcleo transacional, snapshots, sequência e auditoria
 unidades/               Unidade, vínculos, papéis e escopo estrutural
 tests/                  Testes de comportamento e arquitetura
@@ -211,6 +226,7 @@ copiado para arquivos versionados.
 | [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
 | [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
 | [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
+| [`docs/API-AUTENTICACAO.md`](docs/API-AUTENTICACAO.md) | sessão, CSRF, login e logout do painel |
 | [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
@@ -220,8 +236,8 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. construir autenticação por sessão, bootstrap de CSRF e contratos administrativos;
-2. expor as transições operacionais no painel com autorização HTTP por unidade;
+1. publicar a fila administrativa de pedidos com escopo e autorização por unidade;
+2. expor as transições operacionais no painel usando os serviços já testados;
 3. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
    publicar agora um fluxo incompleto;
 4. transcrever o cardápio de BH após resolver os pontos de observação com a

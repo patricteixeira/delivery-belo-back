@@ -82,3 +82,14 @@ O cardápio público usa `GET /api/unidades/{slug_unidade}/cardapio/` e
 `GET /api/unidades/{slug_unidade}/produtos/{produto_id}/`. Recursos não publicados ou de
 outra unidade devolvem o mesmo erro `NAO_ENCONTRADO` para não revelar dados internos.
 Valores monetários são representados como strings decimais com duas casas.
+
+## Autenticação do painel
+
+O painel usa sessão nativa do Django. As rotas próprias são
+`/api/autenticacao/csrf/`, `/entrar/`, `/sessao/` e `/sair/`; não existe JWT nem token de
+autenticação persistido pelo frontend.
+
+O login exige CSRF, rotaciona sessão e token, limita tentativas e não revela se uma conta
+existe. O contexto retorna somente vínculos ativos com unidades ativas. Essa lista é
+informativa para montar a interface: toda futura rota administrativa deve revalidar o
+vínculo no servidor.

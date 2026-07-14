@@ -70,6 +70,22 @@ DATABASES = {"default": env.db("DATABASE_URL")}
 
 AUTH_USER_MODEL = "contas.Usuario"
 
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_FAILURE_VIEW = "config.csrf.responder_falha_csrf"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "contas.autenticacao.AutenticacaoSessao",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "autenticacao": "5/min",
+    },
+    "EXCEPTION_HANDLER": "config.excecoes.tratar_excecao_api",
+}
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": (

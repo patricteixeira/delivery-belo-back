@@ -23,7 +23,7 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 | Webhook forjado (falso "pago") | `/webhooks/payment` | Verificação de assinatura + reconsulta ao gateway |
 | Webhook processado duas vezes | `/webhooks/*` | Idempotência (`select_for_update`, no-op se estado já mudou; dedup por `message_id`) |
 | Força bruta de cupons | `coupons/validate` | Rate limiting (~20/min por IP) |
-| Força bruta de login | `/auth/login` | Rate limiting (~5/min por IP) + hash de senha |
+| Força bruta de login | `/api/autenticacao/entrar/` | Rate limiting (5/min por IP) + hash de senha |
 | Upload malicioso/gigante | upload de foto | Validação de tipo e tamanho no backend antes do R2 |
 | Segredo vazado | git/logs | Tudo em env var; rotação imediata se vazar; nada logado |
 | Retenção indevida de dado pessoal | LGPD | Coleta mínima + anonimização (ADR-007) |
@@ -36,21 +36,19 @@ Painel usa **sessão + cookies do próprio Django** — menos formas de errar do
 manual. Frontend e backend vivem sob o **mesmo domínio raiz**
 (`app.belocafe.com.br` na Vercel, `api.belocafe.com.br` no Render) para o cookie funcionar.
 
-Configuração no Django (produção):
+Configuração já implementada:
 
 ```python
-SESSION_COOKIE_DOMAIN = ".belocafe.com.br"
-CSRF_COOKIE_DOMAIN = ".belocafe.com.br"
-CSRF_TRUSTED_ORIGINS = ["https://app.belocafe.com.br"]
-CORS_ALLOWED_ORIGINS = ["https://app.belocafe.com.br"]
-CORS_ALLOW_CREDENTIALS = True
-
 SESSION_COOKIE_SECURE = True      # só trafega via HTTPS
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_HTTPONLY = True    # JS não lê o cookie de sessão
+CSRF_COOKIE_HTTPONLY = False      # frontend lê e envia em X-CSRFToken
 ```
+
+Domínios de cookie, origens confiáveis e CORS serão definidos quando os domínios finais
+e a infraestrutura externa forem construídos. Até lá, não inventar valores de produção.
 
 No frontend, todo fetch autenticado usa `credentials: "include"` e envia o header
 `X-CSRFToken` (lido do cookie `csrftoken`). Reserve meio dia para acertar isso na primeira
@@ -58,7 +56,7 @@ vez — é chato, e é normal ser chato.
 
 - **Senhas:** hash padrão do Django. Confira que ninguém "inventou moda". Senha provisória
   é trocada no primeiro login.
-- **`GET /api/auth/me`** devolve usuário + unidades + papel; o frontend monta o painel a
+- **`GET /api/autenticacao/sessao/`** devolve usuário + unidades + papel; o frontend monta o painel a
   partir disso, mas **a autorização é sempre reverificada no backend** a cada rota.
 
 ---
@@ -124,7 +122,7 @@ Throttling do DRF, por IP (números iniciais conservadores, ajustar com dados re
 |------|--------|---------|
 | `POST /orders` (checkout) | ~10/min | evita flood de pedidos |
 | `POST /coupons/validate` | ~20/min | evita força bruta de códigos de cupom |
-| `POST /auth/login` | ~5/min | evita força bruta de senha |
+| `POST /api/autenticacao/entrar/` | 5/min | evita força bruta de senha |
 
 ---
 
