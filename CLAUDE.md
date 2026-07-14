@@ -43,7 +43,7 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 
 3. **`ItemPedido` e `AdicionalItemPedido` SEMPRE copiam nome e preço (snapshot).** Nunca leia
    preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega` e
-   `cupom_codigo_snapshot` no `Order`. (ADR-002)
+   `cupom_codigo_snapshot` no `Pedido`. (ADR-002)
 
 4. **A futura integração online de pagamento não transicionará `Pedido` diretamente.**
    Quando essa fase for iniciada, usará um contrato explícito entre os módulos. Não há
@@ -73,7 +73,8 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
   frete, desconto e totais.
 - **O servidor recalcula tudo no checkout.** O total que vem do frontend serve, no
   máximo, para conferência/log — **jamais** para gravar. Preço vem de
-  `cardapio.servicos.preco_vigente`; frete, da configuração da unidade; desconto, de
+  `Produto.preco` após a revalidação em `cardapio.servicos.obter_produto_publico`;
+  frete, da configuração da unidade; desconto, futuramente, de
   `promocoes.servicos.aplicar` — sempre recalculado na hora H.
 - **Invariante do pedido:** `total = subtotal − desconto + taxa_entrega`. Escreva um
   teste que a verifique.
@@ -86,8 +87,8 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 config/        settings por ambiente, URLs e interfaces ASGI/WSGI
 unidades/      Unidade, vínculos e manager com escopo (ADR-001)
 contas/        Usuario customizado e autenticação da equipe
-cardapio/      Categoria, Produto, GrupoAdicional, Adicional + preco_vigente()
-pedidos/       Pedido, itens (snapshot), eventos, sequência e máquina de estados
+cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
+pedidos/       Pedido, itens (snapshot), eventos, sequência e criação transacional
 pagamentos/    fase futura: integração exclusivamente online
 mensagens/     Contato, mensagens processadas, adaptador Meta e templates
 promocoes/     Cupom e aplicar()

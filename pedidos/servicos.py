@@ -1,0 +1,360 @@
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
+
+from django.db import transaction
+from django.utils import timezone
+
+from cardapio.models import Adicional, Produto
+from cardapio.servicos import obter_produto_publico
+from unidades.models import ModoFrete, Unidade
+from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
+
+from .models import (
+    AdicionalItemPedido,
+    EstadoPedido,
+    EventoPedido,
+    ItemPedido,
+    Pedido,
+    SequenciaPedido,
+    TipoEntrega,
+)
+
+ZERO = Decimal("0.00")
+CAMPOS_OBRIGATORIOS_ENDERECO = {
+    "cep",
+    "logradouro",
+    "numero",
+    "bairro",
+    "cidade",
+}
+
+
+class ItemPedidoInvalido(ValueError):
+    pass
+
+
+class SelecaoAdicionaisInvalida(ValueError):
+    pass
+
+
+class TipoAtendimentoIndisponivel(ValueError):
+    pass
+
+
+class EnderecoEntregaInvalido(ValueError):
+    pass
+
+
+class DadosClienteInvalidos(ValueError):
+    pass
+
+
+class ConfiguracaoFreteInvalida(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class ItemSolicitado:
+    produto_id: int
+    quantidade: int = 1
+    adicionais_ids: tuple[int, ...] = ()
+    observacao: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class AdicionalCalculado:
+    adicional: Adicional
+
+
+@dataclass(frozen=True, slots=True)
+class ItemCalculado:
+    produto: Produto
+    quantidade: int
+    adicionais: tuple[AdicionalCalculado, ...]
+    observacao: str
+    total: Decimal
+
+
+@transaction.atomic
+def criar_pedido(
+    *,
+    unidade: Unidade,
+    tipo_entrega: str,
+    cliente_nome: str,
+    cliente_telefone: str,
+    itens: list[ItemSolicitado],
+    endereco: dict | None = None,
+    observacoes: str = "",
+    data_referencia: date | None = None,
+) -> Pedido:
+    unidade_publica = _validar_unidade(unidade)
+    _validar_tipo_atendimento(unidade_publica, tipo_entrega)
+    endereco_validado = _validar_endereco(tipo_entrega, endereco)
+    nome_validado = _validar_nome_cliente(cliente_nome)
+    telefone_validado = _normalizar_telefone(cliente_telefone)
+    itens_calculados = _calcular_itens(unidade_publica, itens)
+    subtotal = sum((item.total for item in itens_calculados), start=ZERO)
+    taxa_entrega = _calcular_taxa_entrega(unidade_publica, tipo_entrega, subtotal)
+    data_operacional = data_referencia or timezone.localdate(
+        timezone=ZoneInfo(unidade_publica.fuso_horario)
+    )
+
+    pedido = Pedido.objetos.sem_escopo().create(
+        unidade=unidade_publica,
+        numero=_proximo_numero(unidade_publica, data_operacional),
+        data_operacional=data_operacional,
+        estado=EstadoPedido.CRIADO,
+        tipo_entrega=tipo_entrega,
+        cliente_nome=nome_validado,
+        cliente_telefone=telefone_validado,
+        endereco=endereco_validado,
+        observacoes=observacoes.strip(),
+        subtotal=subtotal,
+        desconto=ZERO,
+        taxa_entrega=taxa_entrega,
+        total=subtotal + taxa_entrega,
+        tempo_estimado_min=_obter_tempo_estimado(unidade_publica, tipo_entrega),
+    )
+    _persistir_itens(pedido, itens_calculados)
+    EventoPedido.objects.create(
+        pedido=pedido,
+        tipo="pedido_criado",
+        para_estado=EstadoPedido.CRIADO,
+    )
+    return pedido
+
+
+def _validar_unidade(unidade: Unidade) -> Unidade:
+    try:
+        unidade_publica = obter_unidade_publica(unidade.slug)
+    except RecursoPublicoNaoEncontrado as erro:
+        raise TipoAtendimentoIndisponivel(
+            "A unidade informada não está disponível para pedidos."
+        ) from erro
+
+    if unidade_publica.id != unidade.id:
+        raise TipoAtendimentoIndisponivel(
+            "A unidade informada não está disponível para pedidos."
+        )
+    return unidade_publica
+
+
+def _validar_tipo_atendimento(unidade: Unidade, tipo_entrega: str) -> None:
+    if tipo_entrega == TipoEntrega.ENTREGA and not unidade.aceita_entrega:
+        raise TipoAtendimentoIndisponivel(
+            "A entrega não está disponível nesta unidade."
+        )
+    if tipo_entrega == TipoEntrega.RETIRADA and not unidade.aceita_retirada:
+        raise TipoAtendimentoIndisponivel(
+            "A retirada não está disponível nesta unidade."
+        )
+    if tipo_entrega not in TipoEntrega.values:
+        raise TipoAtendimentoIndisponivel("O tipo de atendimento é inválido.")
+
+
+def _validar_endereco(tipo_entrega: str, endereco: dict | None) -> dict:
+    if tipo_entrega == TipoEntrega.RETIRADA:
+        return {}
+    if not isinstance(endereco, dict):
+        raise EnderecoEntregaInvalido("O endereço completo é obrigatório para entrega.")
+
+    endereco_normalizado = {
+        str(chave): str(valor).strip() for chave, valor in endereco.items()
+    }
+    campos_ausentes = {
+        campo
+        for campo in CAMPOS_OBRIGATORIOS_ENDERECO
+        if not endereco_normalizado.get(campo)
+    }
+    if campos_ausentes:
+        raise EnderecoEntregaInvalido("O endereço completo é obrigatório para entrega.")
+    return endereco_normalizado
+
+
+def _validar_nome_cliente(nome: str) -> str:
+    nome_normalizado = nome.strip()
+    if not nome_normalizado:
+        raise DadosClienteInvalidos("O nome do cliente é obrigatório.")
+    return nome_normalizado
+
+
+def _normalizar_telefone(telefone: str) -> str:
+    digitos = re.sub(r"\D", "", telefone)
+    if len(digitos) in {10, 11}:
+        digitos = f"55{digitos}"
+    if not 10 <= len(digitos) <= 15:
+        raise DadosClienteInvalidos("O telefone do cliente é inválido.")
+    return f"+{digitos}"
+
+
+def _calcular_itens(
+    unidade: Unidade,
+    itens_solicitados: list[ItemSolicitado],
+) -> tuple[ItemCalculado, ...]:
+    if not itens_solicitados:
+        raise ItemPedidoInvalido("O pedido deve possuir pelo menos um produto.")
+
+    return tuple(
+        _calcular_item(unidade, item_solicitado)
+        for item_solicitado in itens_solicitados
+    )
+
+
+def _calcular_item(unidade: Unidade, item: ItemSolicitado) -> ItemCalculado:
+    if item.quantidade < 1:
+        raise ItemPedidoInvalido("A quantidade do produto deve ser positiva.")
+
+    try:
+        produto = obter_produto_publico(unidade.slug, item.produto_id)
+    except RecursoPublicoNaoEncontrado as erro:
+        raise ItemPedidoInvalido(
+            "O produto não pertence ao cardápio disponível da unidade."
+        ) from erro
+
+    adicionais = _validar_adicionais(produto, item.adicionais_ids)
+    valor_unitario = produto.preco + sum(
+        (adicional.adicional.acrescimo_preco for adicional in adicionais),
+        start=ZERO,
+    )
+    return ItemCalculado(
+        produto=produto,
+        quantidade=item.quantidade,
+        adicionais=adicionais,
+        observacao=item.observacao.strip(),
+        total=valor_unitario * item.quantidade,
+    )
+
+
+def _validar_adicionais(
+    produto: Produto,
+    adicionais_ids: tuple[int, ...],
+) -> tuple[AdicionalCalculado, ...]:
+    if len(adicionais_ids) != len(set(adicionais_ids)):
+        raise SelecaoAdicionaisInvalida(
+            "Um adicional duplicado não pode ser selecionado."
+        )
+
+    adicionais_por_id = {
+        adicional.id: adicional
+        for grupo in produto.grupos_publicos
+        for adicional in grupo.adicionais_publicos
+    }
+    ids_desconhecidos = set(adicionais_ids) - adicionais_por_id.keys()
+    if ids_desconhecidos:
+        raise SelecaoAdicionaisInvalida(
+            "Há adicional indisponível ou pertencente a outro produto."
+        )
+
+    ids_selecionados = set(adicionais_ids)
+    for grupo in produto.grupos_publicos:
+        quantidade = sum(
+            adicional.id in ids_selecionados for adicional in grupo.adicionais_publicos
+        )
+        if quantidade < grupo.minimo_selecoes:
+            raise SelecaoAdicionaisInvalida(
+                f'O grupo "{grupo.nome}" exige o mínimo de '
+                f"{grupo.minimo_selecoes} seleção(ões)."
+            )
+        if quantidade > grupo.maximo_selecoes:
+            raise SelecaoAdicionaisInvalida(
+                f'O grupo "{grupo.nome}" permite no máximo '
+                f"{grupo.maximo_selecoes} seleção(ões)."
+            )
+
+    return tuple(
+        AdicionalCalculado(adicionais_por_id[adicional_id])
+        for adicional_id in adicionais_ids
+    )
+
+
+def _calcular_taxa_entrega(
+    unidade: Unidade,
+    tipo_entrega: str,
+    subtotal: Decimal,
+) -> Decimal:
+    if tipo_entrega == TipoEntrega.RETIRADA or unidade.modo_frete == ModoFrete.GRATIS:
+        return ZERO
+    if unidade.modo_frete == ModoFrete.FIXO:
+        if unidade.valor_frete < ZERO:
+            raise ConfiguracaoFreteInvalida(
+                "O valor do frete fixo da unidade é inválido."
+            )
+        return unidade.valor_frete
+    if unidade.modo_frete == ModoFrete.POR_FAIXA:
+        return _calcular_frete_por_faixa(unidade.faixas_frete, subtotal)
+    raise ConfiguracaoFreteInvalida("O modo de frete da unidade é inválido.")
+
+
+def _calcular_frete_por_faixa(faixas: list[dict], subtotal: Decimal) -> Decimal:
+    try:
+        faixas_ordenadas = sorted(
+            (
+                (Decimal(str(faixa["ate_subtotal"])), Decimal(str(faixa["valor"])))
+                for faixa in faixas
+            ),
+            key=lambda faixa: faixa[0],
+        )
+    except (InvalidOperation, KeyError, TypeError) as erro:
+        raise ConfiguracaoFreteInvalida(
+            "As faixas de frete da unidade são inválidas."
+        ) from erro
+
+    if any(
+        not limite.is_finite() or not valor.is_finite() or limite < ZERO or valor < ZERO
+        for limite, valor in faixas_ordenadas
+    ):
+        raise ConfiguracaoFreteInvalida("As faixas de frete da unidade são inválidas.")
+
+    for limite_subtotal, valor in faixas_ordenadas:
+        if subtotal <= limite_subtotal:
+            return valor
+    raise ConfiguracaoFreteInvalida(
+        "Nenhuma faixa de frete atende ao subtotal calculado."
+    )
+
+
+def _obter_tempo_estimado(unidade: Unidade, tipo_entrega: str) -> int:
+    if tipo_entrega == TipoEntrega.ENTREGA:
+        return unidade.tempo_estimado_entrega_min
+    return unidade.tempo_estimado_retirada_min
+
+
+def _proximo_numero(unidade: Unidade, data_operacional: date) -> str:
+    sequencia, _ = SequenciaPedido.objects.select_for_update().get_or_create(
+        unidade=unidade,
+        data=data_operacional,
+    )
+    sequencia.ultimo_numero += 1
+    sequencia.save(update_fields=["ultimo_numero"])
+    return f"{unidade.slug.upper()}-{sequencia.ultimo_numero:03d}"
+
+
+def _persistir_itens(
+    pedido: Pedido,
+    itens_calculados: tuple[ItemCalculado, ...],
+) -> None:
+    for item_calculado in itens_calculados:
+        item = ItemPedido.objects.create(
+            pedido=pedido,
+            produto=item_calculado.produto,
+            nome_snapshot=item_calculado.produto.nome,
+            preco_unitario_snapshot=item_calculado.produto.preco,
+            quantidade=item_calculado.quantidade,
+            observacao=item_calculado.observacao,
+        )
+        AdicionalItemPedido.objects.bulk_create(
+            [
+                AdicionalItemPedido(
+                    item=item,
+                    adicional=adicional_calculado.adicional,
+                    nome_snapshot=adicional_calculado.adicional.nome,
+                    acrescimo_preco_snapshot=(
+                        adicional_calculado.adicional.acrescimo_preco
+                    ),
+                )
+                for adicional_calculado in item_calculado.adicionais
+            ]
+        )

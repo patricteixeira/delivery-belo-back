@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "contas.apps.ContasConfig",
     "unidades.apps.UnidadesConfig",
     "cardapio.apps.CardapioConfig",
+    "pedidos.apps.PedidosConfig",
 ]
 
 MIDDLEWARE = [

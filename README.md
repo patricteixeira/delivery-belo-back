@@ -5,7 +5,7 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
-A fundação executável está pronta:
+A fundação executável e o núcleo transacional inicial estão prontos:
 
 - ambiente local reproduzível com Docker Compose;
 - Django, Django REST Framework, PostgreSQL e Redis;
@@ -17,6 +17,10 @@ A fundação executável está pronta:
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
 - informações públicas de atendimento, frete e estimativas da unidade;
+- domínio interno de pedidos com recálculo no servidor, snapshots financeiros,
+  numeração diária por unidade, frete e primeiro evento de auditoria;
+- pedidos e histórico disponíveis no Django Admin somente para consulta, sem alteração
+  manual de estado;
 - relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
   de seleção também garantidos por constraints do banco;
 - administração interna para usuários, unidades e cardápio;
@@ -166,6 +170,7 @@ administração, relatórios comparativos, migrações de dados e testes control
 cardapio/               Domínio, serviços, serializadores e visões do cardápio
 config/                 URLs, ASGI/WSGI e settings por ambiente
 contas/                 Usuario próprio
+pedidos/                Núcleo transacional, snapshots, sequência e auditoria
 unidades/               Unidade, vínculos, papéis e escopo estrutural
 tests/                  Testes de comportamento e arquitetura
 docs/                   Decisões, arquitetura atual e referências recebidas
@@ -204,6 +209,7 @@ copiado para arquivos versionados.
 | [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
 | [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
 | [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
+| [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
@@ -212,10 +218,13 @@ copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. construir pedidos e seus snapshots financeiros, sem integrar pagamento;
-2. transcrever o cardápio de BH após resolver os pontos de observação com a
+1. implementar e testar as transições operacionais do pedido, sem confirmação manual
+   do estado `criado`;
+2. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
+   publicar agora um fluxo incompleto;
+3. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
-3. construir autenticação operacional e os contratos do painel;
-4. integrar serviços externos somente nas fases específicas.
+4. construir autenticação operacional e os contratos do painel;
+5. integrar serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.

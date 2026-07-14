@@ -31,9 +31,19 @@ O código e os contratos próprios usam português brasileiro e a linguagem do d
 Identificadores são escritos sem acentos; comentários e documentação usam UTF-8 com
 acentuação correta. Nomes técnicos impostos pelo ecossistema permanecem convencionais.
 
-Os módulos atuais chamam-se `contas`, `unidades` e `cardapio`. Os modelos de domínio já
-definidos são `Usuario`, `Unidade`, `VinculoUsuarioUnidade`, `Categoria`, `Produto`,
-`GrupoAdicional` e `Adicional`.
+Os módulos atuais chamam-se `contas`, `unidades`, `cardapio` e `pedidos`. Além da
+fundação e do cardápio, o núcleo transacional já define `Pedido`, `ItemPedido`,
+`AdicionalItemPedido`, `EventoPedido` e `SequenciaPedido`.
+
+## Publicação do checkout
+
+O serviço interno de criação de pedidos pode ser construído e validado antes do meio de
+pagamento, mas a rota pública de checkout não será exposta enquanto não existir um fluxo
+online que permita concluir a compra. Isso evita transformar pedidos no estado `criado`
+em registros operacionais sem pagamento possível.
+
+O estado inicial é `criado`. O Django Admin é somente leitura para pedidos, itens,
+adicionais, eventos e sequências; ele não é um caminho alternativo de confirmação.
 
 ## Material de cardápio recebido
 
