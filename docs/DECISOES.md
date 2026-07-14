@@ -1,0 +1,21 @@
+# Decisões vigentes do backend
+
+## Cardápios independentes
+
+Cada unidade possui categorias, produtos, preços, disponibilidade e adicionais próprios.
+O modelo não usa `ProductUnit` nem catálogo compartilhado.
+
+## Pagamento adiado
+
+O pagamento será exclusivamente online, mas não integra esta etapa. Não existe pagamento
+na retirada, na entrega ou confirmação manual pelo painel. Gateway, webhooks, QR Code e
+estorno serão definidos em uma fase futura.
+
+## Ambiente atual
+
+O desenvolvimento começa localmente com Docker. Infraestrutura externa e publicação
+serão tratadas posteriormente.
+
+## Desenvolvimento
+
+TDD é obrigatório para todo código de aplicação. O ciclo é Red, Green, Refactor.

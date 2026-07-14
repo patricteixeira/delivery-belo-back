@@ -1,0 +1,236 @@
+# Segurança — belocafe-backend
+
+Este documento reúne, num só lugar, tudo que protege o sistema e os dados dos clientes.
+Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porquê** e o
+**como configurar** cada item, mais o checklist de go-live.
+
+> Princípio central: **o backend é a única autoridade.** Preço, disponibilidade, validade,
+> estado e valor de frete são decididos aqui e em nenhum outro lugar. Tudo que vem do
+> frontend é entrada não confiável até o servidor validar.
+
+---
+
+## 1. Modelo de ameaças (o que pode dar errado)
+
+| Ameaça | Onde | Defesa |
+|--------|------|--------|
+| Cliente adultera preço/total no checkout | `POST /orders` | Servidor **recalcula** subtotal, desconto e frete; valor do cliente é só conferência |
+| Vazamento de dados entre unidades | qualquer query | Manager com escopo (ADR-001); `sem_escopo()` só em relatório/admin |
+| Enumeração de pedidos de terceiros | acompanhamento público | `codigo_publico` é token aleatório, nunca o id; 404 genérico |
+| Webhook forjado (falso "pago") | `/webhooks/payment` | Verificação de assinatura + reconsulta ao gateway |
+| Webhook processado duas vezes | `/webhooks/*` | Idempotência (`select_for_update`, no-op se estado já mudou; dedup por `message_id`) |
+| Força bruta de cupons | `coupons/validate` | Rate limiting (~20/min por IP) |
+| Força bruta de login | `/auth/login` | Rate limiting (~5/min por IP) + hash de senha |
+| Upload malicioso/gigante | upload de foto | Validação de tipo e tamanho no backend antes do R2 |
+| Segredo vazado | git/logs | Tudo em env var; rotação imediata se vazar; nada logado |
+| Retenção indevida de dado pessoal | LGPD | Coleta mínima + anonimização (ADR-007) |
+
+---
+
+## 2. Autenticação e sessão (ADR-005)
+
+Painel usa **sessão + cookies do próprio Django** — menos formas de errar do que JWT
+manual. Frontend e backend vivem sob o **mesmo domínio raiz**
+(`app.belocafe.com.br` na Vercel, `api.belocafe.com.br` no Render) para o cookie funcionar.
+
+Configuração no Django (produção):
+
+```python
+SESSION_COOKIE_DOMAIN = ".belocafe.com.br"
+CSRF_COOKIE_DOMAIN = ".belocafe.com.br"
+CSRF_TRUSTED_ORIGINS = ["https://app.belocafe.com.br"]
+CORS_ALLOWED_ORIGINS = ["https://app.belocafe.com.br"]
+CORS_ALLOW_CREDENTIALS = True
+
+SESSION_COOKIE_SECURE = True      # só trafega via HTTPS
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_HTTPONLY = True    # JS não lê o cookie de sessão
+```
+
+No frontend, todo fetch autenticado usa `credentials: "include"` e envia o header
+`X-CSRFToken` (lido do cookie `csrftoken`). Reserve meio dia para acertar isso na primeira
+vez — é chato, e é normal ser chato.
+
+- **Senhas:** hash padrão do Django. Confira que ninguém "inventou moda". Senha provisória
+  é trocada no primeiro login.
+- **`GET /api/auth/me`** devolve usuário + unidades + papel; o frontend monta o painel a
+  partir disso, mas **a autorização é sempre reverificada no backend** a cada rota.
+
+---
+
+## 3. Autorização por unidade
+
+- **Permission class do DRF** valida o vínculo `UserUnit` em **toda** rota
+  `/api/admin/...`. Sem vínculo → `403 SEM_PERMISSAO`.
+- `admin_geral` vê as duas unidades (seletor no topo do painel); `gerente_unidade` e
+  `atendente` só a(s) sua(s).
+- **Nunca filtre unidade "na mão" numa view.** É exatamente o bug silencioso que o
+  manager com escopo (ADR-001) existe para impedir. Toda query operacional passa por
+  `.por_unidade(unit)`.
+- Teste automatizado obrigatório: **gerente de BH não vê pedido de SP** (com dois
+  usuários).
+
+---
+
+## 4. Integridade do dinheiro
+
+- **Servidor recalcula tudo no checkout.** `criar_pedido` revalida cada item contra o
+  catálogo no momento do pedido (existe? disponível nesta unidade? adicionais pertencem ao
+  produto? seleções respeitam min/max?) e **recalcula** preços via `preco_vigente` +
+  `preco_delta`. O total do frontend nunca é gravado.
+- **`Decimal` sempre** (`DecimalField(max_digits=8, decimal_places=2)`). Float para
+  dinheiro é bug.
+- **Snapshot (ADR-002):** o pedido guarda cópia de nome/preço/frete/cupom. Mudar o
+  catálogo não reescreve o histórico. Teste: muda o preço no catálogo, o pedido antigo
+  permanece.
+- **Confirmação de pagamento só por fonte confiável:** webhook **assinado** ou consulta
+  servidor→gateway. **Jamais** confirme por sinal do frontend ("meu polling viu
+  aprovado"). O valor do `Payment` é conferido contra o total do pedido em
+  `confirmar_pagamento` (§4 do design).
+
+---
+
+## 5. Segurança de webhooks
+
+Padrão único (payment e whatsapp):
+
+1. **Verifica a assinatura/token** antes de qualquer coisa.
+   - Gateway (Mercado Pago): valida o header `x-signature` conforme a doc. Assinatura
+     inválida → `403`, nada enfileirado.
+   - Meta: o `GET` de verificação ecoa `hub.challenge` **apenas** se `hub.verify_token`
+     bater com o seu segredo.
+2. **Responde `200` imediatamente** e enfileira. A view não toca no banco de domínio (se
+   demorar, a Meta/gateway reenvia e você processa duas vezes).
+3. **Task idempotente:** carrega com `select_for_update`; se o estado já mudou → no-op.
+   Meta usa dedup por `message_id` (`ProcessedMessage`, unicidade no banco).
+4. **Reconsulta o fornecedor** para confirmar o estado real — nunca confie só no corpo do
+   POST.
+
+Teste obrigatório: **assinatura inválida → 403, nada enfileirado**; **evento duplicado →
+um só efeito**.
+
+---
+
+## 6. Rate limiting
+
+Throttling do DRF, por IP (números iniciais conservadores, ajustar com dados reais):
+
+| Rota | Limite | Por quê |
+|------|--------|---------|
+| `POST /orders` (checkout) | ~10/min | evita flood de pedidos |
+| `POST /coupons/validate` | ~20/min | evita força bruta de códigos de cupom |
+| `POST /auth/login` | ~5/min | evita força bruta de senha |
+
+---
+
+## 7. Acompanhamento público sem vazar dados
+
+- `codigo_publico` é um **token aleatório** (`secrets.token_urlsafe(8)`), **nunca** o id
+  sequencial. O id na URL permitiria enumerar pedidos de terceiros.
+- `404 NAO_ENCONTRADO` é genérico — **nunca revele** se um código "quase existe".
+- A página pública devolve só o necessário (status, itens snapshot, total, tempo
+  estimado). Sem dados internos, sem PII além do que o próprio cliente informou.
+
+---
+
+## 8. Validação de entrada
+
+- **Upload de foto:** o frontend manda para o Django, que **valida tipo e tamanho**
+  (jpg/png/webp, ≤ 5MB) **antes** de subir ao R2. Um upload de 40MB sem limite derruba o
+  request.
+- **Checkout:** validação semântica no service (item disponível, min/max, cupom válido) —
+  erros voltam como `400 VALIDACAO` com mensagem acionável ("Produto X ficou
+  indisponível") para o cliente ajustar o carrinho.
+- Confie no ORM para evitar SQL injection; nunca monte SQL cru com input do usuário.
+
+---
+
+## 9. LGPD — dados pessoais (ADR-007)
+
+- **Coleta mínima** no checkout: nome, telefone, endereço — **nada além**. Não existe
+  cadastro de cliente; o dado vive no pedido e no `Contact`.
+- **Anonimização:** job mensal substitui `cliente_nome`/`cliente_telefone`/`endereco` por
+  marcador irreversível em pedidos > 12 meses, **preservando** os snapshots financeiros
+  (itens, valores, unidade, datas). Relatórios históricos continuam corretos.
+- **Solicitação de titular:** busca por telefone no admin →
+  - *exportar* (consulta) — atende direito de acesso;
+  - *anonimizar imediatamente* (exclusão) — mantém o registro financeiro.
+- **Anonimização é destrutiva por design:** o job só roda com **backup íntegro
+  verificado**; a exclusão manual exige confirmação explícita no admin.
+- **Política de privacidade PUBLICADA no site** (redação é do jurídico da cliente) — sem
+  ela, **não faça go-live de captura de dados**. Cobre com antecedência.
+- Entregue à cliente um **material orientativo de LGPD** documentando o procedimento de
+  exclusão de dados de um titular.
+
+---
+
+## 10. Configuração de produção (settings)
+
+```python
+DEBUG = False
+SECRET_KEY = env("SECRET_KEY")          # exclusiva de produção, NUNCA a de dev
+ALLOWED_HOSTS = ["api.belocafe.com.br"] # restrito
+
+SECURE_SSL_REDIRECT = True              # força HTTPS
+SECURE_HSTS_SECONDS = 31536000          # HSTS
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = True
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy do Render
+```
+
+- **Tudo que é segredo/ambiente vem de env var** via `django-environ`: `SECRET_KEY`,
+  `DATABASE_URL`, `REDIS_URL`, credenciais do gateway, token da Meta, credenciais do R2.
+- **`.env` no `.gitignore` desde o primeiro commit.** Versione um `.env.example` **sem
+  valores reais**.
+- **Se um segredo vazar no git:** considere-o comprometido e gere outro imediatamente.
+  Remover do histórico não basta — quem clonou já tem.
+
+---
+
+## 11. Backups e restauração
+
+- **Backups automáticos do Postgres ativos** (o Render faz).
+- **Backup não testado não é backup.** Faça **um restore de verdade** antes do go-live
+  (baixe um backup, suba num banco local, confira os dados) e **repita mensalmente**.
+- Antes de qualquer operação destrutiva (anonimização, migração pesada), confirme que há
+  backup íntegro e recente.
+
+---
+
+## 12. Dependências e monitoramento
+
+- **Dependabot** (GitHub) ligado desde a Fase 0 — patches de segurança chegam como PR.
+- **Atualização mensal** de dependências com patch de segurança.
+- **Sentry** capturando erros nos dois lados; **zero erro não-resolvido** no dia do
+  go-live.
+- **UptimeRobot** monitorando `/api/health` e o frontend, alertando seu e-mail **e** o da
+  cliente.
+
+---
+
+## 13. Checklist de segurança para go-live
+
+**Configuração**
+- [ ] `DEBUG=False`; `SECRET_KEY` de produção exclusiva; `ALLOWED_HOSTS` restrito
+- [ ] HTTPS forçado (`SECURE_SSL_REDIRECT`, HSTS); cookies `Secure` + `HttpOnly` + `SameSite=Lax`
+- [ ] Todas as credenciais em env var; **nenhum segredo no git** (confira o histórico!)
+- [ ] Tokens de **PRODUÇÃO**: gateway (não sandbox) e Meta (System User, sem expiração)
+- [ ] Webhooks apontando para os domínios finais; assinatura verificada dos dois lados
+- [ ] CORS/CSRF restritos ao domínio da Vercel; `CORS_ALLOW_CREDENTIALS=True`
+- [ ] Rate limiting ativo em checkout, `coupons/validate` e login
+
+**Dados e LGPD**
+- [ ] Backups ativos + **um restore testado**
+- [ ] Senhas com hash (padrão do Django)
+- [ ] Coleta mínima no checkout (nome, telefone, endereço — nada além)
+- [ ] Job de anonimização (ADR-007) e ação de exportar/anonimizar por telefone no admin
+- [ ] Material de LGPD entregue; **política de privacidade publicada no site**
+
+**Prova de fogo (rode em produção com dados controlados)**
+- [ ] Rota admin sem login → 403
+- [ ] Gerente de BH tentando URL de pedido de SP → 404/403
+- [ ] Payload de checkout com preço adulterado → servidor grava o valor certo
+- [ ] Webhook com assinatura inválida → 403, nada processado
+- [ ] Webhook duplicado (reenviado na mão) → um só efeito
