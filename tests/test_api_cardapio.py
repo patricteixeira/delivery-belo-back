@@ -221,9 +221,7 @@ def test_produto_com_grupo_obrigatorio_sem_opcoes_suficientes_nao_e_publicado() 
         disponivel=False,
     )
 
-    resposta_cardapio = Client().get(
-        f"/api/unidades/{unidade.slug}/cardapio/"
-    )
+    resposta_cardapio = Client().get(f"/api/unidades/{unidade.slug}/cardapio/")
     resposta_produto = Client().get(
         f"/api/unidades/{unidade.slug}/produtos/{produto.id}/"
     )
@@ -262,9 +260,7 @@ def test_detalhe_omite_grupo_opcional_sem_adicionais_disponiveis() -> None:
         disponivel=False,
     )
 
-    resposta = Client().get(
-        f"/api/unidades/{unidade.slug}/produtos/{produto.id}/"
-    )
+    resposta = Client().get(f"/api/unidades/{unidade.slug}/produtos/{produto.id}/")
 
     assert resposta.status_code == 200
     assert resposta.json()["grupos_adicionais"] == []
