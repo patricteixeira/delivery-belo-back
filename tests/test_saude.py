@@ -19,7 +19,7 @@ def test_informa_indisponibilidade_quando_banco_nao_responde(monkeypatch) -> Non
     def simular_banco_indisponivel():
         raise OperationalError("banco indisponível")
 
-    monkeypatch.setattr("config.views.connection.cursor", simular_banco_indisponivel)
+    monkeypatch.setattr("config.visoes.connection.cursor", simular_banco_indisponivel)
 
     resposta = Client().get("/api/saude/")
 

@@ -16,10 +16,12 @@ flowchart LR
     API --> Contas["Contas"]
     API --> Unidades["Unidades"]
     API --> Cardapio["Cardápio"]
+    API --> Pedidos["Pedidos — serviço interno"]
     Saude --> PostgreSQL[("PostgreSQL 16")]
     Contas --> PostgreSQL
     Unidades --> PostgreSQL
     Cardapio --> PostgreSQL
+    Pedidos --> PostgreSQL
     Redis[("Redis 7 — reservado")]
 ```
 
@@ -30,6 +32,10 @@ flowchart LR
 Concentra configuração do Django, URL raiz e interfaces ASGI/WSGI. A rota
 `GET /api/saude/` consulta o PostgreSQL com `SELECT 1`. Ela responde `200` quando a
 aplicação está saudável e `503` quando o banco está indisponível.
+
+Os settings são separados por ambiente. `producao.py` exige segredo e hosts por
+variáveis de ambiente e ativa HTTPS, HSTS e cookies seguros. O admin do Django está
+disponível em `/admin/` para operação interna autenticada.
 
 ### `contas`
 
@@ -45,17 +51,76 @@ Define:
 - `VinculoUsuarioUnidade`: relação entre equipe e unidade;
 - `PapelUsuarioUnidade`: `admin_geral`, `gerente_unidade` e `atendente`;
 - `ModeloComEscopoDeUnidade`: base abstrata para dados operacionais;
-- `GerenciadorComEscopoDeUnidade`: porta obrigatória para consultas isoladas.
+- `GerenciadorComEscopoDeUnidade`: porta obrigatória para consultas isoladas;
+- `servicos.py`: resolução reutilizável de unidade pública ativa;
+- `serializadores.py` e `visoes.py`: contrato público de atendimento.
 
 O vínculo entre um usuário e uma unidade é único no banco.
 
+`GET /api/unidades/{slug_unidade}/informacoes/` devolve modos de atendimento, frete e
+tempos estimados. Identificador de WhatsApp, ativação interna, timestamps e dados da
+equipe não atravessam essa fronteira. O contrato está em
+[`API-UNIDADES.md`](API-UNIDADES.md).
+
 ### `cardapio`
 
-Define `Categoria`, primeira entidade do cardápio. A categoria pertence diretamente a
-uma unidade. O mesmo nome pode existir em unidades diferentes; dentro da mesma unidade,
-o nome é único.
+Define:
+
+- `Categoria`: seção editorial ordenada do cardápio;
+- `Produto`: item com descrição, preço, imagem, disponibilidade e ordem;
+- `GrupoAdicional`: regra de seleção mínima e máxima ligada a um produto;
+- `Adicional`: opção com acréscimo monetário ligada a um grupo;
+- `servicos.py`: portas de criação e consultas públicas que aplicam as invariantes;
+- `serializadores.py`: contratos de saída do cardápio público;
+- `visoes.py`: tradução fina entre HTTP e os serviços de domínio.
+
+Todas as entidades pertencem diretamente a uma unidade. As relações internas são
+validadas para impedir que categoria, produto, grupo ou adicional atravessem a fronteira
+da unidade. Preços negativos e limites de escolha incoerentes também são recusados pela
+aplicação e por constraints do banco.
 
 Não existe catálogo compartilhado nem entidade intermediária de produto por unidade.
+
+### API pública do cardápio
+
+As rotas implementadas são:
+
+- `GET /api/unidades/{slug_unidade}/cardapio/`;
+- `GET /api/unidades/{slug_unidade}/produtos/{produto_id}/`.
+
+Os serviços exigem unidade ativa e constroem consultas já isoladas. Categorias vazias,
+itens inativos ou indisponíveis, adicionais indisponíveis e produtos com grupos
+obrigatórios inviáveis não atravessam a fronteira pública. O contrato de resposta está
+em [`API-CARDAPIO.md`](API-CARDAPIO.md).
+
+### `pedidos`
+
+Define:
+
+- `Pedido`: cabeçalho, cliente, atendimento, valores e snapshots de frete/estimativa;
+- `ItemPedido`: snapshot do produto, quantidade e observação;
+- `AdicionalItemPedido`: snapshot de cada opção escolhida;
+- `EventoPedido`: linha do tempo auditável;
+- `SequenciaPedido`: contador diário protegido por lock por unidade;
+- `servicos.py`: criação transacional, máquina de estados e autorização operacional.
+
+O serviço relê o produto no cardápio público da unidade no instante da criação, valida
+os grupos de adicionais e persiste todos os snapshots em uma transação. O banco protege
+valores não negativos, quantidade positiva, estados e tipos válidos, unicidade da
+sequência e a equação `total = subtotal - desconto + taxa_entrega`.
+
+As transições humanas implementadas são `confirmado -> em_preparo -> pronto ->
+concluido`. Elas bloqueiam a linha, exigem usuário e vínculo ativos com a unidade e
+gravam um evento na mesma transação. A confirmação de `criado` continua reservada ao
+futuro pagamento online. Cancelamento humano só alcança pedido `criado` e exige gerente
+ou administrador com motivo; estados já confirmados aguardam o futuro contrato de
+estorno.
+
+O domínio não possui view nem serializador nesta etapa. Consequentemente, ainda não
+existe endpoint de checkout, acompanhamento ou operação do painel. O Django Admin
+permite consulta, mas bloqueia criação, alteração e exclusão dos registros
+transacionais. O contrato interno completo está em
+[`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md).
 
 ## Isolamento estrutural
 
@@ -67,7 +132,7 @@ Os caminhos permitidos são:
 - `objetos.por_unidade(unidade)` para operação normal;
 - `objetos.sem_escopo()` para usos globais deliberados e auditáveis.
 
-O mecanismo já possui teste com duas unidades e categorias distintas.
+O mecanismo possui testes com duas unidades para catálogo e pedidos.
 
 ## Modelo implementado
 
@@ -76,6 +141,17 @@ erDiagram
     USUARIO ||--o{ VINCULO_USUARIO_UNIDADE : possui
     UNIDADE ||--o{ VINCULO_USUARIO_UNIDADE : recebe
     UNIDADE ||--o{ CATEGORIA : possui
+    UNIDADE ||--o{ PRODUTO : possui
+    UNIDADE ||--o{ GRUPO_ADICIONAL : possui
+    UNIDADE ||--o{ ADICIONAL : possui
+    UNIDADE ||--o{ PEDIDO : recebe
+    UNIDADE ||--o{ SEQUENCIA_PEDIDO : numera
+    CATEGORIA ||--o{ PRODUTO : organiza
+    PRODUTO ||--o{ GRUPO_ADICIONAL : configura
+    GRUPO_ADICIONAL ||--o{ ADICIONAL : oferece
+    PEDIDO ||--|{ ITEM_PEDIDO : contem
+    PEDIDO ||--o{ EVENTO_PEDIDO : registra
+    ITEM_PEDIDO ||--o{ ADICIONAL_ITEM_PEDIDO : inclui
 
     USUARIO {
         bigint id PK
@@ -109,12 +185,85 @@ erDiagram
         smallint ordem
         boolean ativo
     }
+    PRODUTO {
+        bigint id PK
+        bigint unidade_id FK
+        bigint categoria_id FK
+        string nome
+        decimal preco
+        smallint ordem
+        boolean ativo
+        boolean disponivel
+    }
+    GRUPO_ADICIONAL {
+        bigint id PK
+        bigint unidade_id FK
+        bigint produto_id FK
+        string nome
+        smallint minimo_escolhas
+        smallint maximo_escolhas
+    }
+    ADICIONAL {
+        bigint id PK
+        bigint unidade_id FK
+        bigint grupo_id FK
+        string nome
+        decimal acrescimo_preco
+        boolean disponivel
+    }
+    PEDIDO {
+        bigint id PK
+        bigint unidade_id FK
+        string numero
+        date data_operacional
+        string codigo_publico UK
+        string estado
+        string tipo_entrega
+        string cliente_nome
+        string cliente_telefone
+        json endereco
+        decimal subtotal
+        decimal desconto
+        decimal taxa_entrega
+        decimal total
+        smallint tempo_estimado_min
+    }
+    ITEM_PEDIDO {
+        bigint id PK
+        bigint pedido_id FK
+        bigint produto_id FK
+        string nome_snapshot
+        decimal preco_unitario_snapshot
+        smallint quantidade
+    }
+    ADICIONAL_ITEM_PEDIDO {
+        bigint id PK
+        bigint item_id FK
+        bigint adicional_id FK
+        string nome_snapshot
+        decimal acrescimo_preco_snapshot
+    }
+    EVENTO_PEDIDO {
+        bigint id PK
+        bigint pedido_id FK
+        string tipo
+        string de_estado
+        string para_estado
+    }
+    SEQUENCIA_PEDIDO {
+        bigint id PK
+        bigint unidade_id FK
+        date data
+        integer ultimo_numero
+    }
 ```
 
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
-- Não há endpoint público de cardápio ainda.
-- Produtos, grupos de adicionais e adicionais ainda não existem.
-- Pedidos, painel, mensagens, promoções e relatórios pertencem a incrementos futuros.
+- Criação e transições de pedidos existem como serviços internos; checkout público,
+  acompanhamento e endpoints do painel ainda não estão implementados.
+- O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
+  aguardam confirmação antes da carga, sem inferência de conteúdo.
+- Painel, mensagens, promoções e relatórios pertencem a incrementos futuros.
 - Infraestrutura externa e publicação permanecem adiadas.

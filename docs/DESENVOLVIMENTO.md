@@ -13,6 +13,12 @@ docker compose up api
 
 O volume `dados_postgres` preserva o banco entre reinicializações dos contêineres.
 
+As dependências comuns de execução ficam em `requirements/base.txt`. Ferramentas de
+teste e qualidade ficam em `requirements/desenvolvimento.txt`; `requirements.txt`
+aponta para esse conjunto por compatibilidade com ferramentas locais. A imagem de
+desenvolvimento também inclui Git, necessário para o pre-commit; uma imagem construída
+com `ARQUIVO_REQUIREMENTS=requirements/base.txt` não instala essa ferramenta.
+
 ## TDD obrigatório
 
 O ciclo de cada comportamento é:
@@ -29,14 +35,16 @@ contratos observáveis e invariantes, sem acoplar-se a detalhes internos desnece
 Executar toda a suíte:
 
 ```bash
-docker compose run --rm api pytest
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.teste api pytest
 ```
 
 Executar um arquivo ou teste específico:
 
 ```bash
-docker compose run --rm api pytest tests/test_unidades.py
-docker compose run --rm api pytest tests/test_saude.py::test_informa_que_aplicacao_e_banco_estao_saudaveis
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.teste api \
+  pytest tests/test_unidades.py
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.teste api \
+  pytest tests/test_saude.py::test_informa_que_aplicacao_e_banco_estao_saudaveis
 ```
 
 Validar qualidade e configuração:
@@ -46,6 +54,18 @@ docker compose run --rm api ruff check .
 docker compose run --rm api ruff format --check .
 docker compose run --rm api python manage.py makemigrations --check --dry-run
 docker compose run --rm api python manage.py check
+```
+
+Executar todos os ganchos de qualidade e segurança:
+
+```bash
+docker compose run --rm api pre-commit run --all-files
+```
+
+Para quem utiliza um ambiente Python local, o gancho também pode ser instalado no Git:
+
+```bash
+pre-commit install
 ```
 
 ## Migrações
@@ -75,6 +95,16 @@ deve informar que não há mudanças pendentes.
 Ruff aplica lint e formatação. A regra `C901` limita a complexidade ciclomática a 10.
 Arquivos de migração têm exceções somente para características do código gerado pelo
 Django; o código de aplicação continua sujeito à análise completa configurada.
+
+O `detect-secrets` compara o repositório com `.secrets.baseline`. O baseline registra
+somente falsos positivos revisados e nunca autoriza um segredo real. A CI repete
+pre-commit, verificação de migrações, checks do Django e toda a suíte contra PostgreSQL.
+
+## Configuração de produção
+
+O módulo `config.settings.producao` não possui fallback para `SECRET_KEY` nem para
+`ALLOWED_HOSTS`. A validação de deploy pode ser executada com valores efêmeros de teste;
+credenciais reais permanecem exclusivamente no ambiente da plataforma de produção.
 
 ## Definição de concluído
 

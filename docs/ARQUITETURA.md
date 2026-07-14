@@ -16,7 +16,7 @@ representa, sozinho, o estado atual da implementação.
 ## 1. Visão geral
 
 Três canais de entrada consomem a mesma API DRF e, por baixo, as mesmas regras
-(`services.py`):
+(`servicos.py`):
 
 - **Cardápio público** (Next.js `/[unit]`) → leitura de catálogo + checkout.
 - **Painel autenticado** (Next.js `/admin`) → operação (board), cardápio, cupons,
@@ -26,7 +26,7 @@ Três canais de entrada consomem a mesma API DRF e, por baixo, as mesmas regras
 Princípios que atravessam tudo:
 
 - **Multi-tenancy por linha** (`unit_id` + manager com escopo) — ADR-001.
-- **Regra de negócio na camada de services** — ADR-004.
+- **Regra de negócio na camada de serviços** — ADR-004.
 - **Pedido é imutável** (snapshot) — ADR-002.
 - **`Order` e `Payment` são máquinas separadas**, conectadas só por um contrato de 3
   chamadas — ADR-003.
@@ -241,9 +241,9 @@ o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
 
 | Método | Rota | Faz |
 |--------|------|-----|
-| GET | `/api/{unit}/info` | modos aceitos, frete e tempos estimados (exibir antes do checkout) |
-| GET | `/api/{unit}/menu` | categorias + produtos disponíveis, preço vigente resolvido |
-| GET | `/api/{unit}/products/{id}` | produto com grupos de adicionais |
+| GET | `/api/unidades/{slug_unidade}/informacoes/` | modos aceitos, frete e tempos estimados (exibir antes do checkout) |
+| GET | `/api/unidades/{slug_unidade}/cardapio/` | categorias + produtos disponíveis, preço vigente resolvido |
+| GET | `/api/unidades/{slug_unidade}/produtos/{produto_id}/` | produto com grupos de adicionais |
 | POST | `/api/{unit}/coupons/validate` | valida cupom contra o carrinho |
 | POST | `/api/{unit}/orders` | checkout — cria pedido (+ Pix se `metodo=pix`); **servidor recalcula tudo** |
 | GET | `/api/orders/{codigo_publico}` | acompanhamento público (sem login) |
@@ -350,8 +350,8 @@ contrato explícito. Formas offline e confirmação manual não existem. A separ
 estados combinatórios e permite construir pedidos antes de escolher e integrar o
 provedor online.
 
-### ADR-004 — Regra de negócio em camada de services
-Regras em `services.py`; views/serializers finos. Três canais (cardápio, painel, bot)
+### ADR-004 — Regra de negócio em camada de serviços
+Regras em `servicos.py`; views/serializers finos. Três canais (cardápio, painel, bot)
 aplicam as mesmas regras; lógica em view fica soldada ao `request`. Vira verificação
 automática no `CLAUDE.md`.
 
@@ -365,7 +365,7 @@ para uma pessoa manter. Migrar depois não toca o domínio.
 O frete é config viva da `Unit` (`fixo`/`por_faixa`/`gratis`), calculado pelo servidor no
 checkout e **copiado** para `Order.taxa_entrega`. A Proposta promete frete configurável
 mas exclui cálculo por distância. O frontend nunca decide o frete; exibe o que
-`GET /api/{unit}/info` informa e o servidor recalcula.
+`GET /api/unidades/{slug_unidade}/informacoes/` informa e o servidor recalcula.
 
 ### ADR-007 — Retenção e anonimização de dados pessoais (LGPD)
 Dados pessoais vivem só no pedido (`cliente_nome`, `cliente_telefone`, `endereco`) e no

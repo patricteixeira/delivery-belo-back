@@ -12,8 +12,9 @@
 ## 1. O que é este projeto
 
 Plataforma de pedidos do **Belô Café** — cafeteria com **duas unidades** (BH/Savassi
-e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho, paga por
-**Pix** (ou "na retirada") e acompanha o pedido por uma página pública. A equipe opera
+e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho e, em fase
+futura, paga exclusivamente online antes de acompanhar o pedido por uma página
+pública. A equipe opera
 um **painel** (board de pedidos, cardápio, cupons, relatórios). O **WhatsApp** manda o
 comprovante — é reforço, não o canal principal.
 
@@ -33,7 +34,7 @@ comprovante — é reforço, não o canal principal.
 Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 "porquê" em `docs/ARQUITETURA.md`.
 
-1. **Regra de negócio SÓ em `services.py`.** Views e serializers apenas traduzem HTTP.
+1. **Regra de negócio SÓ em `servicos.py`.** Views e serializers apenas traduzem HTTP.
    Nenhum `if` de decisão de negócio em view. (ADR-004)
 
 2. **Todo dado operacional passa pelo manager com escopo de unidade.**
@@ -42,7 +43,7 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 
 3. **`ItemPedido` e `AdicionalItemPedido` SEMPRE copiam nome e preço (snapshot).** Nunca leia
    preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega` e
-   `cupom_codigo_snapshot` no `Order`. (ADR-002)
+   `cupom_codigo_snapshot` no `Pedido`. (ADR-002)
 
 4. **A futura integração online de pagamento não transicionará `Pedido` diretamente.**
    Quando essa fase for iniciada, usará um contrato explícito entre os módulos. Não há
@@ -72,8 +73,9 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
   frete, desconto e totais.
 - **O servidor recalcula tudo no checkout.** O total que vem do frontend serve, no
   máximo, para conferência/log — **jamais** para gravar. Preço vem de
-  `cardapio.services.preco_vigente`; frete, da configuração da unidade; desconto, de
-  `promocoes.services.aplicar` — sempre recalculado na hora H.
+  `Produto.preco` após a revalidação em `cardapio.servicos.obter_produto_publico`;
+  frete, da configuração da unidade; desconto, futuramente, de
+  `promocoes.servicos.aplicar` — sempre recalculado na hora H.
 - **Invariante do pedido:** `total = subtotal − desconto + taxa_entrega`. Escreva um
   teste que a verifique.
 
@@ -85,8 +87,8 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 config/        settings por ambiente, URLs e interfaces ASGI/WSGI
 unidades/      Unidade, vínculos e manager com escopo (ADR-001)
 contas/        Usuario customizado e autenticação da equipe
-cardapio/      Categoria, Produto, GrupoAdicional, Adicional + preco_vigente()
-pedidos/       Pedido, itens (snapshot), eventos, sequência e máquina de estados
+cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
+pedidos/       Pedido, itens (snapshot), eventos, sequência e criação transacional
 pagamentos/    fase futura: integração exclusivamente online
 mensagens/     Contato, mensagens processadas, adaptador Meta e templates
 promocoes/     Cupom e aplicar()
@@ -103,11 +105,11 @@ relatorios/    agregações sobre snapshots, sem modelos próprios
 ```
 <app>/
 ├── models.py         # só estrutura de dados; nada de regra
-├── services.py       # TODA a regra de negócio vive aqui (ADR-004)
-├── serializers.py    # tradução de/para JSON; finos
-├── views.py          # tradução HTTP; finos, sem decisão de negócio
+├── servicos.py       # TODA a regra de negócio vive aqui (ADR-004)
+├── serializadores.py # tradução de/para JSON; finos
+├── visoes.py         # tradução HTTP; finos, sem decisão de negócio
 ├── tasks.py          # Celery, quando houver
-└── tests/            # transições, services, escopo, snapshot
+└── tests/            # transições, serviços, escopo, snapshot
 ```
 
 ---
@@ -133,20 +135,20 @@ class GerenciadorComEscopoDeUnidade(models.Manager):
 
 ### 5.2 Snapshot (ADR-002)
 No momento do checkout, `criar_pedido` **copia** nome e preço para os campos `_snapshot`.
-`OrderItem.product` é FK **só para rastreio** — nunca para ler preço depois.
+`ItemPedido.produto` é FK **só para rastreio** — nunca para ler preço depois.
 
 ### 5.3 Máquina de estados (orders)
 Transições declaradas como dado; toda transição carrega com `select_for_update` (dois
 cliques simultâneos no painel não geram transição dupla) e grava um `OrderEvent`.
 
 ```python
-TRANSICOES = {
-    ("criado", "confirmado"), ("criado", "cancelado"),
-    ("confirmado", "em_preparo"), ("confirmado", "cancelado"),
-    ("em_preparo", "pronto"), ("em_preparo", "cancelado"),
+TRANSICOES_OPERACIONAIS = {
+    ("confirmado", "em_preparo"),
+    ("em_preparo", "pronto"),
     ("pronto", "concluido"),
 }
-# NÃO existe estado "aguardando_pagamento": é Order=criado + Payment=pendente.
+# criado -> confirmado pertence somente ao futuro contrato de pagamento online.
+# Cancelar estado pago aguarda a integração de estorno; não criar atalho manual.
 ```
 
 ### 5.4 Adaptador de serviço externo
@@ -214,7 +216,7 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 ## 9. Convenções rápidas
 
 - Idioma do código: **português** nos identificadores de domínio (`criar_pedido`,
-  `preco_vigente`, `transicionar_status`) — mantenha a consistência com o modelo.
+  `obter_produto_publico`, `transicionar_pedido`) — mantenha a consistência com o modelo.
 - `codigo_publico` do pedido é **token aleatório** (`secrets.token_urlsafe(8)`), nunca o
   id do banco — o id na URL pública vaza pedidos de terceiros por enumeração.
 - Numeração `BH-042`: sequencial por unidade/dia via `OrderSequence` +

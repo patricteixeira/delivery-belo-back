@@ -5,7 +5,7 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
-A fundação executável está pronta:
+A fundação executável e o núcleo transacional inicial estão prontos:
 
 - ambiente local reproduzível com Docker Compose;
 - Django, Django REST Framework, PostgreSQL e Redis;
@@ -13,9 +13,23 @@ A fundação executável está pronta:
 - modelo próprio `contas.Usuario`;
 - unidades com configurações próprias de retirada, entrega e frete;
 - vínculo de usuários com unidades e papéis operacionais;
-- primeira entidade do cardápio (`cardapio.Categoria`);
+- domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
+  `Adicional`;
+- leitura pública do cardápio e do detalhe de produto, isolada por unidade;
+- informações públicas de atendimento, frete e estimativas da unidade;
+- domínio interno de pedidos com recálculo no servidor, snapshots financeiros,
+  numeração diária por unidade, frete e primeiro evento de auditoria;
+- máquina de estados operacional com lock transacional, autorização por vínculo e
+  eventos para cada mudança;
+- pedidos e histórico disponíveis no Django Admin somente para consulta, sem alteração
+  manual de estado;
+- relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
+  de seleção também garantidos por constraints do banco;
+- administração interna para usuários, unidades e cardápio;
 - isolamento estrutural de consultas por unidade;
-- lint, formatação, limite de complexidade ciclomática e testes automatizados.
+- settings de produção com defaults seguros e segredos obrigatórios;
+- lint, formatação, limite de complexidade ciclomática, testes automatizados,
+  pre-commit, varredura de segredos e CI.
 
 Pagamento não faz parte desta etapa. Quando for implementado, será exclusivamente
 online. Não existe pagamento na retirada, na entrega ou confirmação manual.
@@ -42,6 +56,7 @@ As decisões vigentes estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 - Redis 7
 - pytest e pytest-django
 - Ruff para lint, formatação e complexidade ciclomática
+- pre-commit e detect-secrets para impedir regressões de qualidade e segredos
 
 O Python da aplicação roda no contêiner. Não é necessário instalar dependências Python
 no Windows.
@@ -82,6 +97,26 @@ Se o banco não responder, a rota devolve HTTP `503`:
 }
 ```
 
+### Cardápio público
+
+```http
+GET /api/unidades/{slug_unidade}/cardapio/
+GET /api/unidades/{slug_unidade}/produtos/{produto_id}/
+```
+
+As rotas são públicas, mas retornam somente unidades, categorias, produtos e adicionais
+publicáveis. O contrato completo está em
+[`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md).
+
+### Informações públicas da unidade
+
+```http
+GET /api/unidades/{slug_unidade}/informacoes/
+```
+
+A resposta informa retirada, entrega, frete e tempos estimados sem expor identificadores
+operacionais. Consulte [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md).
+
 ## Desenvolvimento por TDD
 
 Para cada comportamento:
@@ -94,11 +129,17 @@ Para cada comportamento:
 Comandos de validação:
 
 ```bash
-docker compose run --rm api pytest
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.teste api pytest
 docker compose run --rm api ruff check .
 docker compose run --rm api ruff format --check .
 docker compose run --rm api python manage.py makemigrations --check --dry-run
 docker compose run --rm api python manage.py check
+```
+
+O mesmo conjunto básico de verificações pode ser executado antes de cada commit:
+
+```bash
+docker compose run --rm api pre-commit run --all-files
 ```
 
 Para formatar o código:
@@ -128,15 +169,18 @@ administração, relatórios comparativos, migrações de dados e testes control
 ## Estrutura atual
 
 ```text
-cardapio/               Categoria e próximas entidades de cardápio
+cardapio/               Domínio, serviços, serializadores e visões do cardápio
 config/                 URLs, ASGI/WSGI e settings por ambiente
 contas/                 Usuario próprio
+pedidos/                Núcleo transacional, snapshots, sequência e auditoria
 unidades/               Unidade, vínculos, papéis e escopo estrutural
 tests/                  Testes de comportamento e arquitetura
 docs/                   Decisões, arquitetura atual e referências recebidas
+.github/workflows/      Integração contínua
 compose.yaml            Ambiente local
 Dockerfile              Imagem da API
-requirements.txt        Dependências fixadas
+requirements/           Dependências de execução e desenvolvimento separadas
+requirements.txt        Entrada compatível para o ambiente de desenvolvimento
 pyproject.toml           pytest e Ruff
 ```
 
@@ -154,6 +198,10 @@ senhas reais ou chaves de produção.
 | `DATABASE_URL` | conexão PostgreSQL |
 | `REDIS_URL` | conexão Redis para uso futuro de filas e cache |
 
+Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. A configuração também
+ativa redirecionamento HTTPS, HSTS e cookies seguros. Nenhum valor de produção deve ser
+copiado para arquivos versionados.
+
 ## Documentação
 
 | Documento | Conteúdo |
@@ -161,17 +209,23 @@ senhas reais ou chaves de produção.
 | [`AGENTS.md`](AGENTS.md) | regras de trabalho deste repositório |
 | [`docs/DECISOES.md`](docs/DECISOES.md) | decisões vigentes e precedência documental |
 | [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
+| [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md) | contrato público de leitura do cardápio |
+| [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
+| [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | referência futura; infraestrutura externa foi adiada |
+| [`docs/referencias/cardapios/CARDAPIO-BH.md`](docs/referencias/cardapios/CARDAPIO-BH.md) | fonte e pontos de observação do cardápio de BH |
 
 ## Próximos incrementos
 
-1. completar o cardápio independente por unidade;
-2. expor leitura pública do cardápio;
-3. construir pedidos e seus snapshots financeiros;
-4. construir painel e autenticação operacional;
+1. construir autenticação por sessão, bootstrap de CSRF e contratos administrativos;
+2. expor as transições operacionais no painel com autorização HTTP por unidade;
+3. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
+   publicar agora um fluxo incompleto;
+4. transcrever o cardápio de BH após resolver os pontos de observação com a
+   proprietária;
 5. integrar serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.

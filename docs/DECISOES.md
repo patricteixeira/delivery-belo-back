@@ -31,8 +31,35 @@ O código e os contratos próprios usam português brasileiro e a linguagem do d
 Identificadores são escritos sem acentos; comentários e documentação usam UTF-8 com
 acentuação correta. Nomes técnicos impostos pelo ecossistema permanecem convencionais.
 
-Os módulos atuais chamam-se `contas`, `unidades` e `cardapio`. Os modelos de domínio já
-definidos são `Usuario`, `Unidade`, `VinculoUsuarioUnidade` e `Categoria`.
+Os módulos atuais chamam-se `contas`, `unidades`, `cardapio` e `pedidos`. Além da
+fundação e do cardápio, o núcleo transacional já define `Pedido`, `ItemPedido`,
+`AdicionalItemPedido`, `EventoPedido` e `SequenciaPedido`.
+
+## Publicação do checkout
+
+O serviço interno de criação de pedidos pode ser construído e validado antes do meio de
+pagamento, mas a rota pública de checkout não será exposta enquanto não existir um fluxo
+online que permita concluir a compra. Isso evita transformar pedidos no estado `criado`
+em registros operacionais sem pagamento possível.
+
+O estado inicial é `criado`. O Django Admin é somente leitura para pedidos, itens,
+adicionais, eventos e sequências; ele não é um caminho alternativo de confirmação.
+
+## Operação e confirmação são fronteiras distintas
+
+Pessoas operadoras podem avançar apenas `confirmado -> em_preparo -> pronto ->
+concluido`, sempre com vínculo ativo na unidade. `criado -> confirmado` não pertence ao
+fluxo humano e permanece reservado à futura confirmação online.
+
+Gerente ou administrador pode cancelar manualmente um pedido ainda `criado`, com motivo
+auditável. Cancelar estados já confirmados fica bloqueado até existir o contrato de
+estorno do pagamento; a implementação não simula essa dependência.
+
+## Material de cardápio recebido
+
+O PDF do cardápio de BH é preservado como fonte visual. Nomes, descrições, preços e
+opções ausentes ou ambíguos não serão inferidos. Esses casos ficam registrados em
+`docs/referencias/cardapios/CARDAPIO-BH.md` até confirmação da proprietária.
 
 ## Isolamento por unidade
 
@@ -45,3 +72,13 @@ relatórios comparativos.
 
 O endpoint de diagnóstico é `GET /api/saude/`. Campos e estados da resposta usam
 português: `estado`, `banco_dados`, `ok` e `indisponivel`.
+
+As informações públicas da unidade usam
+`GET /api/unidades/{slug_unidade}/informacoes/`. Somente configuração de atendimento,
+frete e estimativas é exposta; identificadores operacionais e dados da equipe não fazem
+parte do contrato.
+
+O cardápio público usa `GET /api/unidades/{slug_unidade}/cardapio/` e
+`GET /api/unidades/{slug_unidade}/produtos/{produto_id}/`. Recursos não publicados ou de
+outra unidade devolvem o mesmo erro `NAO_ENCONTRADO` para não revelar dados internos.
+Valores monetários são representados como strings decimais com duas casas.
