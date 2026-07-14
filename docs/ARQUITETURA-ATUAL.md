@@ -31,6 +31,10 @@ Concentra configuração do Django, URL raiz e interfaces ASGI/WSGI. A rota
 `GET /api/saude/` consulta o PostgreSQL com `SELECT 1`. Ela responde `200` quando a
 aplicação está saudável e `503` quando o banco está indisponível.
 
+Os settings são separados por ambiente. `producao.py` exige segredo e hosts por
+variáveis de ambiente e ativa HTTPS, HSTS e cookies seguros. O admin do Django está
+disponível em `/admin/` para operação interna autenticada.
+
 ### `contas`
 
 Define `Usuario`, baseado no contrato de autenticação do Django. O modelo próprio foi
@@ -51,9 +55,18 @@ O vínculo entre um usuário e uma unidade é único no banco.
 
 ### `cardapio`
 
-Define `Categoria`, primeira entidade do cardápio. A categoria pertence diretamente a
-uma unidade. O mesmo nome pode existir em unidades diferentes; dentro da mesma unidade,
-o nome é único.
+Define:
+
+- `Categoria`: seção editorial ordenada do cardápio;
+- `Produto`: item com descrição, preço, imagem, disponibilidade e ordem;
+- `GrupoAdicional`: regra de seleção mínima e máxima ligada a um produto;
+- `Adicional`: opção com acréscimo monetário ligada a um grupo;
+- `servicos.py`: portas de criação que aplicam as invariantes do domínio.
+
+Todas as entidades pertencem diretamente a uma unidade. As relações internas são
+validadas para impedir que categoria, produto, grupo ou adicional atravessem a fronteira
+da unidade. Preços negativos e limites de escolha incoerentes também são recusados pela
+aplicação e por constraints do banco.
 
 Não existe catálogo compartilhado nem entidade intermediária de produto por unidade.
 
@@ -76,6 +89,12 @@ erDiagram
     USUARIO ||--o{ VINCULO_USUARIO_UNIDADE : possui
     UNIDADE ||--o{ VINCULO_USUARIO_UNIDADE : recebe
     UNIDADE ||--o{ CATEGORIA : possui
+    UNIDADE ||--o{ PRODUTO : possui
+    UNIDADE ||--o{ GRUPO_ADICIONAL : possui
+    UNIDADE ||--o{ ADICIONAL : possui
+    CATEGORIA ||--o{ PRODUTO : organiza
+    PRODUTO ||--o{ GRUPO_ADICIONAL : configura
+    GRUPO_ADICIONAL ||--o{ ADICIONAL : oferece
 
     USUARIO {
         bigint id PK
@@ -109,12 +128,39 @@ erDiagram
         smallint ordem
         boolean ativo
     }
+    PRODUTO {
+        bigint id PK
+        bigint unidade_id FK
+        bigint categoria_id FK
+        string nome
+        decimal preco
+        smallint ordem
+        boolean ativo
+        boolean disponivel
+    }
+    GRUPO_ADICIONAL {
+        bigint id PK
+        bigint unidade_id FK
+        bigint produto_id FK
+        string nome
+        smallint minimo_escolhas
+        smallint maximo_escolhas
+    }
+    ADICIONAL {
+        bigint id PK
+        bigint unidade_id FK
+        bigint grupo_id FK
+        string nome
+        decimal acrescimo_preco
+        boolean disponivel
+    }
 ```
 
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
 - Não há endpoint público de cardápio ainda.
-- Produtos, grupos de adicionais e adicionais ainda não existem.
+- O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
+  aguardam confirmação antes da carga, sem inferência de conteúdo.
 - Pedidos, painel, mensagens, promoções e relatórios pertencem a incrementos futuros.
 - Infraestrutura externa e publicação permanecem adiadas.

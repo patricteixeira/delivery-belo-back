@@ -65,12 +65,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-DATABASES = {
-    "default": env.db(
-        "DATABASE_URL",
-        default="postgresql://belocafe:belocafe@banco:5432/belocafe",
-    )
-}
+DATABASES = {"default": env.db("DATABASE_URL")}
 
 AUTH_USER_MODEL = "contas.Usuario"
 

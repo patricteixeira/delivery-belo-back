@@ -12,8 +12,9 @@
 ## 1. O que é este projeto
 
 Plataforma de pedidos do **Belô Café** — cafeteria com **duas unidades** (BH/Savassi
-e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho, paga por
-**Pix** (ou "na retirada") e acompanha o pedido por uma página pública. A equipe opera
+e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho e, em fase
+futura, paga exclusivamente online antes de acompanhar o pedido por uma página
+pública. A equipe opera
 um **painel** (board de pedidos, cardápio, cupons, relatórios). O **WhatsApp** manda o
 comprovante — é reforço, não o canal principal.
 
@@ -33,7 +34,7 @@ comprovante — é reforço, não o canal principal.
 Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 "porquê" em `docs/ARQUITETURA.md`.
 
-1. **Regra de negócio SÓ em `services.py`.** Views e serializers apenas traduzem HTTP.
+1. **Regra de negócio SÓ em `servicos.py`.** Views e serializers apenas traduzem HTTP.
    Nenhum `if` de decisão de negócio em view. (ADR-004)
 
 2. **Todo dado operacional passa pelo manager com escopo de unidade.**
@@ -72,8 +73,8 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
   frete, desconto e totais.
 - **O servidor recalcula tudo no checkout.** O total que vem do frontend serve, no
   máximo, para conferência/log — **jamais** para gravar. Preço vem de
-  `cardapio.services.preco_vigente`; frete, da configuração da unidade; desconto, de
-  `promocoes.services.aplicar` — sempre recalculado na hora H.
+  `cardapio.servicos.preco_vigente`; frete, da configuração da unidade; desconto, de
+  `promocoes.servicos.aplicar` — sempre recalculado na hora H.
 - **Invariante do pedido:** `total = subtotal − desconto + taxa_entrega`. Escreva um
   teste que a verifique.
 
@@ -103,11 +104,11 @@ relatorios/    agregações sobre snapshots, sem modelos próprios
 ```
 <app>/
 ├── models.py         # só estrutura de dados; nada de regra
-├── services.py       # TODA a regra de negócio vive aqui (ADR-004)
+├── servicos.py       # TODA a regra de negócio vive aqui (ADR-004)
 ├── serializers.py    # tradução de/para JSON; finos
 ├── views.py          # tradução HTTP; finos, sem decisão de negócio
 ├── tasks.py          # Celery, quando houver
-└── tests/            # transições, services, escopo, snapshot
+└── tests/            # transições, serviços, escopo, snapshot
 ```
 
 ---

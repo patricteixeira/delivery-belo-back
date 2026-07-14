@@ -16,7 +16,7 @@ representa, sozinho, o estado atual da implementação.
 ## 1. Visão geral
 
 Três canais de entrada consomem a mesma API DRF e, por baixo, as mesmas regras
-(`services.py`):
+(`servicos.py`):
 
 - **Cardápio público** (Next.js `/[unit]`) → leitura de catálogo + checkout.
 - **Painel autenticado** (Next.js `/admin`) → operação (board), cardápio, cupons,
@@ -26,7 +26,7 @@ Três canais de entrada consomem a mesma API DRF e, por baixo, as mesmas regras
 Princípios que atravessam tudo:
 
 - **Multi-tenancy por linha** (`unit_id` + manager com escopo) — ADR-001.
-- **Regra de negócio na camada de services** — ADR-004.
+- **Regra de negócio na camada de serviços** — ADR-004.
 - **Pedido é imutável** (snapshot) — ADR-002.
 - **`Order` e `Payment` são máquinas separadas**, conectadas só por um contrato de 3
   chamadas — ADR-003.
@@ -350,8 +350,8 @@ contrato explícito. Formas offline e confirmação manual não existem. A separ
 estados combinatórios e permite construir pedidos antes de escolher e integrar o
 provedor online.
 
-### ADR-004 — Regra de negócio em camada de services
-Regras em `services.py`; views/serializers finos. Três canais (cardápio, painel, bot)
+### ADR-004 — Regra de negócio em camada de serviços
+Regras em `servicos.py`; views/serializers finos. Três canais (cardápio, painel, bot)
 aplicam as mesmas regras; lógica em view fica soldada ao `request`. Vira verificação
 automática no `CLAUDE.md`.
 

@@ -13,9 +13,15 @@ A fundação executável está pronta:
 - modelo próprio `contas.Usuario`;
 - unidades com configurações próprias de retirada, entrega e frete;
 - vínculo de usuários com unidades e papéis operacionais;
-- primeira entidade do cardápio (`cardapio.Categoria`);
+- domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
+  `Adicional`;
+- relações entre unidades protegidas pelo serviço e pelos modelos, com preços e limites
+  de seleção também garantidos por constraints do banco;
+- administração interna para usuários, unidades e cardápio;
 - isolamento estrutural de consultas por unidade;
-- lint, formatação, limite de complexidade ciclomática e testes automatizados.
+- settings de produção com defaults seguros e segredos obrigatórios;
+- lint, formatação, limite de complexidade ciclomática, testes automatizados,
+  pre-commit, varredura de segredos e CI.
 
 Pagamento não faz parte desta etapa. Quando for implementado, será exclusivamente
 online. Não existe pagamento na retirada, na entrega ou confirmação manual.
@@ -42,6 +48,7 @@ As decisões vigentes estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 - Redis 7
 - pytest e pytest-django
 - Ruff para lint, formatação e complexidade ciclomática
+- pre-commit e detect-secrets para impedir regressões de qualidade e segredos
 
 O Python da aplicação roda no contêiner. Não é necessário instalar dependências Python
 no Windows.
@@ -94,11 +101,17 @@ Para cada comportamento:
 Comandos de validação:
 
 ```bash
-docker compose run --rm api pytest
+docker compose run --rm -e DJANGO_SETTINGS_MODULE=config.settings.teste api pytest
 docker compose run --rm api ruff check .
 docker compose run --rm api ruff format --check .
 docker compose run --rm api python manage.py makemigrations --check --dry-run
 docker compose run --rm api python manage.py check
+```
+
+O mesmo conjunto básico de verificações pode ser executado antes de cada commit:
+
+```bash
+docker compose run --rm api pre-commit run --all-files
 ```
 
 Para formatar o código:
@@ -128,15 +141,17 @@ administração, relatórios comparativos, migrações de dados e testes control
 ## Estrutura atual
 
 ```text
-cardapio/               Categoria e próximas entidades de cardápio
+cardapio/               Categorias, produtos, grupos, adicionais e regras de criação
 config/                 URLs, ASGI/WSGI e settings por ambiente
 contas/                 Usuario próprio
 unidades/               Unidade, vínculos, papéis e escopo estrutural
 tests/                  Testes de comportamento e arquitetura
 docs/                   Decisões, arquitetura atual e referências recebidas
+.github/workflows/      Integração contínua
 compose.yaml            Ambiente local
 Dockerfile              Imagem da API
-requirements.txt        Dependências fixadas
+requirements/           Dependências de execução e desenvolvimento separadas
+requirements.txt        Entrada compatível para o ambiente de desenvolvimento
 pyproject.toml           pytest e Ruff
 ```
 
@@ -154,6 +169,10 @@ senhas reais ou chaves de produção.
 | `DATABASE_URL` | conexão PostgreSQL |
 | `REDIS_URL` | conexão Redis para uso futuro de filas e cache |
 
+Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. A configuração também
+ativa redirecionamento HTTPS, HSTS e cookies seguros. Nenhum valor de produção deve ser
+copiado para arquivos versionados.
+
 ## Documentação
 
 | Documento | Conteúdo |
@@ -165,13 +184,15 @@ senhas reais ou chaves de produção.
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | referência futura; infraestrutura externa foi adiada |
+| [`docs/referencias/cardapios/CARDAPIO-BH.md`](docs/referencias/cardapios/CARDAPIO-BH.md) | fonte e pontos de observação do cardápio de BH |
 
 ## Próximos incrementos
 
-1. completar o cardápio independente por unidade;
-2. expor leitura pública do cardápio;
+1. expor leitura pública do cardápio;
+2. transcrever o cardápio de BH após resolver os pontos de observação com a
+   proprietária;
 3. construir pedidos e seus snapshots financeiros;
-4. construir painel e autenticação operacional;
+4. construir autenticação operacional e os contratos do painel;
 5. integrar serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.

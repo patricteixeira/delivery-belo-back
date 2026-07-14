@@ -32,7 +32,14 @@ Identificadores são escritos sem acentos; comentários e documentação usam UT
 acentuação correta. Nomes técnicos impostos pelo ecossistema permanecem convencionais.
 
 Os módulos atuais chamam-se `contas`, `unidades` e `cardapio`. Os modelos de domínio já
-definidos são `Usuario`, `Unidade`, `VinculoUsuarioUnidade` e `Categoria`.
+definidos são `Usuario`, `Unidade`, `VinculoUsuarioUnidade`, `Categoria`, `Produto`,
+`GrupoAdicional` e `Adicional`.
+
+## Material de cardápio recebido
+
+O PDF do cardápio de BH é preservado como fonte visual. Nomes, descrições, preços e
+opções ausentes ou ambíguos não serão inferidos. Esses casos ficam registrados em
+`docs/referencias/cardapios/CARDAPIO-BH.md` até confirmação da proprietária.
 
 ## Isolamento por unidade
 

@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: belocafe
       POSTGRES_USER: belocafe
-      POSTGRES_PASSWORD: belocafe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-belocafe}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U belocafe -d belocafe"]
       interval: 2s
@@ -26,10 +26,10 @@ services:
       context: .
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
-      SECRET_KEY: desenvolvimento-local-nao-usar-em-producao
+      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
       DEBUG: "true"
       ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      DATABASE_URL: postgresql://belocafe:belocafe@banco:5432/belocafe
+      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
       REDIS_URL: redis://redis:6379/0
     volumes:
       - .:/aplicacao
