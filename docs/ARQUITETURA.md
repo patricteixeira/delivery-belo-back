@@ -233,9 +233,10 @@ o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
 
 | Método | Rota | Faz |
 |--------|------|-----|
-| POST | `/api/auth/login` | cria sessão; devolve usuário + unidades + papel |
-| POST | `/api/auth/logout` | encerra sessão |
-| GET | `/api/auth/me` | usuário logado + unidades + papel |
+| GET | `/api/autenticacao/csrf/` | configura o cookie CSRF antes do login |
+| POST | `/api/autenticacao/entrar/` | cria sessão; devolve usuário + unidades + papel |
+| POST | `/api/autenticacao/sair/` | encerra sessão |
+| GET | `/api/autenticacao/sessao/` | usuário logado + unidades + papel |
 
 **Público (cardápio)**
 

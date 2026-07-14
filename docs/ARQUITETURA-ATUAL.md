@@ -37,11 +37,28 @@ Os settings são separados por ambiente. `producao.py` exige segredo e hosts por
 variáveis de ambiente e ativa HTTPS, HSTS e cookies seguros. O admin do Django está
 disponível em `/admin/` para operação interna autenticada.
 
+`config.excecoes` normaliza erros do DRF no envelope da API. `config.csrf` substitui a
+página HTML de falha CSRF por uma resposta JSON genérica, sem revelar detalhes técnicos.
+
 ### `contas`
 
 Define `Usuario`, baseado no contrato de autenticação do Django. O modelo próprio foi
 criado antes da primeira migração do projeto e está configurado por
 `AUTH_USER_MODEL = "contas.Usuario"`.
+
+Também concentra:
+
+- `autenticacao.py`: autenticação de sessão que diferencia ausência de sessão (`401`)
+  de falta de permissão (`403`);
+- `servicos.py`: entrada, saída e construção do contexto atual do usuário;
+- `serializadores.py`: contratos explícitos de credenciais, usuário e unidades;
+- `visoes.py`: bootstrap CSRF e as três operações de sessão;
+- `urls.py`: rotas em português sob `/api/autenticacao/`.
+
+O login rotaciona a chave da sessão e o token CSRF, limita tentativas por IP e responde
+de forma idêntica para usuário inexistente, senha incorreta ou conta inativa. Apenas
+vínculos ativos com unidades ativas entram no contexto. Respostas de autenticação usam
+`no-store`. Consulte [`API-AUTENTICACAO.md`](API-AUTENTICACAO.md).
 
 ### `unidades`
 
@@ -261,6 +278,8 @@ erDiagram
 ## Fronteiras atuais
 
 - Pagamento não está modelado nem integrado.
+- Autenticação por sessão e CSRF está implementada; endpoints administrativos de pedidos
+  ainda não existem.
 - Criação e transições de pedidos existem como serviços internos; checkout público,
   acompanhamento e endpoints do painel ainda não estão implementados.
 - O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
