@@ -8,6 +8,9 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 > estado e valor de frete são decididos aqui e em nenhum outro lugar. Tudo que vem do
 > frontend é entrada não confiável até o servidor validar.
 
+> Itens de produção e integrações externas neste documento são requisitos futuros. A
+> etapa atual usa apenas o ambiente local e não integra pagamento.
+
 ---
 
 ## 1. Modelo de ameaças (o que pode dar errado)
@@ -205,7 +208,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 - **Atualização mensal** de dependências com patch de segurança.
 - **Sentry** capturando erros nos dois lados; **zero erro não-resolvido** no dia do
   go-live.
-- **UptimeRobot** monitorando `/api/health` e o frontend, alertando seu e-mail **e** o da
+- **UptimeRobot** monitorando `/api/saude/` e o frontend, alertando seu e-mail **e** o da
   cliente.
 
 ---

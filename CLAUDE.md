@@ -40,13 +40,13 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
    `Model.objects.all()` sem unidade é bug. O caminho sem escopo tem nome gritante
    (`sem_escopo()`) e só se usa em relatório comparativo ou admin. (ADR-001)
 
-3. **`OrderItem` e `OrderItemAddOn` SEMPRE copiam nome e preço (snapshot).** Nunca leia
+3. **`ItemPedido` e `AdicionalItemPedido` SEMPRE copiam nome e preço (snapshot).** Nunca leia
    preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega` e
    `cupom_codigo_snapshot` no `Order`. (ADR-002)
 
-4. **`Payment` nunca transiciona `Order` diretamente.** Só através do contrato de
-   conciliação — as **três** chamadas explícitas de `payments → orders`. Nada de
-   signals, nada de um módulo lendo o estado do outro. (ADR-003, §4 do design)
+4. **A futura integração online de pagamento não transicionará `Pedido` diretamente.**
+   Quando essa fase for iniciada, usará um contrato explícito entre os módulos. Não há
+   pagamento offline nem código de pagamento na etapa atual. (ADR-003, §4 do design)
 
 5. **Chamada a serviço externo (Meta, gateway, R2) só via adaptador** (`client.py`,
    `gateway.py`, `storage.py`). Se for escrita e puder demorar/falhar, é **task Celery
@@ -72,8 +72,8 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
   frete, desconto e totais.
 - **O servidor recalcula tudo no checkout.** O total que vem do frontend serve, no
   máximo, para conferência/log — **jamais** para gravar. Preço vem de
-  `catalog.services.preco_vigente`; frete, do config da unidade; desconto, de
-  `promotions.services.aplicar` — sempre recalculado na hora H.
+  `cardapio.services.preco_vigente`; frete, da configuração da unidade; desconto, de
+  `promocoes.services.aplicar` — sempre recalculado na hora H.
 - **Invariante do pedido:** `total = subtotal − desconto + taxa_entrega`. Escreva um
   teste que a verifique.
 
@@ -82,22 +82,21 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 ## 4. Mapa dos módulos e suas fronteiras
 
 ```
-config/        settings por ambiente (base/dev/prod), urls, celery.py, wsgi/asgi
-tenancy/       Unit, TimeStampedModel, manager com escopo (ADR-001)
-accounts/      User (customizado), UserUnit, papéis, auth do painel
-catalog/       Category, Product, ProductUnit, AddOnGroup, AddOn + preco_vigente()
-orders/        Order, OrderItem/AddOn (snapshot), OrderEvent, OrderSequence, máquina de estados
-payments/      Payment, gateway.py (adaptador), webhook, conciliação, tasks
-messaging/     Contact, ProcessedMessage, client.py (Meta), webhook, templates
-promotions/    Coupon, aplicar()
-reports/       agregações sobre snapshots (SEM modelos próprios)
+config/        settings por ambiente, URLs e interfaces ASGI/WSGI
+unidades/      Unidade, vínculos e manager com escopo (ADR-001)
+contas/        Usuario customizado e autenticação da equipe
+cardapio/      Categoria, Produto, GrupoAdicional, Adicional + preco_vigente()
+pedidos/       Pedido, itens (snapshot), eventos, sequência e máquina de estados
+pagamentos/    fase futura: integração exclusivamente online
+mensagens/     Contato, mensagens processadas, adaptador Meta e templates
+promocoes/     Cupom e aplicar()
+relatorios/    agregações sobre snapshots, sem modelos próprios
 ```
 
-**Regra de ouro das dependências entre módulos:** `orders` chama task de `messaging`
+**Regra de ouro das dependências entre módulos:** `pedidos` chama task de `mensagens`
 **explicitamente** (ex.: enfileirar comprovante dentro de `transaction.on_commit()`).
-**Nunca o contrário. Nunca via signals.** Os únicos pontos de contato entre `orders` e
-`payments` são as três chamadas do contrato de conciliação (§4 do design) — tudo
-rastreável com Ctrl+clique.
+**Nunca o contrário. Nunca via signals.** O futuro módulo `pagamentos` só poderá tocar
+`pedidos` por um contrato explícito e rastreável com Ctrl+clique.
 
 **Padrão interno de cada app de domínio** (sempre o mesmo):
 
@@ -121,15 +120,15 @@ O caminho padrão exige unidade; a válvula de escape (`sem_escopo`) é gritante
 em code review.
 
 ```python
-class UnitScopedManager(models.Manager):
+class GerenciadorComEscopoDeUnidade(models.Manager):
     def get_queryset(self):
         raise NotImplementedError(
-            "Use .por_unidade(unit) — consulta sem unidade é proibida (ADR-001)"
+            "Use .por_unidade(unidade) — consulta sem unidade é proibida (ADR-001)"
         )
-    def por_unidade(self, unit):
-        return UnitScopedQuerySet(self.model).filter(unit=unit)
+    def por_unidade(self, unidade):
+        return ConsultaComEscopoDeUnidade(self.model).filter(unidade=unidade)
     def sem_escopo(self):
-        return UnitScopedQuerySet(self.model)   # relatório comparativo / admin, só
+        return ConsultaComEscopoDeUnidade(self.model)  # relatório / admin
 ```
 
 ### 5.2 Snapshot (ADR-002)
@@ -204,8 +203,8 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 - **`main` sempre deployável.** Feature pela metade não quebra a `main` (esconda atrás de
   condição se preciso).
 - **Commits pequenos**, mensagem dizendo o **porquê**.
-- **User customizado ANTES da primeira migração** — se o banco já existe sem ele, é
-  cirurgia. (`AUTH_USER_MODEL = "accounts.User"`)
+- **Usuario customizado ANTES da primeira migração** — já atendido por
+  `AUTH_USER_MODEL = "contas.Usuario"`.
 - **Migração no deploy:** o Render roda `python manage.py migrate` no pré-deploy.
 - Travou de verdade por 45 min? Escreva o problema em 5 linhas, consulte a doc oficial
   (Django/DRF são excelentes), registre a solução em `NOTES.md`.
@@ -230,10 +229,9 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 
 ## 10. Decisões ainda abertas (não bloqueiam, mas afetam)
 
-- **P5 — cardápio compartilhado × independente.** É a única decisão que bifurca o ERD.
-  Padrão desenhado: **base compartilhada** (`ProductUnit`). Só mude se a cliente
-  confirmar "cardápios totalmente diferentes". (`docs/ARQUITETURA.md` §P5)
+- **Cardápio:** decisão encerrada. Cada unidade possui cardápio independente; não existe
+  catálogo compartilhado nem entidade intermediária de produto por unidade.
 - **P4 — um número de WhatsApp por unidade × número único.** Afeta só o roteamento em
   `messaging` (Fase 6). Um por unidade = roteamento trivial `phone_number_id → unit`.
 
-Ao fechar cada uma, **atualize `docs/ARQUITETURA.md`** e remova o ⚠️.
+Ao fechar P4, atualize a documentação antes de iniciar o módulo de mensagens.

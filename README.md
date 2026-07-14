@@ -1,111 +1,177 @@
 # belocafe-backend
 
-> **Decisões vigentes:** consulte [`docs/DECISOES.md`](docs/DECISOES.md) antes dos
-> documentos de desenho recebidos. Cardápios são independentes por unidade e a
-> integração de pagamento está adiada.
+API do sistema de pedidos do Belô Café. Este repositório contém o backend Django e é
+desenvolvido de forma independente do frontend.
 
-API do **Belô Café** — plataforma de pedidos da cafeteria (unidades BH e SP). Backend
-Django + DRF que serve o cardápio, processa checkout, integra Pix (Mercado Pago) e
-WhatsApp (Meta), e alimenta o painel operacional.
+## Estado atual
 
-É a **única fonte de verdade** de preço, disponibilidade, validade e estado. O frontend
-([`belocafe-frontend`](../belocafe-frontend)) só exibe e coleta.
+A fundação executável está pronta:
 
----
+- ambiente local reproduzível com Docker Compose;
+- Django, Django REST Framework, PostgreSQL e Redis;
+- endpoint de saúde com verificação real do banco;
+- modelo próprio `contas.Usuario`;
+- unidades com configurações próprias de retirada, entrega e frete;
+- vínculo de usuários com unidades e papéis operacionais;
+- primeira entidade do cardápio (`cardapio.Categoria`);
+- isolamento estrutural de consultas por unidade;
+- lint, formatação, limite de complexidade ciclomática e testes automatizados.
 
-## Stack
+Pagamento não faz parte desta etapa. Quando for implementado, será exclusivamente
+online. Não existe pagamento na retirada, na entrega ou confirmação manual.
 
-- **Python 3.12+** · **Django** + **Django REST Framework**
-- **Celery** + **Redis** (tasks, webhooks, periódicas)
-- **PostgreSQL 16**
-- Deploy: **Render** (plano pago) · imagens no **Cloudflare R2**
+## Decisões de domínio
 
----
+- Cada unidade possui seu próprio cardápio. Categorias, produtos, preços,
+  disponibilidade e adicionais não são compartilhados.
+- Dados operacionais exigem unidade explícita na consulta.
+- Não existe cadastro de cliente final nesta fase da arquitetura; dados do comprador
+  pertencerão ao pedido.
+- Código e contratos próprios usam português brasileiro claro. Convenções impostas
+  pelo ecossistema permanecem no formato original quando necessário.
+- Código de aplicação é desenvolvido com TDD: Red, Green, Refactor.
 
-## Início rápido (local)
+As decisões vigentes estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 
-Pré-requisitos: Python 3.12+, Docker + Docker Compose.
+## Stack fixada
 
-```bash
-# 1. Postgres 16 + Redis 7 iguais aos de produção
-docker compose up -d
+- Python 3.13
+- Django 5.2.16 LTS
+- Django REST Framework 3.17.1
+- PostgreSQL 16
+- Redis 7
+- pytest e pytest-django
+- Ruff para lint, formatação e complexidade ciclomática
 
-# 2. Ambiente Python
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+O Python da aplicação roda no contêiner. Não é necessário instalar dependências Python
+no Windows.
 
-# 3. Configuração
-cp .env.example .env        # preencha os valores locais
+## Início rápido
 
-# 4. Banco + usuário + dados de demonstração
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py seed_demo   # 2 unidades, categorias, produtos com adicionais
-
-# 5. Servidor
-python manage.py runserver
-```
-
-Confira: `GET http://localhost:8000/api/health` → `{"status": "ok", "db": true}`.
-
-Para receber webhooks localmente (Fases 5 e 6): `ngrok http 8000`.
-
-### Qualidade
+Pré-requisito: Docker Desktop com Docker Compose.
 
 ```bash
-ruff check .        # lint + format
-pytest              # testes (transições, services, escopo, snapshot)
+docker compose up -d banco redis
+docker compose run --rm api python manage.py migrate
+docker compose up api
 ```
 
-`pre-commit` roda o `ruff` a cada commit. A CI roda `ruff` + `pytest` em todo push/PR —
-**não faça merge com CI vermelha.**
+A API fica disponível em `http://localhost:8000`.
 
----
+### Verificação de saúde
 
-## Estrutura
-
-```
-config/        settings (base/dev/prod), urls, celery.py, wsgi/asgi
-tenancy/       Unit, TimeStampedModel, manager com escopo (ADR-001)
-accounts/      User customizado, UserUnit, papéis, auth do painel
-catalog/       Category, Product, ProductUnit, AddOnGroup, AddOn
-orders/        Order, OrderItem/AddOn (snapshot), OrderEvent, OrderSequence
-payments/      Payment, gateway.py (adaptador), webhook, conciliação
-messaging/     Contact, ProcessedMessage, client.py (Meta), webhook
-promotions/    Coupon, aplicar()
-reports/       agregações sobre snapshots (sem modelos próprios)
+```http
+GET /api/saude/
 ```
 
-Cada app de domínio: `models.py`, `services.py` (**toda** a regra de negócio — ADR-004),
-`serializers.py`, `views.py` (finos), `tasks.py`, `tests/`.
+Resposta saudável:
 
----
+```json
+{
+  "estado": "ok",
+  "banco_dados": true
+}
+```
+
+Se o banco não responder, a rota devolve HTTP `503`:
+
+```json
+{
+  "estado": "indisponivel",
+  "banco_dados": false
+}
+```
+
+## Desenvolvimento por TDD
+
+Para cada comportamento:
+
+1. escreva o teste e confirme que ele falha pelo motivo esperado;
+2. escreva apenas o código necessário para fazê-lo passar;
+3. refatore mantendo a suíte verde;
+4. atualize a documentação afetada.
+
+Comandos de validação:
+
+```bash
+docker compose run --rm api pytest
+docker compose run --rm api ruff check .
+docker compose run --rm api ruff format --check .
+docker compose run --rm api python manage.py makemigrations --check --dry-run
+docker compose run --rm api python manage.py check
+```
+
+Para formatar o código:
+
+```bash
+docker compose run --rm api ruff format .
+```
+
+## Isolamento por unidade
+
+Modelos operacionais herdam de `ModeloComEscopoDeUnidade`. A consulta normal exige uma
+unidade:
+
+```python
+categorias = Categoria.objetos.por_unidade(unidade)
+```
+
+Isto é proibido e lança `ConsultaSemEscopoDeUnidade`:
+
+```python
+Categoria.objetos.all()
+```
+
+Consultas deliberadamente globais usam `sem_escopo()` e devem ficar restritas a
+administração, relatórios comparativos, migrações de dados e testes controlados.
+
+## Estrutura atual
+
+```text
+cardapio/               Categoria e próximas entidades de cardápio
+config/                 URLs, ASGI/WSGI e settings por ambiente
+contas/                 Usuario próprio
+unidades/               Unidade, vínculos, papéis e escopo estrutural
+tests/                  Testes de comportamento e arquitetura
+docs/                   Decisões, arquitetura atual e referências recebidas
+compose.yaml            Ambiente local
+Dockerfile              Imagem da API
+requirements.txt        Dependências fixadas
+pyproject.toml           pytest e Ruff
+```
+
+## Variáveis de ambiente
+
+Use [`.env.example`](.env.example) como referência. Nunca versionar `.env`, tokens,
+senhas reais ou chaves de produção.
+
+| Variável | Finalidade |
+|---|---|
+| `DJANGO_SETTINGS_MODULE` | módulo de configuração do ambiente |
+| `SECRET_KEY` | chave criptográfica do Django |
+| `DEBUG` | diagnóstico detalhado apenas no desenvolvimento |
+| `ALLOWED_HOSTS` | hosts aceitos pela aplicação |
+| `DATABASE_URL` | conexão PostgreSQL |
+| `REDIS_URL` | conexão Redis para uso futuro de filas e cache |
 
 ## Documentação
 
-| Documento | Para quê |
-|-----------|----------|
-| [`AGENTS.md`](AGENTS.md) | Regras de trabalho e TDD obrigatório |
-| [`docs/DECISOES.md`](docs/DECISOES.md) | Decisões vigentes que prevalecem sobre hipóteses anteriores |
-| [`CLAUDE.md`](CLAUDE.md) | **Comece aqui.** Regras que se autoexecutam, padrões, fronteiras de escopo |
-| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | ERD, máquinas de estado, conciliação, ADRs, webhooks |
-| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Auth, segredos, webhooks, LGPD, checklist de go-live |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Render, env vars, worker/beat, monitoramento, restore |
+| Documento | Conteúdo |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | regras de trabalho deste repositório |
+| [`docs/DECISOES.md`](docs/DECISOES.md) | decisões vigentes e precedência documental |
+| [`docs/ARQUITETURA-ATUAL.md`](docs/ARQUITETURA-ATUAL.md) | arquitetura que já existe no código |
+| [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
+| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
+| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | referência futura; infraestrutura externa foi adiada |
 
-Os documentos de origem do projeto (Proposta, Plano de Construção, System Design, Plano de
-Ação) ficam em `docs/` como referência do "porquê" de cada decisão.
+## Próximos incrementos
 
----
+1. completar o cardápio independente por unidade;
+2. expor leitura pública do cardápio;
+3. construir pedidos e seus snapshots financeiros;
+4. construir painel e autenticação operacional;
+5. integrar serviços externos somente nas fases específicas.
 
-## Princípios inegociáveis (resumo)
-
-1. Regra de negócio só em `services.py` (ADR-004).
-2. Todo dado operacional passa pelo manager com escopo de unidade (ADR-001).
-3. Pedido é imutável: snapshot de nome/preço/frete/cupom (ADR-002).
-4. `Payment` nunca transiciona `Order` direto — só o contrato de 3 chamadas (ADR-003).
-5. Serviço externo só via adaptador; escrita via task Celery com retry.
-6. Webhook: `200` imediato + fila + idempotência.
-7. Dinheiro é `Decimal`; o servidor recalcula tudo. Frontend nunca decide valor.
-8. Segredo só em env var.
-
-Detalhes e o "porquê" em [`CLAUDE.md`](CLAUDE.md) e [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+Integração de pagamento permanece fora desses incrementos iniciais.

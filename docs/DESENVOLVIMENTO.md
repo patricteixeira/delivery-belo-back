@@ -1,0 +1,89 @@
+# Desenvolvimento do backend
+
+## Ambiente local
+
+Todo o ambiente roda em Docker Compose. A API usa Python 3.13, o banco usa PostgreSQL 16
+e o serviço Redis usa a versão 7.
+
+```bash
+docker compose up -d banco redis
+docker compose run --rm api python manage.py migrate
+docker compose up api
+```
+
+O volume `dados_postgres` preserva o banco entre reinicializações dos contêineres.
+
+## TDD obrigatório
+
+O ciclo de cada comportamento é:
+
+1. **Red:** escrever um teste de comportamento e observar a falha esperada;
+2. **Green:** implementar o mínimo necessário para passar;
+3. **Refactor:** melhorar nomes e estrutura com toda a suíte verde.
+
+Uma correção de bug começa pelo teste que reproduz o erro. Testes devem verificar
+contratos observáveis e invariantes, sem acoplar-se a detalhes internos desnecessários.
+
+## Comandos
+
+Executar toda a suíte:
+
+```bash
+docker compose run --rm api pytest
+```
+
+Executar um arquivo ou teste específico:
+
+```bash
+docker compose run --rm api pytest tests/test_unidades.py
+docker compose run --rm api pytest tests/test_saude.py::test_informa_que_aplicacao_e_banco_estao_saudaveis
+```
+
+Validar qualidade e configuração:
+
+```bash
+docker compose run --rm api ruff check .
+docker compose run --rm api ruff format --check .
+docker compose run --rm api python manage.py makemigrations --check --dry-run
+docker compose run --rm api python manage.py check
+```
+
+## Migrações
+
+Depois de um teste falho exigir mudança persistente:
+
+```bash
+docker compose run --rm api python manage.py makemigrations
+docker compose run --rm api python manage.py migrate
+```
+
+Migrações geradas são versionadas. Antes do commit, `makemigrations --check --dry-run`
+deve informar que não há mudanças pendentes.
+
+## Linguagem e legibilidade
+
+- Domínio, módulos, classes, funções, variáveis, campos, payloads e rotas próprias usam
+  português brasileiro claro.
+- Identificadores usam ASCII, sem acentos ou cedilha.
+- Comentários, mensagens e documentação usam acentuação correta em UTF-8.
+- Termos impostos por Python, Django, DRF, SQL e protocolos externos permanecem no
+  formato convencional quando a tradução prejudicar a integração.
+- Comentários explicam decisões e restrições; não repetem literalmente o código.
+
+## Qualidade
+
+Ruff aplica lint e formatação. A regra `C901` limita a complexidade ciclomática a 10.
+Arquivos de migração têm exceções somente para características do código gerado pelo
+Django; o código de aplicação continua sujeito à análise completa configurada.
+
+## Definição de concluído
+
+Um incremento está pronto quando:
+
+- o teste falhou antes da implementação pelo motivo correto;
+- toda a suíte passa;
+- lint, formatação, migrações e `manage.py check` passam;
+- nomes e contratos permanecem coerentes em português;
+- não há segredo versionado;
+- README e documentação afetada foram atualizados;
+- o commit representa uma unidade funcional validada.

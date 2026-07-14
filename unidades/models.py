@@ -1,0 +1,89 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import models
+
+
+class ModoFrete(models.TextChoices):
+    FIXO = "fixo", "Fixo"
+    POR_FAIXA = "por_faixa", "Por faixa"
+    GRATIS = "gratis", "Grátis"
+
+
+class PapelUsuarioUnidade(models.TextChoices):
+    ADMIN_GERAL = "admin_geral", "Administrador geral"
+    GERENTE_UNIDADE = "gerente_unidade", "Gerente da unidade"
+    ATENDENTE = "atendente", "Atendente"
+
+
+class Unidade(models.Model):
+    nome = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=80, unique=True)
+    ativo = models.BooleanField(default=True)
+    fuso_horario = models.CharField(
+        max_length=64,
+        default="America/Sao_Paulo",
+    )
+    identificador_whatsapp = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+    )
+    aceita_retirada = models.BooleanField(default=True)
+    aceita_entrega = models.BooleanField(default=True)
+    modo_frete = models.CharField(
+        max_length=20,
+        choices=ModoFrete.choices,
+        default=ModoFrete.FIXO,
+    )
+    valor_frete = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    faixas_frete = models.JSONField(default=list, blank=True)
+    tempo_estimado_retirada_min = models.PositiveSmallIntegerField(default=20)
+    tempo_estimado_entrega_min = models.PositiveSmallIntegerField(default=40)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "unidade"
+        verbose_name_plural = "unidades"
+
+    def __str__(self) -> str:
+        return self.nome
+
+
+class VinculoUsuarioUnidade(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vinculos_unidades",
+    )
+    unidade = models.ForeignKey(
+        Unidade,
+        on_delete=models.CASCADE,
+        related_name="vinculos_usuarios",
+    )
+    papel = models.CharField(
+        max_length=24,
+        choices=PapelUsuarioUnidade.choices,
+    )
+    ativo = models.BooleanField(default=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "unidade"],
+                name="vinculo_usuario_unidade_unico",
+            )
+        ]
+        verbose_name = "vínculo entre usuário e unidade"
+        verbose_name_plural = "vínculos entre usuários e unidades"
+
+    def __str__(self) -> str:
+        return f"{self.usuario} — {self.unidade} ({self.get_papel_display()})"

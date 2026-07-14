@@ -1,8 +1,12 @@
 # Arquitetura — belocafe-backend
 
-Referência técnica do backend. Condensa o System Design v0.2 no que o dev precisa
-consultar no dia a dia: modelo de dados, máquinas de estado, contrato de conciliação,
-sequências de webhook e as decisões arquiteturais (ADRs) com o "porquê".
+Documento de desenho recebido para o backend completo. Ele inclui fases futuras e não
+representa, sozinho, o estado atual da implementação.
+
+> **Precedência:** decisões vigentes estão em [`DECISOES.md`](DECISOES.md) e o código
+> existente está descrito em [`ARQUITETURA-ATUAL.md`](ARQUITETURA-ATUAL.md). Em caso de
+> conflito, esses dois documentos prevalecem. Pagamento será online, mas toda modelagem,
+> integração e operação de pagamento estão adiadas.
 
 > Para as **regras que se autoexecutam**, veja `../CLAUDE.md`.
 > Para **segurança**, `SEGURANCA.md`. Para **deploy/operação**, `DEPLOY.md`.
@@ -35,26 +39,29 @@ Princípios que atravessam tudo:
 ### 2.1 Entidades
 
 **Fundação**
-- **`Unit`** — unidade física. `nome`, `slug` (`bh`/`sp`, usado na URL pública),
-  `phone_number_id` (⚠️ P4), `ativo`, `timezone` (`America/Sao_Paulo`), e a
-  **configuração de entrega**: `aceita_retirada`, `aceita_entrega`, `frete_modo`
-  (`fixo`/`por_faixa`/`gratis`), `frete_valor` (Decimal), `frete_faixas` (JSON — lista de
+- **`Unidade`** — unidade física. `nome`, `slug` (usado na URL pública),
+  `identificador_whatsapp` (⚠️ P4), `ativo`, `fuso_horario`
+  (`America/Sao_Paulo`), e a
+  **configuração de entrega**: `aceita_retirada`, `aceita_entrega`, `modo_frete`
+  (`fixo`/`por_faixa`/`gratis`), `valor_frete` (Decimal), `faixas_frete` (JSON — lista de
   `{ate_subtotal, valor}`), `tempo_estimado_retirada_min`, `tempo_estimado_entrega_min`.
   Tudo editável pelo painel.
-- **`User` + `UserUnit`** — equipe e vínculo N:N com unidade(s). Papéis: `admin_geral`,
-  `gerente_unidade`, `atendente`. **Não há cadastro de cliente final.**
+- **`Usuario` + `VinculoUsuarioUnidade`** — equipe e vínculo N:N com unidade(s).
+  Papéis: `admin_geral`, `gerente_unidade`, `atendente`. **Não há cadastro de cliente
+  final.**
 
 **Catálogo**
-- **`Category`** — `unit_id`, `nome`, `ordem`, `ativo`.
-- **`Product`** — `category_id`, `nome`, `descricao`, `preco_base` (Decimal),
-  `foto_key` (chave do objeto no R2), `ativo`.
-- **`ProductUnit`** — ⚠️ **(P5)** preço/disponibilidade por unidade. `product_id`,
-  `unit_id`, `preco_override` (nullable → usa `preco_base` se nulo), `disponivel`.
-  Unicidade `(product, unit)`.
-- **`AddOnGroup`** — grupo de opções de um produto. `product_id`, `nome`, `min_select`,
-  `max_select`. **Uma estrutura cobre variações E adicionais:** tamanho = `min=1,max=1`;
+- **`Categoria`** — `unidade_id`, `nome`, `ordem`, `ativo`.
+- **`Produto`** — pertence a uma categoria e, por consequência, a uma única unidade.
+  Possui `nome`, `descricao`, `preco` (Decimal), `chave_foto`, `ativo` e
+  `disponivel`.
+- **Não existe catálogo compartilhado nem `ProdutoUnidade`.** Categorias, produtos,
+  preços, disponibilidade e adicionais são independentes por unidade.
+- **`GrupoAdicional`** — grupo de opções de um produto. `produto_id`, `nome`,
+  `minimo_selecoes`, `maximo_selecoes`. **Uma estrutura cobre variações E adicionais:**
+  tamanho = `minimo=1,maximo=1`;
   extras = `min=0,max=N`.
-- **`AddOn`** — `group_id`, `nome`, `preco_delta` (Decimal), `disponivel`.
+- **`Adicional`** — `grupo_id`, `nome`, `acrescimo_preco` (Decimal), `disponivel`.
 
 **Pedido (núcleo transacional)**
 - **`Order`** — `unit_id`, `numero` (`BH-042`), `codigo_publico` (token aleatório),
@@ -74,11 +81,10 @@ Princípios que atravessam tudo:
   Unicidade `(unit, data)`. Dentro da transação do checkout: `select_for_update` na linha
   do dia, incrementa `ultimo`, monta `{slug}-{ultimo:03d}`.
 
-**Pagamento e promoção**
-- **`Payment`** — tentativa de pagamento. `order_id`, `status`, `metodo`
-  (`pix`/`na_retirada`), `valor` (Decimal), `gateway_payment_id` (único, indexado),
-  `qr_code` (copia-e-cola), `expira_em`, `criado_em`. Relação **1:N com `Order`** — um Pix
-  que expira gera **outro** `Payment`.
+**Pagamento futuro e promoção**
+- **Pagamento não é modelado nem integrado nesta etapa.** Quando essa fase começar, o
+  meio será exclusivamente online. Não haverá pagamento na retirada, na entrega ou
+  confirmação manual. O contrato final do provedor será definido naquela fase.
 - **`Coupon`** — `codigo`, `tipo` (`percentual`/`valor`), `valor`, `unit_id`, `valido_de`,
   `valido_ate`, `valor_minimo` (nullable), `limite_usos` (nullable = ilimitado),
   `um_por_telefone` (bool), `ativo`.
@@ -99,39 +105,30 @@ Princípios que atravessam tudo:
 
 ```mermaid
 erDiagram
-  UNIT ||--o{ CATEGORY : tem
-  UNIT ||--o{ PRODUCT_UNIT : oferece
-  UNIT ||--o{ ORDER : recebe
-  UNIT ||--o{ COUPON : define
-  UNIT ||--o{ USER_UNIT : vincula
-  UNIT ||--o{ ORDER_SEQUENCE : numera
-  UNIT ||--o{ CONTACT : conversa
-  USER ||--o{ USER_UNIT : pertence
-  CATEGORY ||--o{ PRODUCT : agrupa
-  PRODUCT ||--o{ PRODUCT_UNIT : disponivel_em
-  PRODUCT ||--o{ ADDON_GROUP : possui
-  ADDON_GROUP ||--o{ ADDON : contem
-  ORDER ||--|{ ORDER_ITEM : contem
-  ORDER ||--o{ PAYMENT : tem
-  ORDER ||--o{ ORDER_EVENT : registra
-  ORDER }o--o| COUPON : aplica
-  ORDER_ITEM ||--o{ ORDER_ITEM_ADDON : snapshot
+  UNIDADE ||--o{ CATEGORIA : tem
+  UNIDADE ||--o{ PEDIDO : recebe
+  UNIDADE ||--o{ CUPOM : define
+  UNIDADE ||--o{ VINCULO_USUARIO_UNIDADE : vincula
+  UNIDADE ||--o{ SEQUENCIA_PEDIDO : numera
+  UNIDADE ||--o{ CONTATO : conversa
+  USUARIO ||--o{ VINCULO_USUARIO_UNIDADE : pertence
+  CATEGORIA ||--o{ PRODUTO : agrupa
+  PRODUTO ||--o{ GRUPO_ADICIONAL : possui
+  GRUPO_ADICIONAL ||--o{ ADICIONAL : contem
+  PEDIDO ||--|{ ITEM_PEDIDO : contem
+  PEDIDO ||--o{ EVENTO_PEDIDO : registra
+  PEDIDO }o--o| CUPOM : aplica
+  ITEM_PEDIDO ||--o{ ADICIONAL_ITEM_PEDIDO : snapshot
 ```
 
 `ProcessedMessage` e `DeadTask` são tabelas de apoio autocontidas — sem relação com o
 núcleo.
 
-### 2.3 A bifurcação P5 (a única que muda o modelo)
+### 2.3 Decisão encerrada: cardápios independentes
 
-- **Padrão — base compartilhada** (desenhada acima): `Product` existe uma vez;
-  `ProductUnit` define onde aparece e por quanto. Relatório comparativo BH×SP fica
-  trivial.
-- **Alternativa — cardápios independentes:** remove `ProductUnit`; `Category` e `Product`
-  ganham `unit_id` direto.
-
-**Erra-se para o lado flexível:** base compartilhada é o superconjunto (migrar dela para
-independente é remover uma tabela; o contrário é doloroso com dados já povoados). Só mude
-se a cliente confirmar "nada em comum entre as unidades".
+Cada unidade tem categorias, produtos, preços, disponibilidade e adicionais próprios.
+As entidades do cardápio carregam `unidade_id` diretamente ou o alcançam por uma relação
+obrigatória. Não existe entidade intermediária para compartilhar produto entre unidades.
 
 ---
 
@@ -154,7 +151,7 @@ só pelo contrato de conciliação (§4). Nunca um estado de pagamento dentro do
 | De | Para | Quem dispara | Condição |
 |----|------|--------------|----------|
 | — | `criado` | sistema | checkout finalizado |
-| `criado` | `confirmado` | webhook/polling de pagamento **ou** gerente | `Payment` aprovado, **ou** pagamento na retirada confirmado manualmente |
+| `criado` | `confirmado` | confirmação online futura | o provedor online confirmar o pagamento; não existe confirmação manual |
 | `criado` | `cancelado` | cliente, sistema (timeout) ou gerente | cliente desiste, **ou** todos os `Payment` expiraram (chamada 3) |
 | `confirmado` | `em_preparo` | gerente/atendente | cozinha começou |
 | `em_preparo` | `pronto` | gerente/atendente | pedido finalizado |
@@ -347,11 +344,11 @@ dia (migrações ×N, deploy ×N, relatório comparativo vira projeto). O isolam
 imutáveis. **Irreversível** — não há migração que recupere o preço de um dia passado.
 Custo de fazer certo: alguns campos. De consertar depois: impossível.
 
-### ADR-003 — Order e Payment como máquinas separadas
-Estados próprios, conectados só pelo contrato (§4, três chamadas). Pagamento tem ciclo
-próprio (Pix expira e regenera; estorno com pedido concluído; retirada nem passa por
-gateway). Entrelaçar gera estados combinatórios. Por isso a Fase 3 (orders sem gateway)
-precede a Fase 5 (payments).
+### ADR-003 — Pedido e pagamento futuro como máquinas separadas
+Quando a fase de pagamento online começar, os estados serão próprios e conectados por
+contrato explícito. Formas offline e confirmação manual não existem. A separação evita
+estados combinatórios e permite construir pedidos antes de escolher e integrar o
+provedor online.
 
 ### ADR-004 — Regra de negócio em camada de services
 Regras em `services.py`; views/serializers finos. Três canais (cardápio, painel, bot)
@@ -383,8 +380,8 @@ financeiro. Anonimização é destrutiva por design — só roda com backup ínt
 
 | Fase | Artefato que implementa |
 |------|-------------------------|
-| Fase 0 — fundação | `Unit` (com config de entrega), `User`/`UserUnit`, manager com escopo (ADR-001) |
-| Fase 1 — catalog | ERD do catálogo (§2) — **depende de fixar P5** |
+| Fase 0 — fundação | `Unidade`, `Usuario`/`VinculoUsuarioUnidade` e manager com escopo (ADR-001) |
+| Fase 1 — cardápio | entidades independentes por unidade (§2.3) |
 | Fase 2 — cardápio público | contratos de leitura (§5), incl. `GET /{unit}/info` |
 | Fase 3 — orders | máquina de `Order` (§3.1) + snapshot (ADR-002) + `OrderSequence` + frete/observações |
 | Fase 4 — painel | contratos do painel + transições + auth + tela de config de entrega |
@@ -400,7 +397,7 @@ financeiro. Anonimização é destrutiva por design — só roda com backup ínt
 | # | Premissa | Impacto |
 |---|----------|---------|
 | **P4** ⚠️ | Um número de WhatsApp por unidade × único | Só o roteamento em `messaging`. Um por unidade = `phone_number_id → unit` trivial. Número único = bot pergunta "BH ou SP?" e `Contact` vira único por telefone. |
-| **P5** ⚠️ | Cardápio compartilhado × independente | **Única decisão que bifurca o ERD** (§2.3). Padrão: base compartilhada. |
 
-Ao fechar cada uma: registre a resposta, remova o ⚠️ e ajuste este documento **antes** de
-codar a fase correspondente.
+Ao fechar a premissa restante: registre a resposta, remova o ⚠️ e ajuste este documento
+**antes** de codar a fase correspondente. A antiga P5 foi encerrada: os cardápios são
+independentes por unidade.

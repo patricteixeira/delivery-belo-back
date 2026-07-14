@@ -4,6 +4,10 @@ Runbook de infraestrutura: quais serviços existem, como o backend sobe no Rende
 variáveis de ambiente, o worker/beat do Celery, monitoramento e o procedimento de
 restore. Config de **segurança** de produção fica em `SEGURANCA.md`.
 
+> **Status:** referência futura recebida. Infraestrutura externa, publicação, worker e
+> monitoramento ainda não foram implementados. O ambiente vigente é o Docker Compose
+> local descrito no README.
+
 > Regra profissional: **os serviços recorrentes ficam em contas da CLIENTE** (e-mail e
 > cartão dela), com você adicionado como colaborador. Você configura, mas não é dono —
 > isso evita você pagar custos do negócio dela e ela ficar refém de contas suas.
@@ -45,7 +49,7 @@ Crie o banco, copie a `DATABASE_URL` **interna**.
 - **Start:** `gunicorn config.wsgi --workers 2`
 - **Pré-deploy:** `python manage.py migrate` — todo deploy migra sozinho.
 - **Plano:** Starter (pago). **Não** free.
-- **Health check:** aponte para `/api/health` (retorna `{"status":"ok","db":true}` com um
+- **Health check:** aponte para `/api/saude/` (retorna `{"estado":"ok","banco_dados":true}` com um
   `SELECT 1` honesto).
 - **Estáticos do admin:** `whitenoise` serve os estáticos em produção.
 
@@ -111,7 +115,7 @@ Todas lidas via `django-environ`. Versione um `.env.example` **sem valores reais
 - **Sentry:** inicialize em `prod.py` com a DSN em env var. Teste uma vez com uma view
   `/api/boom` que levanta exceção; confirme o erro chegando; apague a view. **Zero erro
   não-resolvido** no go-live.
-- **UptimeRobot:** monitora `/api/health` e o frontend, alertando seu e-mail **e** o da
+- **UptimeRobot:** monitora `/api/saude/` e o frontend, alertando seu e-mail **e** o da
   cliente.
 - **Rotina semanal (1–2h):** Sentry (erros novos?), UptimeRobot (quedas?), `DeadTask`
   (reprocessar?), custo dos serviços, espaço do banco.

@@ -1,0 +1,45 @@
+services:
+  banco:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: belocafe
+      POSTGRES_USER: belocafe
+      POSTGRES_PASSWORD: belocafe
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U belocafe -d belocafe"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - dados_postgres:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-bookworm
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build:
+      context: .
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
+      SECRET_KEY: desenvolvimento-local-nao-usar-em-producao
+      DEBUG: "true"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DATABASE_URL: postgresql://belocafe:belocafe@banco:5432/belocafe
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - .:/aplicacao
+    ports:
+      - "8000:8000"
+    depends_on:
+      banco:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  dados_postgres:

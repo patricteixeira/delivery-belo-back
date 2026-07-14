@@ -1,5 +1,9 @@
 # Decisões vigentes do backend
 
+Este documento prevalece sobre hipóteses conflitantes presentes nos documentos de
+desenho recebidos. A implementação existente é descrita em
+[`ARQUITETURA-ATUAL.md`](ARQUITETURA-ATUAL.md).
+
 ## Cardápios independentes
 
 Cada unidade possui categorias, produtos, preços, disponibilidade e adicionais próprios.
@@ -16,6 +20,9 @@ estorno serão definidos em uma fase futura.
 O desenvolvimento começa localmente com Docker. Infraestrutura externa e publicação
 serão tratadas posteriormente.
 
+O ambiente da aplicação usa Python 3.13, Django 5.2 LTS, Django REST Framework,
+PostgreSQL 16 e Redis 7. Versões exatas ficam em `requirements.txt` e `compose.yaml`.
+
 ## Desenvolvimento
 
 TDD é obrigatório para todo código de aplicação. O ciclo é Red, Green, Refactor.
@@ -23,3 +30,18 @@ TDD é obrigatório para todo código de aplicação. O ciclo é Red, Green, Ref
 O código e os contratos próprios usam português brasileiro e a linguagem do domínio.
 Identificadores são escritos sem acentos; comentários e documentação usam UTF-8 com
 acentuação correta. Nomes técnicos impostos pelo ecossistema permanecem convencionais.
+
+Os módulos atuais chamam-se `contas`, `unidades` e `cardapio`. Os modelos de domínio já
+definidos são `Usuario`, `Unidade`, `VinculoUsuarioUnidade` e `Categoria`.
+
+## Isolamento por unidade
+
+Dados operacionais pertencem diretamente a uma unidade e usam o gerenciador estrutural
+de escopo. A operação normal consulta com `por_unidade(unidade)`. O caminho global
+`sem_escopo()` é explícito e restrito a necessidades deliberadas, como administração e
+relatórios comparativos.
+
+## Contrato operacional atual
+
+O endpoint de diagnóstico é `GET /api/saude/`. Campos e estados da resposta usam
+português: `estado`, `banco_dados`, `ok` e `indisponivel`.
