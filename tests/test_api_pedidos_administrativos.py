@@ -23,6 +23,7 @@ from unidades.models import (
 )
 
 ROTA_CSRF = "/api/autenticacao/csrf/"
+SENHA_TESTE = "senha-segura-exclusiva-dos-testes"
 
 
 def _rota_fila(unidade: Unidade) -> str:
@@ -41,7 +42,7 @@ def _criar_operador(
 ):
     usuario = get_user_model().objects.create_user(
         username=f"operador-{VinculoUsuarioUnidade.objects.count()}",
-        password="senha-segura-exclusiva-dos-testes",
+        password=SENHA_TESTE,
     )
     VinculoUsuarioUnidade.objects.create(
         usuario=usuario,
