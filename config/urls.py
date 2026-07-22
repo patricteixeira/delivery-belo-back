@@ -10,6 +10,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/saude/", informar_saude, name="saude"),
     path("api/autenticacao/", include("contas.urls")),
+    path("api/administracao/", include("pedidos.urls")),
     path(
         "api/unidades/<slug:slug_unidade>/informacoes/",
         detalhar_informacoes_publicas_unidade,

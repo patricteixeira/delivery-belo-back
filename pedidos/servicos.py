@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.db.models import Prefetch, QuerySet
 from django.utils import timezone
 
 from cardapio.models import Adicional, Produto
@@ -58,6 +59,13 @@ ESTADOS_DEPENDENTES_DE_ESTORNO = frozenset(
         EstadoPedido.CONCLUIDO,
     }
 )
+ESTADOS_FILA_OPERACIONAL = frozenset(
+    {
+        EstadoPedido.CONFIRMADO,
+        EstadoPedido.EM_PREPARO,
+        EstadoPedido.PRONTO,
+    }
+)
 
 
 class ItemPedidoInvalido(ValueError):
@@ -85,6 +93,10 @@ class ConfiguracaoFreteInvalida(ValueError):
 
 
 class PedidoOperacionalNaoEncontrado(LookupError):
+    pass
+
+
+class UnidadeOperacionalNaoEncontrada(LookupError):
     pass
 
 
@@ -124,6 +136,62 @@ class ItemCalculado:
     adicionais: tuple[AdicionalCalculado, ...]
     observacao: str
     total: Decimal
+
+
+def obter_unidade_operacional(*, slug_unidade: str, ator: Usuario) -> Unidade:
+    """Resolve uma unidade ativa e revalida o vínculo operacional do usuário."""
+    try:
+        unidade = obter_unidade_publica(slug_unidade)
+    except RecursoPublicoNaoEncontrado as erro:
+        raise UnidadeOperacionalNaoEncontrada("Unidade não encontrada.") from erro
+
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    return unidade
+
+
+def consultar_fila_pedidos(
+    *,
+    unidade: Unidade,
+    estado: str | None = None,
+) -> QuerySet[Pedido]:
+    """Consulta a fila FIFO da unidade usando apenas os snapshots do pedido."""
+    estados = (estado,) if estado else ESTADOS_FILA_OPERACIONAL
+    itens = ItemPedido.objects.order_by("id").prefetch_related(
+        Prefetch(
+            "adicionais",
+            queryset=AdicionalItemPedido.objects.order_by("id"),
+        )
+    )
+    return (
+        Pedido.objetos.por_unidade(unidade)
+        .filter(estado__in=estados)
+        .prefetch_related(Prefetch("itens", queryset=itens))
+        .order_by("criado_em", "id")
+    )
+
+
+def alterar_estado_pedido(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    para_estado: str,
+    ator: Usuario,
+    motivo: str = "",
+) -> Pedido:
+    """Encaminha uma mudança para a regra de transição ou cancelamento."""
+    if para_estado == EstadoPedido.CANCELADO:
+        return cancelar_pedido(
+            pedido_id=pedido_id,
+            unidade=unidade,
+            ator=ator,
+            motivo=motivo,
+        )
+    return transicionar_pedido(
+        pedido_id=pedido_id,
+        unidade=unidade,
+        para_estado=para_estado,
+        ator=ator,
+    )
 
 
 @transaction.atomic

@@ -63,8 +63,9 @@ vez — é chato, e é normal ser chato.
 
 ## 3. Autorização por unidade
 
-- **Permission class do DRF** valida o vínculo `UserUnit` em **toda** rota
-  `/api/admin/...`. Sem vínculo → `403 SEM_PERMISSAO`.
+- A permission class `AcessoUnidadeAdministrativa` valida o vínculo
+  `VinculoUsuarioUnidade` em **toda** rota `/api/administracao/...`. Sem vínculo →
+  `403 SEM_PERMISSAO`.
 - `admin_geral` vê as duas unidades (seletor no topo do painel); `gerente_unidade` e
   `atendente` só a(s) sua(s).
 - **Nunca filtre unidade "na mão" numa view.** É exatamente o bug silencioso que o
@@ -72,6 +73,8 @@ vez — é chato, e é normal ser chato.
   `.por_unidade(unit)`.
 - Teste automatizado obrigatório: **gerente de BH não vê pedido de SP** (com dois
   usuários).
+- A fila retorna dados pessoais e financeiros do pedido com `Cache-Control: no-store`.
+  Itens e adicionais vêm de snapshots, sem reler relações atuais do cardápio.
 
 ---
 

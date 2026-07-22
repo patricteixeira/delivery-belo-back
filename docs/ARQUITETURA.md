@@ -226,8 +226,9 @@ Esses são os **únicos** pontos de contato entre os dois domínios.
 
 ## 5. Contratos de API (resumo)
 
-Autenticação do painel: **sessão + cookies** (ADR-005). Toda rota `/api/admin/...` valida
-o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
+Autenticação do painel: **sessão + cookies** (ADR-005). Toda rota
+`/api/administracao/...` valida o vínculo `VinculoUsuarioUnidade`. Detalhes de
+CSRF/cookies em `SEGURANCA.md`.
 
 **Autenticação**
 
@@ -255,13 +256,13 @@ o vínculo `UserUnit`. Detalhes de CSRF/cookies em `SEGURANCA.md`.
 
 | Método | Rota | Faz |
 |--------|------|-----|
-| GET | `/api/admin/orders?status=&unit=` | fila do board (polling) |
-| PATCH | `/api/admin/orders/{id}/status` | transição de status (valida a máquina) |
-| CRUD | `/api/admin/products`, `/categories`, `/addon-groups` | gestão de cardápio |
-| POST | `/api/admin/products/{id}/photo` | upload de foto (backend → R2) |
-| CRUD | `/api/admin/coupons` | promoções |
-| PATCH | `/api/admin/units/{id}/delivery-config` | frete e tempos da unidade |
-| GET | `/api/admin/reports/...` | agregações por unidade |
+| GET | `/api/administracao/unidades/{slug}/pedidos/?estado=` | fila do board (polling) |
+| PATCH | `/api/administracao/unidades/{slug}/pedidos/{id}/estado/` | transição de estado |
+| CRUD | `/api/administracao/unidades/{slug}/produtos/`, `/categorias/`, `/grupos-adicionais/` | gestão futura do cardápio |
+| POST | `/api/administracao/unidades/{slug}/produtos/{id}/foto/` | upload futuro de foto |
+| CRUD | `/api/administracao/unidades/{slug}/cupons/` | promoções futuras |
+| PATCH | `/api/administracao/unidades/{slug}/configuracao-entrega/` | frete e tempos futuros |
+| GET | `/api/administracao/unidades/{slug}/relatorios/...` | agregações futuras |
 
 **Webhooks**
 

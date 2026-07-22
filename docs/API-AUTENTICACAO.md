@@ -76,7 +76,7 @@ Resposta `200`:
 ```
 
 Somente vínculos ativos com unidades ativas são retornados. O contexto serve para montar
-o seletor do painel, mas cada endpoint administrativo continuará obrigado a revalidar a
+o seletor do painel, mas cada endpoint administrativo permanece obrigado a revalidar a
 autorização no backend.
 
 Credencial incorreta, usuário inexistente ou usuário inativo produzem a mesma resposta

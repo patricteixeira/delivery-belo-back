@@ -91,5 +91,19 @@ autenticação persistido pelo frontend.
 
 O login exige CSRF, rotaciona sessão e token, limita tentativas e não revela se uma conta
 existe. O contexto retorna somente vínculos ativos com unidades ativas. Essa lista é
-informativa para montar a interface: toda futura rota administrativa deve revalidar o
+informativa para montar a interface: toda rota administrativa deve revalidar o
 vínculo no servidor.
+
+## Fila administrativa de pedidos
+
+As rotas administrativas usam português e unidade explícita:
+`GET /api/administracao/unidades/{slug_unidade}/pedidos/` e
+`PATCH /api/administracao/unidades/{slug_unidade}/pedidos/{pedido_id}/estado/`.
+
+A fila padrão contém `confirmado`, `em_preparo` e `pronto` em ordem FIFO. O filtro aceita
+`criado` e os três estados operacionais; histórico terá consulta paginada própria. A
+resposta usa somente snapshots do pedido e recebe `Cache-Control: no-store`.
+
+A permission class resolve a unidade ativa e revalida o vínculo ativo. A mutação chama a
+máquina de estados do domínio; portanto não existe atalho HTTP para confirmar pagamento
+manualmente ou cancelar um estado que dependa de estorno online.
