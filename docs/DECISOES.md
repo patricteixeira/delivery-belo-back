@@ -107,3 +107,17 @@ resposta usa somente snapshots do pedido e recebe `Cache-Control: no-store`.
 A permission class resolve a unidade ativa e revalida o vínculo ativo. A mutação chama a
 máquina de estados do domínio; portanto não existe atalho HTTP para confirmar pagamento
 manualmente ou cancelar um estado que dependa de estorno online.
+
+## Configuração de entrega e gestão do cardápio
+
+Configuração de atendimento e gestão do cardápio são operações de gerente ou
+administrador. Atendentes permanecem restritos à operação da fila de pedidos.
+
+O painel consulta e altera retirada, entrega, frete e estimativas na unidade explícita.
+O serviço valida o estado completo da configuração; pedidos existentes preservam os
+snapshots já calculados.
+
+O cardápio administrativo inclui categorias, produtos, grupos e adicionais, sempre
+independentes por unidade. A leitura administrativa inclui itens ocultos para permitir
+reativação; a leitura pública continua filtrando `ativo` e `disponivel`. Upload de foto
+continua fora do contrato atual.

@@ -258,10 +258,10 @@ CSRF/cookies em `SEGURANCA.md`.
 |--------|------|-----|
 | GET | `/api/administracao/unidades/{slug}/pedidos/?estado=` | fila do board (polling) |
 | PATCH | `/api/administracao/unidades/{slug}/pedidos/{id}/estado/` | transição de estado |
-| CRUD | `/api/administracao/unidades/{slug}/produtos/`, `/categorias/`, `/grupos-adicionais/` | gestão futura do cardápio |
+| CRUD | `/api/administracao/unidades/{slug}/produtos/`, `/categorias/`, `/grupos-adicionais/`, `/adicionais/` | gestão do cardápio |
 | POST | `/api/administracao/unidades/{slug}/produtos/{id}/foto/` | upload futuro de foto |
 | CRUD | `/api/administracao/unidades/{slug}/cupons/` | promoções futuras |
-| PATCH | `/api/administracao/unidades/{slug}/configuracao-entrega/` | frete e tempos futuros |
+| GET/PATCH | `/api/administracao/unidades/{slug}/configuracao-entrega/` | frete, atendimento e tempos |
 | GET | `/api/administracao/unidades/{slug}/relatorios/...` | agregações futuras |
 
 **Webhooks**

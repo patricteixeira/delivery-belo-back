@@ -1,11 +1,27 @@
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from config.respostas import responder_recurso_nao_encontrado
+from contas.autenticacao import AutenticacaoSessao
 
-from .serializadores import InformacoesPublicasUnidadeSerializer
-from .servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
+from .permissoes import AcessoUnidadeAdministrativa
+from .serializadores import (
+    ConfiguracaoEntregaAdministrativaSerializer,
+    InformacoesPublicasUnidadeSerializer,
+)
+from .servicos import (
+    PAPEIS_GESTAO_UNIDADE,
+    ConfiguracaoEntregaInvalida,
+    RecursoPublicoNaoEncontrado,
+    alterar_configuracao_entrega,
+    obter_unidade_publica,
+)
 
 
 @api_view(["GET"])
@@ -19,3 +35,30 @@ def detalhar_informacoes_publicas_unidade(
         return responder_recurso_nao_encontrado()
 
     return Response(InformacoesPublicasUnidadeSerializer(unidade).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ConfiguracaoEntregaAdministrativaView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def get(self, request, **_kwargs) -> Response:
+        return Response(
+            ConfiguracaoEntregaAdministrativaSerializer(
+                request.unidade_administrativa
+            ).data
+        )
+
+    def patch(self, request, **_kwargs) -> Response:
+        entrada = ConfiguracaoEntregaAdministrativaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            unidade = alterar_configuracao_entrega(
+                unidade=request.unidade_administrativa,
+                alteracoes=entrada.validated_data,
+            )
+        except ConfiguracaoEntregaInvalida as erro:
+            raise ValidationError({erro.campo: [str(erro)]}) from erro
+
+        return Response(ConfiguracaoEntregaAdministrativaSerializer(unidade).data)

@@ -66,8 +66,10 @@ vez — é chato, e é normal ser chato.
 - A permission class `AcessoUnidadeAdministrativa` valida o vínculo
   `VinculoUsuarioUnidade` em **toda** rota `/api/administracao/...`. Sem vínculo →
   `403 SEM_PERMISSAO`.
-- `admin_geral` vê as duas unidades (seletor no topo do painel); `gerente_unidade` e
-  `atendente` só a(s) sua(s).
+- `admin_geral` pode operar todas as unidades em que possui vínculo ativo;
+  `gerente_unidade` e `atendente` também ficam restritos aos próprios vínculos.
+- Fila de pedidos aceita os três papéis. Configuração de entrega e gestão do cardápio
+  exigem `admin_geral` ou `gerente_unidade`.
 - **Nunca filtre unidade "na mão" numa view.** É exatamente o bug silencioso que o
   manager com escopo (ADR-001) existe para impedir. Toda query operacional passa por
   `.por_unidade(unit)`.
@@ -75,6 +77,9 @@ vez — é chato, e é normal ser chato.
   usuários).
 - A fila retorna dados pessoais e financeiros do pedido com `Cache-Control: no-store`.
   Itens e adicionais vêm de snapshots, sem reler relações atuais do cardápio.
+- Todas as rotas administrativas usam `no-store`; mutações exigem CSRF. Relações de
+  cardápio são reconsultadas na unidade da URL, e ids de outra unidade recebem o mesmo
+  `404 NAO_ENCONTRADO` de um id inexistente.
 
 ---
 
