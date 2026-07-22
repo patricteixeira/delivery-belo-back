@@ -21,6 +21,12 @@ class TransicaoPedidoInvalidaApi(APIException):
     default_code = "transicao_invalida"
 
 
+class RecursoEmUsoApi(APIException):
+    status_code = 409
+    default_detail = "O recurso está em uso e não pode ser removido."
+    default_code = "recurso_em_uso"
+
+
 def tratar_excecao_api(excecao, contexto):
     resposta = exception_handler(excecao, contexto)
     if resposta is None:
@@ -55,6 +61,8 @@ def _traduzir_excecao(excecao, status_http: int) -> tuple[str, str]:
         return "CREDENCIAIS_INVALIDAS", "Credenciais inválidas."
     if isinstance(excecao, TransicaoPedidoInvalidaApi):
         return "TRANSICAO_INVALIDA", "Transição de estado não permitida."
+    if isinstance(excecao, RecursoEmUsoApi):
+        return "RECURSO_EM_USO", "O recurso está em uso e não pode ser removido."
     if isinstance(excecao, NotAuthenticated):
         return "NAO_AUTENTICADO", "Autenticação necessária."
     if isinstance(excecao, Throttled):

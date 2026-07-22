@@ -69,8 +69,10 @@ Define:
 - `PapelUsuarioUnidade`: `admin_geral`, `gerente_unidade` e `atendente`;
 - `ModeloComEscopoDeUnidade`: base abstrata para dados operacionais;
 - `GerenciadorComEscopoDeUnidade`: porta obrigatória para consultas isoladas;
-- `servicos.py`: resolução reutilizável de unidade pública ativa;
-- `serializadores.py` e `visoes.py`: contrato público de atendimento.
+- `servicos.py`: resolução pública e administrativa, autorização por papel e validação
+  da configuração de entrega;
+- `permissoes.py`: vínculo ativo e papéis aceitos declarados por cada view;
+- `serializadores.py` e `visoes.py`: contratos público e administrativo de atendimento.
 
 O vínculo entre um usuário e uma unidade é único no banco.
 
@@ -78,6 +80,12 @@ O vínculo entre um usuário e uma unidade é único no banco.
 tempos estimados. Identificador de WhatsApp, ativação interna, timestamps e dados da
 equipe não atravessam essa fronteira. O contrato está em
 [`API-UNIDADES.md`](API-UNIDADES.md).
+
+Gerentes e administradores também consultam e alteram a configuração viva por
+`GET/PATCH /api/administracao/unidades/{slug_unidade}/configuracao-entrega/`. O serviço
+valida coerência entre modo, valor e faixas antes de persistir. Pedidos já criados
+mantêm os snapshots de frete e estimativa. Consulte
+[`API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md`](API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md).
 
 ### `cardapio`
 
@@ -87,9 +95,11 @@ Define:
 - `Produto`: item com descrição, preço, imagem, disponibilidade e ordem;
 - `GrupoAdicional`: regra de seleção mínima e máxima ligada a um produto;
 - `Adicional`: opção com acréscimo monetário ligada a um grupo;
-- `servicos.py`: portas de criação e consultas públicas que aplicam as invariantes;
-- `serializadores.py`: contratos de saída do cardápio público;
-- `visoes.py`: tradução fina entre HTTP e os serviços de domínio.
+- `servicos.py`: portas de criação, consultas públicas e gestão administrativa que
+  aplicam as invariantes;
+- `serializadores.py`: contratos público e administrativo do cardápio;
+- `visoes.py`: tradução fina entre HTTP e os serviços de domínio;
+- `urls_administrativas.py`: leitura integral e CRUD por unidade para o painel.
 
 Todas as entidades pertencem diretamente a uma unidade. As relações internas são
 validadas para impedir que categoria, produto, grupo ou adicional atravessem a fronteira
@@ -109,6 +119,14 @@ Os serviços exigem unidade ativa e constroem consultas já isoladas. Categorias
 itens inativos ou indisponíveis, adicionais indisponíveis e produtos com grupos
 obrigatórios inviáveis não atravessam a fronteira pública. O contrato de resposta está
 em [`API-CARDAPIO.md`](API-CARDAPIO.md).
+
+### API administrativa do cardápio
+
+`GET /api/administracao/unidades/{slug_unidade}/cardapio/` devolve inclusive recursos
+inativos e indisponíveis. Categorias, produtos, grupos e adicionais possuem coleções
+`GET/POST` e detalhes `GET/PATCH/DELETE`. Relações são resolvidas dentro do escopo da
+unidade; disponibilidade de produtos e adicionais pode ser alternada por `PATCH`
+parcial. Consulte [`API-CARDAPIO-ADMINISTRATIVO.md`](API-CARDAPIO-ADMINISTRATIVO.md).
 
 ### `pedidos`
 
@@ -157,7 +175,8 @@ Os caminhos permitidos são:
 - `objetos.por_unidade(unidade)` para operação normal;
 - `objetos.sem_escopo()` para usos globais deliberados e auditáveis.
 
-O mecanismo possui testes com duas unidades para catálogo e pedidos.
+O mecanismo possui testes com duas unidades para catálogo público, gestão de cardápio,
+configuração de entrega e pedidos.
 
 ## Modelo implementado
 

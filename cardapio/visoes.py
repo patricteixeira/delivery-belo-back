@@ -1,16 +1,57 @@
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from config.excecoes import RecursoEmUsoApi
 from config.respostas import responder_recurso_nao_encontrado
-from unidades.servicos import RecursoPublicoNaoEncontrado
+from contas.autenticacao import AutenticacaoSessao
+from unidades.permissoes import AcessoUnidadeAdministrativa
+from unidades.servicos import PAPEIS_GESTAO_UNIDADE, RecursoPublicoNaoEncontrado
 
 from .serializadores import (
+    AdicionalAdministrativoSerializer,
+    CategoriaAdministrativaSerializer,
+    CategoriaNoCardapioAdministrativoSerializer,
     CategoriaPublicaSerializer,
+    GrupoAdicionalAdministrativoSerializer,
+    ProdutoAdministrativoSerializer,
     ProdutoPublicoSerializer,
+    UnidadeCardapioAdministrativoSerializer,
     UnidadePublicaSerializer,
 )
-from .servicos import consultar_cardapio_publico, obter_produto_publico
+from .servicos import (
+    DadosCardapioInvalidos,
+    RecursoCardapioEmUso,
+    RecursoCardapioNaoEncontrado,
+    alterar_adicional_administrativo,
+    alterar_categoria_administrativa,
+    alterar_grupo_adicional_administrativo,
+    alterar_produto_administrativo,
+    consultar_adicionais_administrativos,
+    consultar_cardapio_administrativo,
+    consultar_cardapio_publico,
+    consultar_categorias_administrativas,
+    consultar_grupos_adicionais_administrativos,
+    consultar_produtos_administrativos,
+    criar_adicional_administrativo,
+    criar_categoria_administrativa,
+    criar_grupo_adicional_administrativo,
+    criar_produto_administrativo,
+    obter_adicional_administrativo,
+    obter_categoria_administrativa,
+    obter_grupo_adicional_administrativo,
+    obter_produto_administrativo,
+    obter_produto_publico,
+    remover_adicional_administrativo,
+    remover_categoria_administrativa,
+    remover_grupo_adicional_administrativo,
+    remover_produto_administrativo,
+)
 
 
 @api_view(["GET"])
@@ -40,3 +81,135 @@ def detalhar_produto_publico(
         return responder_recurso_nao_encontrado()
 
     return Response(ProdutoPublicoSerializer(produto).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class BaseCardapioAdministrativoView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def _executar(self, operacao, **argumentos):
+        try:
+            return operacao(
+                unidade=self.request.unidade_administrativa,
+                **argumentos,
+            )
+        except RecursoCardapioNaoEncontrado as erro:
+            raise NotFound from erro
+        except DadosCardapioInvalidos as erro:
+            raise ValidationError({erro.campo: [str(erro)]}) from erro
+        except RecursoCardapioEmUso as erro:
+            raise RecursoEmUsoApi from erro
+
+
+class CardapioAdministrativoView(BaseCardapioAdministrativoView):
+    def get(self, request, **_kwargs) -> Response:
+        categorias = consultar_cardapio_administrativo(request.unidade_administrativa)
+        return Response(
+            {
+                "unidade": UnidadeCardapioAdministrativoSerializer(
+                    request.unidade_administrativa
+                ).data,
+                "categorias": CategoriaNoCardapioAdministrativoSerializer(
+                    categorias,
+                    many=True,
+                ).data,
+            }
+        )
+
+
+class ColecaoCardapioAdministrativaView(BaseCardapioAdministrativoView):
+    serializer_class = None
+    consultar = None
+    criar = None
+
+    def get(self, request, **_kwargs) -> Response:
+        recursos = self.consultar(request.unidade_administrativa)
+        return Response(self.serializer_class(recursos, many=True).data)
+
+    def post(self, request, **_kwargs) -> Response:
+        entrada = self.serializer_class(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        recurso = self._executar(self.criar, dados=dict(entrada.validated_data))
+        return Response(self.serializer_class(recurso).data, status=201)
+
+
+class DetalheCardapioAdministrativoView(BaseCardapioAdministrativoView):
+    serializer_class = None
+    obter = None
+    alterar = None
+    remover = None
+
+    def get(self, _request, recurso_id: int, **_kwargs) -> Response:
+        recurso = self._executar(self.obter, recurso_id=recurso_id)
+        return Response(self.serializer_class(recurso).data)
+
+    def patch(self, request, recurso_id: int, **_kwargs) -> Response:
+        entrada = self.serializer_class(
+            data=request.data,
+            partial=True,
+        )
+        entrada.is_valid(raise_exception=True)
+        recurso = self._executar(
+            self.alterar,
+            recurso_id=recurso_id,
+            dados=dict(entrada.validated_data),
+        )
+        return Response(self.serializer_class(recurso).data)
+
+    def delete(self, _request, recurso_id: int, **_kwargs) -> Response:
+        self._executar(self.remover, recurso_id=recurso_id)
+        return Response(status=204)
+
+
+class CategoriasAdministrativasView(ColecaoCardapioAdministrativaView):
+    serializer_class = CategoriaAdministrativaSerializer
+    consultar = staticmethod(consultar_categorias_administrativas)
+    criar = staticmethod(criar_categoria_administrativa)
+
+
+class CategoriaAdministrativaView(DetalheCardapioAdministrativoView):
+    serializer_class = CategoriaAdministrativaSerializer
+    obter = staticmethod(obter_categoria_administrativa)
+    alterar = staticmethod(alterar_categoria_administrativa)
+    remover = staticmethod(remover_categoria_administrativa)
+
+
+class ProdutosAdministrativosView(ColecaoCardapioAdministrativaView):
+    serializer_class = ProdutoAdministrativoSerializer
+    consultar = staticmethod(consultar_produtos_administrativos)
+    criar = staticmethod(criar_produto_administrativo)
+
+
+class ProdutoAdministrativoView(DetalheCardapioAdministrativoView):
+    serializer_class = ProdutoAdministrativoSerializer
+    obter = staticmethod(obter_produto_administrativo)
+    alterar = staticmethod(alterar_produto_administrativo)
+    remover = staticmethod(remover_produto_administrativo)
+
+
+class GruposAdicionaisAdministrativosView(ColecaoCardapioAdministrativaView):
+    serializer_class = GrupoAdicionalAdministrativoSerializer
+    consultar = staticmethod(consultar_grupos_adicionais_administrativos)
+    criar = staticmethod(criar_grupo_adicional_administrativo)
+
+
+class GrupoAdicionalAdministrativoView(DetalheCardapioAdministrativoView):
+    serializer_class = GrupoAdicionalAdministrativoSerializer
+    obter = staticmethod(obter_grupo_adicional_administrativo)
+    alterar = staticmethod(alterar_grupo_adicional_administrativo)
+    remover = staticmethod(remover_grupo_adicional_administrativo)
+
+
+class AdicionaisAdministrativosView(ColecaoCardapioAdministrativaView):
+    serializer_class = AdicionalAdministrativoSerializer
+    consultar = staticmethod(consultar_adicionais_administrativos)
+    criar = staticmethod(criar_adicional_administrativo)
+
+
+class AdicionalAdministrativoView(DetalheCardapioAdministrativoView):
+    serializer_class = AdicionalAdministrativoSerializer
+    obter = staticmethod(obter_adicional_administrativo)
+    alterar = staticmethod(alterar_adicional_administrativo)
+    remover = staticmethod(remover_adicional_administrativo)
