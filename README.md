@@ -15,6 +15,8 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - vínculo de usuários com unidades e papéis operacionais;
 - autenticação do painel por sessão, com bootstrap CSRF, login, consulta da sessão,
   logout e limite de tentativas;
+- integração local do navegador com allowlist CORS/CSRF explícita para o frontend,
+  credenciais habilitadas e origens não autorizadas sem cabeçalhos de acesso;
 - domínio inicial do cardápio com `Categoria`, `Produto`, `GrupoAdicional` e
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
@@ -252,12 +254,15 @@ senhas reais ou chaves de produção.
 | `SECRET_KEY` | chave criptográfica do Django |
 | `DEBUG` | diagnóstico detalhado apenas no desenvolvimento |
 | `ALLOWED_HOSTS` | hosts aceitos pela aplicação |
+| `CORS_ALLOWED_ORIGINS` | origens exatas autorizadas a consumir a API no navegador |
+| `CSRF_TRUSTED_ORIGINS` | origens exatas aceitas nas mutações protegidas por CSRF |
 | `DATABASE_URL` | conexão PostgreSQL |
 | `REDIS_URL` | conexão Redis para uso futuro de filas e cache |
 
-Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. A configuração também
-ativa redirecionamento HTTPS, HSTS e cookies seguros. Nenhum valor de produção deve ser
-copiado para arquivos versionados.
+Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. As allowlists de CORS e
+CSRF não recebem fallback local nesse ambiente e devem ser configuradas com as origens
+reais. A configuração também ativa redirecionamento HTTPS, HSTS e cookies seguros.
+Nenhum valor de produção deve ser copiado para arquivos versionados.
 
 ## Documentação
 

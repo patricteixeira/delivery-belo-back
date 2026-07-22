@@ -94,6 +94,11 @@ existe. O contexto retorna somente vínculos ativos com unidades ativas. Essa li
 informativa para montar a interface: toda rota administrativa deve revalidar o
 vínculo no servidor.
 
+O navegador local acessa a API por uma allowlist explícita de CORS e CSRF para
+`localhost:3000` e `127.0.0.1:3000`, sempre com credenciais e sem curinga. Essas origens
+de desenvolvimento não são defaults de produção; os domínios finais permanecem uma
+decisão de infraestrutura.
+
 ## Fila administrativa de pedidos
 
 As rotas administrativas usam português e unidade explícita:

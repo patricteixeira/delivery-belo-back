@@ -47,8 +47,11 @@ SESSION_COOKIE_HTTPONLY = True    # JS não lê o cookie de sessão
 CSRF_COOKIE_HTTPONLY = False      # frontend lê e envia em X-CSRFToken
 ```
 
-Domínios de cookie, origens confiáveis e CORS serão definidos quando os domínios finais
-e a infraestrutura externa forem construídos. Até lá, não inventar valores de produção.
+O desenvolvimento local autoriza explicitamente `localhost:3000` e
+`127.0.0.1:3000` em CORS e CSRF, com credenciais habilitadas e sem curingas. Testes
+provam o preflight, a mutação protegida e a ausência de cabeçalho para uma origem não
+permitida. Domínios finais continuam abertos e produção não recebe fallback local: as
+allowlists reais serão definidas com a infraestrutura externa.
 
 No frontend, todo fetch autenticado usa `credentials: "include"` e envia o header
 `X-CSRFToken` (lido do cookie `csrftoken`). Reserve meio dia para acertar isso na primeira
