@@ -13,6 +13,12 @@ docker compose up api
 
 O volume `dados_postgres` preserva o banco entre reinicializações dos contêineres.
 
+O frontend local pode consumir a API diretamente de `http://localhost:3000` ou
+`http://127.0.0.1:3000`. O Compose publica essas duas origens nas allowlists de CORS e
+CSRF; o navegador deve usar a mesma família de host para frontend e API, evitando
+misturar `localhost` e `127.0.0.1` durante o teste de cookies. Outras origens locais
+exigem ajuste explícito em `CORS_ALLOWED_ORIGINS` e `CSRF_TRUSTED_ORIGINS`.
+
 As dependências comuns de execução ficam em `requirements/base.txt`. Ferramentas de
 teste e qualidade ficam em `requirements/desenvolvimento.txt`; `requirements.txt`
 aponta para esse conjunto por compatibilidade com ferramentas locais. A imagem de
@@ -103,8 +109,9 @@ pre-commit, verificação de migrações, checks do Django e toda a suíte contr
 ## Configuração de produção
 
 O módulo `config.settings.producao` não possui fallback para `SECRET_KEY` nem para
-`ALLOWED_HOSTS`. A validação de deploy pode ser executada com valores efêmeros de teste;
-credenciais reais permanecem exclusivamente no ambiente da plataforma de produção.
+`ALLOWED_HOSTS`. As allowlists de CORS e CSRF também começam vazias em produção. A
+validação de deploy pode ser executada com valores efêmeros de teste; credenciais reais
+permanecem exclusivamente no ambiente da plataforma de produção.
 
 ## Definição de concluído
 

@@ -18,6 +18,17 @@ deliberadamente legível para que o frontend monte o cabeçalho. Ambos usam
 
 Todas as respostas deste módulo usam `Cache-Control: no-store`.
 
+## Integração entre frontend e API
+
+No desenvolvimento, `http://localhost:3000` e `http://127.0.0.1:3000` formam a
+allowlist inicial de CORS e de origens confiáveis para CSRF. A resposta inclui
+`Access-Control-Allow-Credentials: true` somente quando a origem enviada está
+autorizada; não se usa curinga com cookies.
+
+As listas são configuráveis por `CORS_ALLOWED_ORIGINS` e
+`CSRF_TRUSTED_ORIGINS`. Produção não herda as origens locais como fallback: os domínios
+reais permanecem obrigatórios quando a infraestrutura for definida.
+
 ## Preparar CSRF
 
 ```http
