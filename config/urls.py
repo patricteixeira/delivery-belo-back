@@ -10,6 +10,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/saude/", informar_saude, name="saude"),
     path("api/autenticacao/", include("contas.urls")),
+    path("api/administracao/", include("unidades.urls_administrativas")),
+    path("api/administracao/", include("cardapio.urls_administrativas")),
     path("api/administracao/", include("pedidos.urls")),
     path(
         "api/unidades/<slug:slug_unidade>/informacoes/",

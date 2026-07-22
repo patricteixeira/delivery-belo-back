@@ -1,0 +1,210 @@
+import json
+from decimal import Decimal
+
+import pytest
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import Client
+
+from unidades.models import (
+    ModoFrete,
+    PapelUsuarioUnidade,
+    Unidade,
+    VinculoUsuarioUnidade,
+)
+
+ROTA_CSRF = "/api/autenticacao/csrf/"
+SENHA_TESTE = "senha-segura-exclusiva-dos-testes"
+
+
+def _rota_configuracao(unidade: Unidade) -> str:
+    return f"/api/administracao/unidades/{unidade.slug}/configuracao-entrega/"
+
+
+def _criar_operador(unidade: Unidade, papel: str):
+    usuario = get_user_model().objects.create_user(
+        username=f"operador-entrega-{VinculoUsuarioUnidade.objects.count()}",
+        password=SENHA_TESTE,
+    )
+    VinculoUsuarioUnidade.objects.create(
+        usuario=usuario,
+        unidade=unidade,
+        papel=papel,
+    )
+    return usuario
+
+
+def _cliente_autenticado(usuario) -> Client:
+    cliente = Client(enforce_csrf_checks=True)
+    cliente.force_login(usuario)
+    return cliente
+
+
+def _obter_token_csrf(cliente: Client) -> str:
+    resposta = cliente.get(ROTA_CSRF)
+    assert resposta.status_code == 200
+    return cliente.cookies[settings.CSRF_COOKIE_NAME].value
+
+
+@pytest.mark.django_db
+def test_configuracao_entrega_exige_gerente_ou_administrador_da_unidade() -> None:
+    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh-entrega")
+    atendente = _criar_operador(unidade, PapelUsuarioUnidade.ATENDENTE)
+
+    resposta_sem_sessao = Client().get(_rota_configuracao(unidade))
+    resposta_atendente = _cliente_autenticado(atendente).get(
+        _rota_configuracao(unidade)
+    )
+
+    assert resposta_sem_sessao.status_code == 401
+    assert resposta_sem_sessao.json()["erro"]["codigo"] == "NAO_AUTENTICADO"
+    assert resposta_atendente.status_code == 403
+    assert resposta_atendente.json()["erro"]["codigo"] == "SEM_PERMISSAO"
+
+
+@pytest.mark.django_db
+def test_gerente_consulta_configuracao_atual_sem_expor_dados_internos() -> None:
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH",
+        slug="bh-configuracao",
+        identificador_whatsapp="nao-expor",
+        aceita_retirada=True,
+        aceita_entrega=True,
+        modo_frete=ModoFrete.FIXO,
+        valor_frete=Decimal("9.50"),
+        faixas_frete=[],
+        tempo_estimado_retirada_min=15,
+        tempo_estimado_entrega_min=45,
+    )
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+
+    resposta = _cliente_autenticado(gerente).get(_rota_configuracao(unidade))
+
+    assert resposta.status_code == 200
+    assert "no-store" in resposta["Cache-Control"]
+    assert resposta.json() == {
+        "aceita_retirada": True,
+        "aceita_entrega": True,
+        "modo_frete": "fixo",
+        "valor_frete": "9.50",
+        "faixas_frete": [],
+        "tempo_estimado_retirada_min": 15,
+        "tempo_estimado_entrega_min": 45,
+    }
+
+
+@pytest.mark.django_db
+def test_gerente_altera_configuracao_com_csrf_e_normaliza_faixas() -> None:
+    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh-alteracao")
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    cliente = _cliente_autenticado(gerente)
+    payload = {
+        "aceita_retirada": True,
+        "aceita_entrega": True,
+        "modo_frete": "por_faixa",
+        "valor_frete": "0.00",
+        "faixas_frete": [
+            {"ate_subtotal": "100.00", "valor": "4.00"},
+            {"ate_subtotal": "50.00", "valor": "8.00"},
+        ],
+        "tempo_estimado_retirada_min": 20,
+        "tempo_estimado_entrega_min": 50,
+    }
+
+    resposta_sem_csrf = cliente.patch(
+        _rota_configuracao(unidade),
+        data=json.dumps(payload),
+        content_type="application/json",
+    )
+    token_csrf = _obter_token_csrf(cliente)
+    resposta = cliente.patch(
+        _rota_configuracao(unidade),
+        data=json.dumps(payload),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token_csrf,
+    )
+
+    assert resposta_sem_csrf.status_code == 403
+    assert resposta_sem_csrf.json()["erro"]["codigo"] == "CSRF_INVALIDO"
+    assert resposta.status_code == 200
+    assert "no-store" in resposta["Cache-Control"]
+    assert resposta.json()["faixas_frete"] == [
+        {"ate_subtotal": "50.00", "valor": "8.00"},
+        {"ate_subtotal": "100.00", "valor": "4.00"},
+    ]
+
+    unidade.refresh_from_db()
+    assert unidade.modo_frete == ModoFrete.POR_FAIXA
+    assert unidade.valor_frete == Decimal("0.00")
+    assert unidade.faixas_frete == resposta.json()["faixas_frete"]
+    assert unidade.tempo_estimado_entrega_min == 50
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("payload", "campo"),
+    [
+        (
+            {
+                "modo_frete": "gratis",
+                "valor_frete": "2.00",
+                "faixas_frete": [],
+            },
+            "valor_frete",
+        ),
+        (
+            {
+                "modo_frete": "fixo",
+                "valor_frete": "8.00",
+                "faixas_frete": [{"ate_subtotal": "50.00", "valor": "4.00"}],
+            },
+            "faixas_frete",
+        ),
+        (
+            {
+                "modo_frete": "por_faixa",
+                "valor_frete": "0.00",
+                "faixas_frete": [],
+            },
+            "faixas_frete",
+        ),
+        (
+            {
+                "modo_frete": "por_faixa",
+                "valor_frete": "0.00",
+                "faixas_frete": [
+                    {"ate_subtotal": "50.00", "valor": "8.00"},
+                    {"ate_subtotal": "50.00", "valor": "4.00"},
+                ],
+            },
+            "faixas_frete",
+        ),
+    ],
+)
+def test_configuracao_incoerente_e_recusada_sem_alteracao_parcial(
+    payload: dict,
+    campo: str,
+) -> None:
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH",
+        slug=f"bh-invalida-{campo}",
+        modo_frete=ModoFrete.FIXO,
+        valor_frete=Decimal("7.00"),
+    )
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.ADMIN_GERAL)
+    cliente = _cliente_autenticado(gerente)
+    token_csrf = _obter_token_csrf(cliente)
+
+    resposta = cliente.patch(
+        _rota_configuracao(unidade),
+        data=json.dumps(payload),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token_csrf,
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"]["codigo"] == "VALIDACAO"
+    assert campo in resposta.json()["erro"]["campos"]
+    unidade.refresh_from_db()
+    assert unidade.modo_frete == ModoFrete.FIXO
+    assert unidade.valor_frete == Decimal("7.00")

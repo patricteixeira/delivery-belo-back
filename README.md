@@ -21,6 +21,8 @@ A fundação executável e o núcleo transacional inicial estão prontos:
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
 - informações públicas de atendimento, frete e estimativas da unidade;
+- configuração administrativa de retirada, entrega, frete e estimativas por unidade;
+- gestão administrativa completa do cardápio, incluindo disponibilidade em um clique;
 - domínio interno de pedidos com recálculo no servidor, snapshots financeiros,
   numeração diária por unidade, frete e primeiro evento de auditoria;
 - máquina de estados operacional com lock transacional, autorização por vínculo e
@@ -149,6 +151,31 @@ revalidam o vínculo com a unidade; a mutação exige CSRF e respeita a máquina
 Consulte
 [`docs/API-PEDIDOS-ADMINISTRATIVOS.md`](docs/API-PEDIDOS-ADMINISTRATIVOS.md).
 
+### Configuração administrativa de entrega
+
+```http
+GET   /api/administracao/unidades/{slug_unidade}/configuracao-entrega/
+PATCH /api/administracao/unidades/{slug_unidade}/configuracao-entrega/
+```
+
+Gerentes e administradores podem configurar modos de atendimento, frete fixo, grátis ou
+por faixa e tempos estimados. O contrato completo está em
+[`docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md`](docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md).
+
+### Cardápio administrativo
+
+```http
+GET  /api/administracao/unidades/{slug_unidade}/cardapio/
+CRUD /api/administracao/unidades/{slug_unidade}/categorias/
+CRUD /api/administracao/unidades/{slug_unidade}/produtos/
+CRUD /api/administracao/unidades/{slug_unidade}/grupos-adicionais/
+CRUD /api/administracao/unidades/{slug_unidade}/adicionais/
+```
+
+Gerentes e administradores consultam inclusive itens ocultos, mantêm todas as relações
+do cardápio e alternam disponibilidade com `PATCH` parcial. Consulte
+[`docs/API-CARDAPIO-ADMINISTRATIVO.md`](docs/API-CARDAPIO-ADMINISTRATIVO.md).
+
 ## Desenvolvimento por TDD
 
 Para cada comportamento:
@@ -248,6 +275,8 @@ Nenhum valor de produção deve ser copiado para arquivos versionados.
 | [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md) | contrato público de atendimento da unidade |
 | [`docs/API-AUTENTICACAO.md`](docs/API-AUTENTICACAO.md) | sessão, CSRF, login e logout do painel |
 | [`docs/API-PEDIDOS-ADMINISTRATIVOS.md`](docs/API-PEDIDOS-ADMINISTRATIVOS.md) | fila, autorização e transições do painel |
+| [`docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md`](docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md) | atendimento, frete e estimativas no painel |
+| [`docs/API-CARDAPIO-ADMINISTRATIVO.md`](docs/API-CARDAPIO-ADMINISTRATIVO.md) | leitura integral e CRUD do cardápio no painel |
 | [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
@@ -257,12 +286,11 @@ Nenhum valor de produção deve ser copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. publicar a configuração de entrega da unidade para o painel autenticado;
-2. construir as operações administrativas de cardápio com disponibilidade em um clique;
-3. definir o contrato HTTP de checkout junto da futura etapa de pagamento online, sem
-   publicar agora um fluxo incompleto;
-4. transcrever o cardápio de BH após resolver os pontos de observação com a
+1. iniciar o painel frontend contra os contratos administrativos estáveis;
+2. publicar uma consulta paginada de histórico separada da fila operacional, quando o
+   painel exigir;
+3. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
-5. integrar serviços externos somente nas fases específicas.
+4. definir checkout e serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.

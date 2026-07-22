@@ -1,6 +1,8 @@
 from decimal import Decimal
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
+from django.db.models.deletion import ProtectedError
 
 from unidades.models import Unidade
 from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
@@ -17,6 +19,20 @@ class ValorMonetarioInvalido(ValueError):
 
 
 class LimitesDeSelecaoInvalidos(ValueError):
+    pass
+
+
+class RecursoCardapioNaoEncontrado(LookupError):
+    pass
+
+
+class DadosCardapioInvalidos(ValueError):
+    def __init__(self, campo: str, mensagem: str) -> None:
+        self.campo = campo
+        super().__init__(mensagem)
+
+
+class RecursoCardapioEmUso(ValueError):
     pass
 
 
@@ -87,6 +103,192 @@ def criar_adicional(
         acrescimo_preco=acrescimo_preco,
         disponivel=disponivel,
     )
+
+
+def consultar_cardapio_administrativo(unidade: Unidade) -> QuerySet[Categoria]:
+    """Carrega todos os estados editoriais do cardápio da unidade para o painel."""
+    adicionais = Adicional.objetos.por_unidade(unidade).order_by("nome", "id")
+    grupos = (
+        GrupoAdicional.objetos.por_unidade(unidade)
+        .prefetch_related(
+            Prefetch(
+                "adicionais",
+                queryset=adicionais,
+                to_attr="adicionais_administrativos",
+            )
+        )
+        .order_by("nome", "id")
+    )
+    produtos = (
+        Produto.objetos.por_unidade(unidade)
+        .prefetch_related(
+            Prefetch(
+                "grupos_adicionais",
+                queryset=grupos,
+                to_attr="grupos_adicionais_administrativos",
+            )
+        )
+        .order_by("ordem", "nome", "id")
+    )
+    return (
+        Categoria.objetos.por_unidade(unidade)
+        .prefetch_related(
+            Prefetch(
+                "produtos",
+                queryset=produtos,
+                to_attr="produtos_administrativos",
+            )
+        )
+        .order_by("ordem", "nome", "id")
+    )
+
+
+def consultar_categorias_administrativas(unidade: Unidade) -> QuerySet[Categoria]:
+    return Categoria.objetos.por_unidade(unidade).order_by("ordem", "nome", "id")
+
+
+def consultar_produtos_administrativos(unidade: Unidade) -> QuerySet[Produto]:
+    return Produto.objetos.por_unidade(unidade).order_by("ordem", "nome", "id")
+
+
+def consultar_grupos_adicionais_administrativos(
+    unidade: Unidade,
+) -> QuerySet[GrupoAdicional]:
+    return GrupoAdicional.objetos.por_unidade(unidade).order_by("nome", "id")
+
+
+def consultar_adicionais_administrativos(unidade: Unidade) -> QuerySet[Adicional]:
+    return Adicional.objetos.por_unidade(unidade).order_by("nome", "id")
+
+
+def criar_categoria_administrativa(*, unidade: Unidade, dados: dict) -> Categoria:
+    return _persistir(
+        "nome",
+        lambda: Categoria.objetos.sem_escopo().create(unidade=unidade, **dados),
+    )
+
+
+def criar_produto_administrativo(*, unidade: Unidade, dados: dict) -> Produto:
+    categoria = _obter_recurso(Categoria, unidade, dados.pop("categoria_id"))
+    return _persistir(
+        "nome",
+        lambda: criar_produto(unidade=unidade, categoria=categoria, **dados),
+    )
+
+
+def criar_grupo_adicional_administrativo(
+    *,
+    unidade: Unidade,
+    dados: dict,
+) -> GrupoAdicional:
+    produto = _obter_recurso(Produto, unidade, dados.pop("produto_id"))
+    _validar_limites_administrativos(dados)
+    return _persistir(
+        "nome",
+        lambda: criar_grupo_adicional(unidade=unidade, produto=produto, **dados),
+    )
+
+
+def criar_adicional_administrativo(*, unidade: Unidade, dados: dict) -> Adicional:
+    grupo = _obter_recurso(GrupoAdicional, unidade, dados.pop("grupo_id"))
+    return _persistir(
+        "nome",
+        lambda: criar_adicional(unidade=unidade, grupo=grupo, **dados),
+    )
+
+
+def obter_categoria_administrativa(*, unidade: Unidade, recurso_id: int) -> Categoria:
+    return _obter_recurso(Categoria, unidade, recurso_id)
+
+
+def obter_produto_administrativo(*, unidade: Unidade, recurso_id: int) -> Produto:
+    return _obter_recurso(Produto, unidade, recurso_id)
+
+
+def obter_grupo_adicional_administrativo(
+    *, unidade: Unidade, recurso_id: int
+) -> GrupoAdicional:
+    return _obter_recurso(GrupoAdicional, unidade, recurso_id)
+
+
+def obter_adicional_administrativo(*, unidade: Unidade, recurso_id: int) -> Adicional:
+    return _obter_recurso(Adicional, unidade, recurso_id)
+
+
+def alterar_categoria_administrativa(
+    *, unidade: Unidade, recurso_id: int, dados: dict
+) -> Categoria:
+    categoria = _obter_recurso(Categoria, unidade, recurso_id)
+    return _alterar_recurso(categoria, dados, campo_conflito="nome")
+
+
+def alterar_produto_administrativo(
+    *, unidade: Unidade, recurso_id: int, dados: dict
+) -> Produto:
+    produto = _obter_recurso(Produto, unidade, recurso_id)
+    if "categoria_id" in dados:
+        dados["categoria"] = _obter_recurso(
+            Categoria,
+            unidade,
+            dados.pop("categoria_id"),
+        )
+    if "preco" in dados:
+        _garantir_valor_nao_negativo(dados["preco"], "preço")
+    return _alterar_recurso(produto, dados, campo_conflito="nome")
+
+
+def alterar_grupo_adicional_administrativo(
+    *, unidade: Unidade, recurso_id: int, dados: dict
+) -> GrupoAdicional:
+    grupo = _obter_recurso(GrupoAdicional, unidade, recurso_id)
+    if "produto_id" in dados:
+        dados["produto"] = _obter_recurso(
+            Produto,
+            unidade,
+            dados.pop("produto_id"),
+        )
+    candidatos = {
+        "minimo_selecoes": dados.get("minimo_selecoes", grupo.minimo_selecoes),
+        "maximo_selecoes": dados.get("maximo_selecoes", grupo.maximo_selecoes),
+    }
+    _validar_limites_administrativos(candidatos)
+    return _alterar_recurso(grupo, dados, campo_conflito="nome")
+
+
+def alterar_adicional_administrativo(
+    *, unidade: Unidade, recurso_id: int, dados: dict
+) -> Adicional:
+    adicional = _obter_recurso(Adicional, unidade, recurso_id)
+    if "grupo_id" in dados:
+        dados["grupo"] = _obter_recurso(
+            GrupoAdicional,
+            unidade,
+            dados.pop("grupo_id"),
+        )
+    if "acrescimo_preco" in dados:
+        _garantir_valor_nao_negativo(
+            dados["acrescimo_preco"],
+            "acréscimo de preço",
+        )
+    return _alterar_recurso(adicional, dados, campo_conflito="nome")
+
+
+def remover_categoria_administrativa(*, unidade: Unidade, recurso_id: int) -> None:
+    _remover_recurso(_obter_recurso(Categoria, unidade, recurso_id))
+
+
+def remover_produto_administrativo(*, unidade: Unidade, recurso_id: int) -> None:
+    _remover_recurso(_obter_recurso(Produto, unidade, recurso_id))
+
+
+def remover_grupo_adicional_administrativo(
+    *, unidade: Unidade, recurso_id: int
+) -> None:
+    _remover_recurso(_obter_recurso(GrupoAdicional, unidade, recurso_id))
+
+
+def remover_adicional_administrativo(*, unidade: Unidade, recurso_id: int) -> None:
+    _remover_recurso(_obter_recurso(Adicional, unidade, recurso_id))
 
 
 def consultar_cardapio_publico(
@@ -206,3 +408,49 @@ def _garantir_limites_selecao(
         raise LimitesDeSelecaoInvalidos(
             "O mínimo de seleções não pode ser maior que o máximo."
         )
+
+
+def _obter_recurso(modelo, unidade: Unidade, recurso_id: int):
+    try:
+        return modelo.objetos.por_unidade(unidade).get(id=recurso_id)
+    except modelo.DoesNotExist as erro:
+        raise RecursoCardapioNaoEncontrado from erro
+
+
+def _persistir(campo_conflito: str, operacao):
+    try:
+        with transaction.atomic():
+            return operacao()
+    except IntegrityError as erro:
+        raise DadosCardapioInvalidos(
+            campo_conflito,
+            "Já existe um recurso com esses dados nesta unidade.",
+        ) from erro
+
+
+def _alterar_recurso(recurso, dados: dict, *, campo_conflito: str):
+    for campo, valor in dados.items():
+        setattr(recurso, campo, valor)
+
+    def salvar():
+        recurso.save(update_fields=(*dados.keys(), "atualizado_em"))
+        return recurso
+
+    return _persistir(campo_conflito, salvar)
+
+
+def _remover_recurso(recurso) -> None:
+    try:
+        recurso.delete()
+    except ProtectedError as erro:
+        raise RecursoCardapioEmUso from erro
+
+
+def _validar_limites_administrativos(dados: dict) -> None:
+    try:
+        _garantir_limites_selecao(
+            dados["minimo_selecoes"],
+            dados["maximo_selecoes"],
+        )
+    except LimitesDeSelecaoInvalidos as erro:
+        raise DadosCardapioInvalidos("maximo_selecoes", str(erro)) from erro

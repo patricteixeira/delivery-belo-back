@@ -1,0 +1,61 @@
+from django.urls import path
+
+from .visoes import (
+    AdicionaisAdministrativosView,
+    AdicionalAdministrativoView,
+    CardapioAdministrativoView,
+    CategoriaAdministrativaView,
+    CategoriasAdministrativasView,
+    GrupoAdicionalAdministrativoView,
+    GruposAdicionaisAdministrativosView,
+    ProdutoAdministrativoView,
+    ProdutosAdministrativosView,
+)
+
+urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/cardapio/",
+        CardapioAdministrativoView.as_view(),
+        name="cardapio-administrativo",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/categorias/",
+        CategoriasAdministrativasView.as_view(),
+        name="categorias-administrativas",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/categorias/<int:recurso_id>/",
+        CategoriaAdministrativaView.as_view(),
+        name="categoria-administrativa",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/produtos/",
+        ProdutosAdministrativosView.as_view(),
+        name="produtos-administrativos",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/produtos/<int:recurso_id>/",
+        ProdutoAdministrativoView.as_view(),
+        name="produto-administrativo",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/grupos-adicionais/",
+        GruposAdicionaisAdministrativosView.as_view(),
+        name="grupos-adicionais-administrativos",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/grupos-adicionais/<int:recurso_id>/",
+        GrupoAdicionalAdministrativoView.as_view(),
+        name="grupo-adicional-administrativo",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/adicionais/",
+        AdicionaisAdministrativosView.as_view(),
+        name="adicionais-administrativos",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/adicionais/<int:recurso_id>/",
+        AdicionalAdministrativoView.as_view(),
+        name="adicional-administrativo",
+    ),
+]

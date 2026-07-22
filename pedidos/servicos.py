@@ -96,10 +96,6 @@ class PedidoOperacionalNaoEncontrado(LookupError):
     pass
 
 
-class UnidadeOperacionalNaoEncontrada(LookupError):
-    pass
-
-
 class PermissaoOperacionalNegada(PermissionError):
     pass
 
@@ -136,17 +132,6 @@ class ItemCalculado:
     adicionais: tuple[AdicionalCalculado, ...]
     observacao: str
     total: Decimal
-
-
-def obter_unidade_operacional(*, slug_unidade: str, ator: Usuario) -> Unidade:
-    """Resolve uma unidade ativa e revalida o vínculo operacional do usuário."""
-    try:
-        unidade = obter_unidade_publica(slug_unidade)
-    except RecursoPublicoNaoEncontrado as erro:
-        raise UnidadeOperacionalNaoEncontrada("Unidade não encontrada.") from erro
-
-    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
-    return unidade
 
 
 def consultar_fila_pedidos(
