@@ -286,11 +286,10 @@ Nenhum valor de produção deve ser copiado para arquivos versionados.
 
 ## Próximos incrementos
 
-1. iniciar o painel frontend contra os contratos administrativos estáveis;
-2. publicar uma consulta paginada de histórico separada da fila operacional, quando o
+1. publicar uma consulta paginada de histórico separada da fila operacional, quando o
    painel exigir;
-3. transcrever o cardápio de BH após resolver os pontos de observação com a
+2. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
-4. definir checkout e serviços externos somente nas fases específicas.
+3. definir checkout e serviços externos somente nas fases específicas.
 
 Integração de pagamento permanece fora desses incrementos iniciais.
