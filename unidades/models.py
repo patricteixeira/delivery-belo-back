@@ -42,6 +42,13 @@ class Unidade(models.Model):
         default=Decimal("0.00"),
     )
     faixas_frete = models.JSONField(default=list, blank=True)
+    # Um intervalo por dia da semana, no formato
+    # {"dia_semana": 0..6, "abre": "HH:MM", "fecha": "HH:MM"}, com 0 na segunda.
+    # Dia ausente significa fechado; lista vazia significa que a unidade não
+    # aceita pedidos até alguém definir o expediente.
+    horarios_funcionamento = models.JSONField(default=list, blank=True)
+    # Mesma forma de Pedido.endereco, para não criar segunda convenção no domínio.
+    endereco = models.JSONField(default=dict, blank=True)
     tempo_estimado_retirada_min = models.PositiveSmallIntegerField(default=20)
     tempo_estimado_entrega_min = models.PositiveSmallIntegerField(default=40)
     criado_em = models.DateTimeField(auto_now_add=True)
