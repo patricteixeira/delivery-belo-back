@@ -1,7 +1,10 @@
 import re
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.utils import timezone
 
 from .models import (
     ModoFrete,
@@ -269,3 +272,23 @@ def _normalizar_endereco_unidade(endereco) -> dict[str, str]:
     normalizado["complemento"] = complemento.strip()
 
     return normalizado
+
+
+def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> bool:
+    """Diz se a unidade está dentro do expediente, no fuso dela.
+
+    O cálculo pertence ao servidor porque o fuso é da unidade: o navegador de quem
+    compra pode estar em qualquer lugar. Expediente vazio significa fechada, que é o
+    padrão seguro para uma unidade recém-criada.
+    """
+    fuso = ZoneInfo(unidade.fuso_horario)
+    agora = (momento or timezone.now()).astimezone(fuso)
+    hora_corrente = agora.strftime("%H:%M")
+
+    for horario in unidade.horarios_funcionamento or []:
+        if horario.get("dia_semana") != agora.weekday():
+            continue
+        # Intervalo fechado na abertura e aberto no fechamento.
+        return horario["abre"] <= hora_corrente < horario["fecha"]
+
+    return False
