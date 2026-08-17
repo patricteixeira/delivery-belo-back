@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -34,6 +35,22 @@ class ConfiguracaoEntregaInvalida(ValueError):
     def __init__(self, campo: str, mensagem: str) -> None:
         self.campo = campo
         super().__init__(mensagem)
+
+
+class PerfilPublicoInvalido(ValueError):
+    def __init__(self, campo: str, mensagem: str) -> None:
+        self.campo = campo
+        super().__init__(mensagem)
+
+
+PADRAO_HORA = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+CAMPOS_OBRIGATORIOS_ENDERECO_UNIDADE = (
+    "cep",
+    "logradouro",
+    "numero",
+    "bairro",
+    "cidade",
+)
 
 
 def obter_unidade_publica(slug_unidade: str) -> Unidade:
@@ -159,3 +176,96 @@ def _validar_coerencia_frete(valores: dict) -> None:
             "valor_frete",
             "O frete grátis deve ter valor zero.",
         )
+
+
+@transaction.atomic
+def alterar_perfil_publico(*, unidade: Unidade, alteracoes: dict) -> Unidade:
+    """Valida e persiste o que o público vê sobre a casa: endereço e expediente."""
+    valores = {
+        "endereco": unidade.endereco,
+        "horarios_funcionamento": unidade.horarios_funcionamento,
+    }
+    valores.update(alteracoes)
+    valores["endereco"] = _normalizar_endereco_unidade(valores["endereco"])
+    valores["horarios_funcionamento"] = _normalizar_horarios_funcionamento(
+        valores["horarios_funcionamento"]
+    )
+
+    for campo, valor in valores.items():
+        setattr(unidade, campo, valor)
+    unidade.save(update_fields=(*valores.keys(), "atualizado_em"))
+    return unidade
+
+
+def _normalizar_horarios_funcionamento(horarios) -> list[dict]:
+    if not isinstance(horarios, list):
+        raise PerfilPublicoInvalido(
+            "horarios_funcionamento",
+            "O expediente deve ser uma lista de intervalos.",
+        )
+
+    normalizados = []
+    for horario in horarios:
+        if not isinstance(horario, dict):
+            raise PerfilPublicoInvalido(
+                "horarios_funcionamento",
+                "Cada intervalo deve informar dia, abertura e fechamento.",
+            )
+
+        dia = horario.get("dia_semana")
+        abre = horario.get("abre")
+        fecha = horario.get("fecha")
+
+        if isinstance(dia, bool) or not isinstance(dia, int) or not 0 <= dia <= 6:
+            raise PerfilPublicoInvalido(
+                "horarios_funcionamento",
+                "O dia da semana deve ser um número inteiro de 0 a 6.",
+            )
+        for rotulo, valor in (("abertura", abre), ("fechamento", fecha)):
+            if not isinstance(valor, str) or not PADRAO_HORA.match(valor):
+                raise PerfilPublicoInvalido(
+                    "horarios_funcionamento",
+                    f"O horário de {rotulo} deve usar o formato HH:MM.",
+                )
+        # Comparação textual é exata porque o padrão exige HH:MM com zero à esquerda.
+        if abre >= fecha:
+            raise PerfilPublicoInvalido(
+                "horarios_funcionamento",
+                "O fechamento deve ser posterior à abertura no mesmo dia.",
+            )
+
+        normalizados.append({"dia_semana": dia, "abre": abre, "fecha": fecha})
+
+    dias = [horario["dia_semana"] for horario in normalizados]
+    if len(dias) != len(set(dias)):
+        raise PerfilPublicoInvalido(
+            "horarios_funcionamento",
+            "Cada dia da semana aceita apenas um intervalo.",
+        )
+
+    normalizados.sort(key=lambda horario: horario["dia_semana"])
+    return normalizados
+
+
+def _normalizar_endereco_unidade(endereco) -> dict[str, str]:
+    if not isinstance(endereco, dict):
+        raise PerfilPublicoInvalido("endereco", "O endereço deve ser um objeto.")
+    if not endereco:
+        return {}
+
+    normalizado = {}
+    for campo in CAMPOS_OBRIGATORIOS_ENDERECO_UNIDADE:
+        valor = endereco.get(campo)
+        if not isinstance(valor, str) or not valor.strip():
+            raise PerfilPublicoInvalido(
+                "endereco",
+                f"O campo {campo} é obrigatório quando o endereço é informado.",
+            )
+        normalizado[campo] = valor.strip()
+
+    complemento = endereco.get("complemento", "")
+    if not isinstance(complemento, str):
+        raise PerfilPublicoInvalido("endereco", "O complemento deve ser um texto.")
+    normalizado["complemento"] = complemento.strip()
+
+    return normalizado
