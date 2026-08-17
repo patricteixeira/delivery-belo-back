@@ -21,6 +21,8 @@ A fundação executável e o núcleo transacional inicial estão prontos:
   `Adicional`;
 - leitura pública do cardápio e do detalhe de produto, isolada por unidade;
 - informações públicas de atendimento, frete e estimativas da unidade;
+- listagem pública das unidades ativas, com endereço, expediente e estado operacional;
+- expediente por dia da semana e `aberto_agora` derivado no fuso da própria unidade;
 - configuração administrativa de retirada, entrega, frete e estimativas por unidade;
 - gestão administrativa completa do cardápio, incluindo disponibilidade em um clique;
 - domínio interno de pedidos com recálculo no servidor, snapshots financeiros,
@@ -117,14 +119,20 @@ As rotas são públicas, mas retornam somente unidades, categorias, produtos e a
 publicáveis. O contrato completo está em
 [`docs/API-CARDAPIO.md`](docs/API-CARDAPIO.md).
 
-### Informações públicas da unidade
+### Unidades públicas
 
 ```http
+GET /api/unidades/
 GET /api/unidades/{slug_unidade}/informacoes/
 ```
 
-A resposta informa retirada, entrega, frete e tempos estimados sem expor identificadores
-operacionais. Consulte [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md).
+A listagem devolve as casas ativas com endereço, expediente e `aberto_agora`. O detalhe
+acrescenta retirada, entrega, frete e tempos estimados, sem expor identificadores
+operacionais nem o fuso horário. Consulte [`docs/API-UNIDADES.md`](docs/API-UNIDADES.md).
+
+O estado operacional vem só do expediente: não existe pausa manual, e expediente vazio
+significa fechada. A edição fica em
+[`docs/API-PERFIL-PUBLICO-ADMINISTRATIVO.md`](docs/API-PERFIL-PUBLICO-ADMINISTRATIVO.md).
 
 ### Autenticação do painel
 
