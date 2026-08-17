@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import ModoFrete, Unidade
+from .servicos import calcular_aberto_agora
 
 
 class AtendimentoPublicoSerializer(serializers.Serializer):
@@ -21,13 +22,38 @@ class FretePublicoSerializer(serializers.Serializer):
     faixas = serializers.JSONField(source="faixas_frete", read_only=True)
 
 
-class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
-    atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
-    frete = FretePublicoSerializer(source="*", read_only=True)
+class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
+    """O que a entrada editorial precisa de cada casa, numa requisição só."""
+
+    aberto_agora = serializers.SerializerMethodField()
 
     class Meta:
         model = Unidade
-        fields = ("nome", "slug", "atendimento", "frete")
+        fields = ("nome", "slug", "endereco", "horarios_funcionamento", "aberto_agora")
+
+    def get_aberto_agora(self, unidade: Unidade) -> bool:
+        return calcular_aberto_agora(unidade)
+
+
+class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
+    atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
+    frete = FretePublicoSerializer(source="*", read_only=True)
+    aberto_agora = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Unidade
+        fields = (
+            "nome",
+            "slug",
+            "endereco",
+            "horarios_funcionamento",
+            "aberto_agora",
+            "atendimento",
+            "frete",
+        )
+
+    def get_aberto_agora(self, unidade: Unidade) -> bool:
+        return calcular_aberto_agora(unidade)
 
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):

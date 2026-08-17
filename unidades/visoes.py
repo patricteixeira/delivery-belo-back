@@ -10,10 +10,12 @@ from rest_framework.views import APIView
 from config.respostas import responder_recurso_nao_encontrado
 from contas.autenticacao import AutenticacaoSessao
 
+from .models import Unidade
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     ConfiguracaoEntregaAdministrativaSerializer,
     InformacoesPublicasUnidadeSerializer,
+    UnidadePublicaResumoSerializer,
 )
 from .servicos import (
     PAPEIS_GESTAO_UNIDADE,
@@ -22,6 +24,15 @@ from .servicos import (
     alterar_configuracao_entrega,
     obter_unidade_publica,
 )
+
+
+@api_view(["GET"])
+def listar_unidades_publicas(_request: Request) -> Response:
+    unidades = Unidade.objects.filter(ativo=True).order_by("nome")
+
+    return Response(
+        {"unidades": UnidadePublicaResumoSerializer(unidades, many=True).data}
+    )
 
 
 @api_view(["GET"])
