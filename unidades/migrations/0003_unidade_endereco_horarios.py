@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('unidades', '0002_vinculousuariounidade'),
+        ("unidades", "0002_vinculousuariounidade"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='unidade',
-            name='endereco',
+            model_name="unidade",
+            name="endereco",
             field=models.JSONField(blank=True, default=dict),
         ),
         migrations.AddField(
-            model_name='unidade',
-            name='horarios_funcionamento',
+            model_name="unidade",
+            name="horarios_funcionamento",
             field=models.JSONField(blank=True, default=list),
         ),
     ]

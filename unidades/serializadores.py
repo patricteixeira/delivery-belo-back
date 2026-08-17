@@ -90,3 +90,19 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
         max_value=1440,
         required=False,
     )
+
+
+class HorarioFuncionamentoAdministrativoSerializer(serializers.Serializer):
+    dia_semana = serializers.IntegerField(min_value=0, max_value=6)
+    abre = serializers.CharField()
+    fecha = serializers.CharField()
+
+
+class PerfilPublicoAdministrativoSerializer(serializers.Serializer):
+    """Traduz a forma grosseira; a validação profunda é de `servicos.py`."""
+
+    endereco = serializers.JSONField(required=False)
+    horarios_funcionamento = HorarioFuncionamentoAdministrativoSerializer(
+        many=True,
+        required=False,
+    )

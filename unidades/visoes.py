@@ -15,13 +15,16 @@ from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     ConfiguracaoEntregaAdministrativaSerializer,
     InformacoesPublicasUnidadeSerializer,
+    PerfilPublicoAdministrativoSerializer,
     UnidadePublicaResumoSerializer,
 )
 from .servicos import (
     PAPEIS_GESTAO_UNIDADE,
     ConfiguracaoEntregaInvalida,
+    PerfilPublicoInvalido,
     RecursoPublicoNaoEncontrado,
     alterar_configuracao_entrega,
+    alterar_perfil_publico,
     obter_unidade_publica,
 )
 
@@ -73,3 +76,28 @@ class ConfiguracaoEntregaAdministrativaView(APIView):
             raise ValidationError({erro.campo: [str(erro)]}) from erro
 
         return Response(ConfiguracaoEntregaAdministrativaSerializer(unidade).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class PerfilPublicoAdministrativoView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def get(self, request, **_kwargs) -> Response:
+        return Response(
+            PerfilPublicoAdministrativoSerializer(request.unidade_administrativa).data
+        )
+
+    def patch(self, request, **_kwargs) -> Response:
+        entrada = PerfilPublicoAdministrativoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            unidade = alterar_perfil_publico(
+                unidade=request.unidade_administrativa,
+                alteracoes=entrada.validated_data,
+            )
+        except PerfilPublicoInvalido as erro:
+            raise ValidationError({erro.campo: [str(erro)]}) from erro
+
+        return Response(PerfilPublicoAdministrativoSerializer(unidade).data)
