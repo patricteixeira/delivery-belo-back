@@ -67,3 +67,35 @@ def test_usuario_nao_pode_repetir_vinculo_com_a_mesma_unidade() -> None:
             unidade=unidade,
             papel=PapelUsuarioUnidade.ADMIN_GERAL,
         )
+
+
+@pytest.mark.django_db
+def test_unidade_nasce_sem_expediente_e_sem_endereco() -> None:
+    unidade = Unidade.objects.create(nome="Belô Café Nova", slug="nova-sem-perfil")
+
+    unidade.refresh_from_db()
+
+    assert unidade.horarios_funcionamento == []
+    assert unidade.endereco == {}
+
+
+@pytest.mark.django_db
+def test_unidade_persiste_expediente_e_endereco() -> None:
+    unidade = Unidade.objects.create(
+        nome="Belô Café Perfil",
+        slug="perfil-persistencia",
+        horarios_funcionamento=[{"dia_semana": 0, "abre": "08:00", "fecha": "22:00"}],
+        endereco={
+            "cep": "30140-071",
+            "logradouro": "Rua Antônio de Albuquerque",
+            "numero": "123",
+            "bairro": "Savassi",
+            "cidade": "Belo Horizonte",
+            "complemento": "",
+        },
+    )
+
+    unidade.refresh_from_db()
+
+    assert unidade.horarios_funcionamento[0]["abre"] == "08:00"
+    assert unidade.endereco["bairro"] == "Savassi"

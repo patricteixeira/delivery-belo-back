@@ -76,10 +76,25 @@ Define:
 
 O vínculo entre um usuário e uma unidade é único no banco.
 
-`GET /api/unidades/{slug_unidade}/informacoes/` devolve modos de atendimento, frete e
-tempos estimados. Identificador de WhatsApp, ativação interna, timestamps e dados da
-equipe não atravessam essa fronteira. O contrato está em
-[`API-UNIDADES.md`](API-UNIDADES.md).
+`GET /api/unidades/` lista as casas ativas com endereço, expediente e `aberto_agora`,
+ordenadas por nome, para que uma página de entrada apresente todas numa requisição só.
+
+`GET /api/unidades/{slug_unidade}/informacoes/` devolve modos de atendimento, frete,
+tempos estimados, endereço, expediente e `aberto_agora`. Identificador de WhatsApp,
+ativação interna, timestamps, fuso horário e dados da equipe não atravessam essa
+fronteira. O contrato está em [`API-UNIDADES.md`](API-UNIDADES.md).
+
+`aberto_agora` é derivado no servidor por `unidades.servicos.calcular_aberto_agora`, a
+partir do expediente e do fuso da própria unidade. O cálculo pertence ao servidor porque
+o navegador de quem compra pode estar em qualquer lugar; por isso o fuso não é publicado.
+Expediente vazio significa fechada, e não existe pausa manual.
+
+Gerentes e administradores editam endereço e expediente por
+`GET/PATCH /api/administracao/unidades/{slug_unidade}/perfil-publico/`, contrato
+documentado em
+[`API-PERFIL-PUBLICO-ADMINISTRATIVO.md`](API-PERFIL-PUBLICO-ADMINISTRATIVO.md). A rota é
+separada da configuração de entrega porque horário e endereço não são configuração de
+frete.
 
 Gerentes e administradores também consultam e alteram a configuração viva por
 `GET/PATCH /api/administracao/unidades/{slug_unidade}/configuracao-entrega/`. O serviço

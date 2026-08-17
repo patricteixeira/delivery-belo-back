@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import ModoFrete, Unidade
+from .servicos import calcular_aberto_agora
 
 
 class AtendimentoPublicoSerializer(serializers.Serializer):
@@ -21,13 +22,38 @@ class FretePublicoSerializer(serializers.Serializer):
     faixas = serializers.JSONField(source="faixas_frete", read_only=True)
 
 
-class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
-    atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
-    frete = FretePublicoSerializer(source="*", read_only=True)
+class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
+    """O que a entrada editorial precisa de cada casa, numa requisição só."""
+
+    aberto_agora = serializers.SerializerMethodField()
 
     class Meta:
         model = Unidade
-        fields = ("nome", "slug", "atendimento", "frete")
+        fields = ("nome", "slug", "endereco", "horarios_funcionamento", "aberto_agora")
+
+    def get_aberto_agora(self, unidade: Unidade) -> bool:
+        return calcular_aberto_agora(unidade)
+
+
+class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
+    atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
+    frete = FretePublicoSerializer(source="*", read_only=True)
+    aberto_agora = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Unidade
+        fields = (
+            "nome",
+            "slug",
+            "endereco",
+            "horarios_funcionamento",
+            "aberto_agora",
+            "atendimento",
+            "frete",
+        )
+
+    def get_aberto_agora(self, unidade: Unidade) -> bool:
+        return calcular_aberto_agora(unidade)
 
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):
@@ -62,5 +88,21 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
     tempo_estimado_entrega_min = serializers.IntegerField(
         min_value=1,
         max_value=1440,
+        required=False,
+    )
+
+
+class HorarioFuncionamentoAdministrativoSerializer(serializers.Serializer):
+    dia_semana = serializers.IntegerField(min_value=0, max_value=6)
+    abre = serializers.CharField()
+    fecha = serializers.CharField()
+
+
+class PerfilPublicoAdministrativoSerializer(serializers.Serializer):
+    """Traduz a forma grosseira; a validação profunda é de `servicos.py`."""
+
+    endereco = serializers.JSONField(required=False)
+    horarios_funcionamento = HorarioFuncionamentoAdministrativoSerializer(
+        many=True,
         required=False,
     )

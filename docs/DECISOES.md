@@ -126,3 +126,44 @@ O cardápio administrativo inclui categorias, produtos, grupos e adicionais, sem
 independentes por unidade. A leitura administrativa inclui itens ocultos para permitir
 reativação; a leitura pública continua filtrando `ativo` e `disponivel`. Upload de foto
 continua fora do contrato atual.
+
+## Estado operacional da unidade
+
+**Status:** adotada em 17 de agosto de 2026.
+
+`Unidade` ganha `horarios_funcionamento` e o estado `aberto_agora` passa a ser derivado
+dele no servidor, usando o fuso da própria unidade. Isso fecha o gate G3: sem estado
+operacional, o futuro checkout aceitaria pedido de madrugada numa cozinha fechada.
+
+**Não existe pausa manual.** Durante o expediente, a unidade sempre aceita pedidos. A
+consequência aceita e registrada é que a cozinha não consegue interromper pedidos por
+lotação ou falta de insumo; se isso doer na operação, será um incremento próprio.
+
+O expediente tem um intervalo por dia da semana, sem turno partido e sem virada de
+meia-noite. A ausência dessas duas possibilidades é regra explícita no serviço, não
+consequência acidental do cálculo.
+
+O intervalo é fechado na abertura e aberto no fechamento: às 08:00 a casa está aberta, às
+22:00 já está fechada.
+
+**Expediente vazio significa fechada.** É o padrão seguro para unidade recém-criada: ela
+não começa aceitando pedidos antes de alguém dizer quando abre. A migração `0004` semeia
+8h–22h nas unidades que já existiam, mas o default do campo continua vazio.
+
+## Endereço e listagem pública das unidades
+
+**Status:** adotada em 17 de agosto de 2026.
+
+`Unidade` ganha `endereco`, com a mesma forma de `Pedido.endereco`, e a API publica
+`GET /api/unidades/`. Antes disso, endereço e horário viviam como conteúdo versionado no
+frontend e a listagem não existia, o que fixava dois slugs no cliente.
+
+O campo se chama `endereco` no modelo, no contrato público e no contrato administrativo.
+`Unidade` não possui outro endereço, então um qualificador criaria dois nomes para o
+mesmo conceito.
+
+`fuso_horario` continua fora do contrato público: o cliente recebe `aberto_agora`, que é
+o resultado do cálculo, nunca os insumos dele.
+
+A edição fica em `perfil-publico/`, separada de `configuracao-entrega/`, porque horário e
+endereço não são configuração de frete.
