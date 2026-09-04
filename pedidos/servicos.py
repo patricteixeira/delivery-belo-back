@@ -112,6 +112,14 @@ class CancelamentoAguardaPagamento(ValueError):
     pass
 
 
+class PedidoNaoAguardaPagamento(ValueError):
+    pass
+
+
+class ValorPagoDivergente(ValueError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class ItemSolicitado:
     produto_id: int
@@ -286,6 +294,66 @@ def criar_pedido(
         pedido=pedido,
         tipo="pedido_criado",
         para_estado=EstadoPedido.CRIADO,
+    )
+    return pedido
+
+
+@transaction.atomic
+def confirmar_pagamento(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    valor_pago: Decimal,
+    referencia_pagamento: str,
+) -> Pedido:
+    """Confirma um pedido cujo pagamento foi aprovado.
+
+    Chamada 1 do contrato de conciliação. Quem transiciona o pedido é sempre este
+    módulo; `pagamentos` nunca o faz.
+    """
+    pedido = _bloquear_pedido(pedido_id, unidade)
+
+    if pedido.estado != EstadoPedido.CRIADO:
+        raise PedidoNaoAguardaPagamento(
+            f"O pedido {pedido.numero} não está aguardando pagamento."
+        )
+    if valor_pago != pedido.total:
+        raise ValorPagoDivergente(
+            f"O valor pago {valor_pago} não corresponde ao total {pedido.total}."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.CONFIRMADO,
+        ator=None,
+        tipo_evento="pagamento_confirmado",
+        detalhes={
+            "referencia_pagamento": referencia_pagamento,
+            "valor_pago": str(valor_pago),
+        },
+    )
+    return pedido
+
+
+@transaction.atomic
+def cancelar_por_pagamento_expirado(*, pedido_id: int, unidade: Unidade) -> Pedido:
+    """Cancela um pedido que ficou sem nenhuma cobrança viva.
+
+    Chamada 3 do contrato de conciliação, disparada pela tarefa de expiração.
+    """
+    pedido = _bloquear_pedido(pedido_id, unidade)
+
+    if pedido.estado != EstadoPedido.CRIADO:
+        raise PedidoNaoAguardaPagamento(
+            f"O pedido {pedido.numero} não está aguardando pagamento."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.CANCELADO,
+        ator=None,
+        tipo_evento="pagamento_expirado",
+        detalhes={"motivo": "Nenhum pagamento pendente ou aprovado."},
     )
     return pedido
 
@@ -552,7 +620,7 @@ def _alterar_estado_e_registrar_evento(
     *,
     pedido: Pedido,
     para_estado: str,
-    ator: Usuario,
+    ator: Usuario | None,
     tipo_evento: str,
     detalhes: dict | None = None,
 ) -> None:
