@@ -57,7 +57,7 @@ def test_confirmar_pagamento_recusa_valor_diferente_do_total() -> None:
     unidade = criar_unidade("bh-valor")
     pedido = criar_pedido(unidade, total="50.00")
 
-    with pytest.raises(ValorPagoDivergente, match="50.00"):
+    with pytest.raises(ValorPagoDivergente, match=r"50\.00"):
         confirmar_pagamento(
             pedido_id=pedido.id,
             unidade=unidade,
