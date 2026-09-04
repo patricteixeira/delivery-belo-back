@@ -14,3 +14,7 @@ PASSWORD_HASHERS = [
 # domínio, não o transporte do Celery.
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# Sem provedor real, o falso é o único caminho — e ele nunca sai daqui.
+GATEWAY_PIX = "falso"
+SEGREDO_WEBHOOK_PAGAMENTOS = "segredo-local-de-desenvolvimento"

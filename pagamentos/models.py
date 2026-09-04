@@ -86,3 +86,26 @@ class Pagamento(ModeloComEscopoDeUnidade):
         )
         if se_outra_unidade:
             raise ValidationError({"pedido": "O pedido pertence a outra unidade."})
+
+
+class CobrancaFalsa(models.Model):
+    """Estado das cobranças do gateway falso.
+
+    Existe porque o falso precisa responder `consultar()` a partir de outro processo
+    — a view do webhook e o worker do Celery não compartilham memória. Some junto com
+    `GatewayPixFalso` no dia em que houver provedor real.
+    """
+
+    identificador_gateway = models.CharField(max_length=120, unique=True)
+    estado = models.CharField(max_length=16, default="pendente")
+    valor = models.DecimalField(max_digits=8, decimal_places=2)
+    referencia = models.CharField(max_length=64)
+    expira_em = models.DateTimeField()
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "cobrança falsa"
+        verbose_name_plural = "cobranças falsas"
+
+    def __str__(self) -> str:
+        return f"{self.identificador_gateway}: {self.estado}"

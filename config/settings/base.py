@@ -78,6 +78,12 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
 
+# Provedor de Pix. Vazio impede a aplicação de operar pagamento, que é o
+# comportamento desejado enquanto a decisão do gateway não sair (D-016).
+GATEWAY_PIX = env("GATEWAY_PIX", default="")
+PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)
+SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS", default="")
+
 AUTH_USER_MODEL = "contas.Usuario"
 
 SESSION_COOKIE_HTTPONLY = True

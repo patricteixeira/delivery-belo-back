@@ -13,3 +13,7 @@ CSRF_TRUSTED_ORIGINS = env.list(  # noqa: F405
     "CSRF_TRUSTED_ORIGINS",
     default=ORIGENS_FRONTEND_LOCAL,
 )
+
+# Sem provedor real, o falso é o único caminho — e ele nunca sai daqui.
+GATEWAY_PIX = "falso"
+SEGREDO_WEBHOOK_PAGAMENTOS = "segredo-local-de-desenvolvimento"
