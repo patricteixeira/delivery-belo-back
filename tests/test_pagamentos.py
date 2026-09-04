@@ -7,6 +7,7 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from pagamentos.models import EstadoPagamento, MetodoPagamento, Pagamento
+from pagamentos.servicos import PedidoNaoAceitaCobranca, criar_cobranca_pix
 from pedidos.models import EstadoPedido, Pedido
 from unidades.models import Unidade
 
@@ -114,3 +115,38 @@ def test_um_pedido_aceita_varios_pagamentos() -> None:
     criar_pagamento(unidade, pedido, identificador_gateway="cobranca-2")
 
     assert Pagamento.objetos.por_unidade(unidade).count() == 2
+
+
+@pytest.mark.django_db
+def test_criar_cobranca_gera_pagamento_pendente_com_o_total_do_pedido() -> None:
+    unidade = criar_unidade("bh-cobranca")
+    pedido = criar_pedido_simples(unidade, total="87.00")
+
+    pagamento = criar_cobranca_pix(pedido)
+
+    assert pagamento.estado == EstadoPagamento.PENDENTE
+    assert pagamento.valor == Decimal("87.00")
+    assert pagamento.unidade == unidade
+    assert pagamento.codigo_copia_e_cola
+    assert pagamento.expira_em > timezone.now()
+
+
+@pytest.mark.django_db
+def test_criar_cobranca_recusa_pedido_que_nao_esta_criado() -> None:
+    unidade = criar_unidade("bh-recusa")
+    pedido = criar_pedido_simples(unidade)
+    pedido.estado = EstadoPedido.CONFIRMADO
+    pedido.save(update_fields=["estado"])
+
+    with pytest.raises(PedidoNaoAceitaCobranca):
+        criar_cobranca_pix(pedido)
+
+
+@pytest.mark.django_db
+def test_criar_cobranca_recusa_pedido_com_cobranca_viva() -> None:
+    unidade = criar_unidade("bh-viva")
+    pedido = criar_pedido_simples(unidade)
+    criar_cobranca_pix(pedido)
+
+    with pytest.raises(PedidoNaoAceitaCobranca, match="cobrança"):
+        criar_cobranca_pix(pedido)
