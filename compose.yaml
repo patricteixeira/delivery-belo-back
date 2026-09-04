@@ -43,5 +43,41 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    build:
+      context: .
+    command: celery -A config worker --loglevel=info
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
+      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
+      DEBUG: "true"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - .:/aplicacao
+    depends_on:
+      banco:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: .
+    command: celery -A config beat --loglevel=info
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
+      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
+      DEBUG: "true"
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - .:/aplicacao
+    depends_on:
+      redis:
+        condition: service_healthy
+
 volumes:
   dados_postgres:

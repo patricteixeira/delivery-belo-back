@@ -9,3 +9,8 @@ CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+# As tarefas rodam no próprio processo do teste: o que se verifica é o efeito no
+# domínio, não o transporte do Celery.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True

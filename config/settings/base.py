@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "unidades.apps.UnidadesConfig",
     "cardapio.apps.CardapioConfig",
     "pedidos.apps.PedidosConfig",
+    "execucao.apps.ExecucaoConfig",
 ]
 
 MIDDLEWARE = [
@@ -69,6 +70,12 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {"default": env.db("DATABASE_URL")}
+
+CELERY_BROKER_URL = env("REDIS_URL", default="redis://redis:6379/0")
+CELERY_RESULT_BACKEND = None
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_TIMEZONE = "America/Sao_Paulo"
 
 AUTH_USER_MODEL = "contas.Usuario"
 
