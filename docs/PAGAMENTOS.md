@@ -156,6 +156,13 @@ retry no worker Django. A inicialização de `DjangoWorkerFixup` da versão anti
 instanciava outro `WorkController`; a correção está no
 [PR upstream 10048](https://github.com/celery/celery/pull/10048).
 
+O Django REST Framework foi atualizado para 3.17.2 para corrigir os dois alertas
+moderados reportados pelo Dependabot na versão herdada. Um teste do checkout reproduziu
+a aceitação de JSON acima de `DATA_UPLOAD_MAX_MEMORY_SIZE`; com a atualização, a
+requisição é recusada antes de criar pedido. As correções de tamanho de corpo e
+`AdminRenderer` constam nas
+[notas oficiais do DRF](https://www.django-rest-framework.org/community/release-notes/#3172).
+
 Antes do gateway real: definir autenticação e estados do provedor, idempotência de
 criação e estorno, timeouts e reconciliação de pagamentos tardios. Uma transação do
 PostgreSQL não desfaz efeitos num provedor externo: a criação síncrona com rollback
@@ -164,7 +171,7 @@ implementação ou validação de sandbox, frontend de checkout, financeiro ou g
 
 ## Evidência da retomada
 
-Na rodada final local, a suíte passou em **225 testes**, com PostgreSQL e settings de
+Na rodada final local, a suíte passou em **226 testes**, com PostgreSQL e settings de
 teste forçados pelo pytest. Concorrência foi exercitada em conexões independentes.
 O script por HTTP/Redis/worker confirmou criação, webhook duplicado com efeito único,
 estorno após conclusão, expiração e cancelamento, cinco retries e registro de falha

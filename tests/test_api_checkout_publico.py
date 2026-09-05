@@ -222,3 +222,15 @@ def test_total_fora_da_precisao_monetaria_e_recusado_sem_erro_interno(carrinho):
     assert resposta.status_code == 400
     assert resposta.json()["erro"]["codigo"] == "VALIDACAO"
     assert not Pedido.objetos.por_unidade(unidade).exists()
+
+
+@pytest.mark.django_db
+def test_checkout_respeita_limite_de_tamanho_do_corpo(carrinho, settings):
+    unidade, dados = carrinho
+    settings.DATA_UPLOAD_MAX_MEMORY_SIZE = 1000
+    dados["preenchimento_teste"] = "x" * 2000
+
+    resposta = criar_checkout(dados)
+
+    assert resposta.status_code == 400
+    assert not Pedido.objetos.por_unidade(unidade).exists()
