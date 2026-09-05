@@ -7,8 +7,15 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from pagamentos.models import EstadoPagamento, MetodoPagamento, Pagamento
-from pagamentos.servicos import PedidoNaoAceitaCobranca, criar_cobranca_pix
-from pedidos.models import EstadoPedido, Pedido
+from pagamentos.servicos import (
+    PedidoNaoAceitaCobranca,
+    TransicaoPagamentoInvalida,
+    aprovar_pagamento,
+    criar_cobranca_pix,
+    expirar_pagamento,
+    recusar_pagamento,
+)
+from pedidos.models import EstadoPedido, EventoPedido, Pedido
 from unidades.models import Unidade
 
 
@@ -150,3 +157,92 @@ def test_criar_cobranca_recusa_pedido_com_cobranca_viva() -> None:
 
     with pytest.raises(PedidoNaoAceitaCobranca, match="cobrança"):
         criar_cobranca_pix(pedido)
+
+
+@pytest.mark.django_db
+def test_aprovar_pagamento_confirma_o_pedido_e_carimba_a_data() -> None:
+    unidade = criar_unidade("bh-aprova")
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_cobranca_pix(pedido)
+
+    aprovado = aprovar_pagamento(pagamento.id)
+    pedido.refresh_from_db()
+
+    assert aprovado.estado == EstadoPagamento.APROVADO
+    assert aprovado.aprovado_em is not None
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+
+
+@pytest.mark.django_db
+def test_aprovar_duas_vezes_gera_uma_so_confirmacao() -> None:
+    unidade = criar_unidade("bh-idem")
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_cobranca_pix(pedido)
+
+    aprovar_pagamento(pagamento.id)
+    aprovar_pagamento(pagamento.id)
+
+    assert EventoPedido.objects.filter(tipo="pagamento_confirmado").count() == 1
+
+
+@pytest.mark.django_db
+def test_expirar_pagamento_pendente() -> None:
+    unidade = criar_unidade("bh-expira")
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_cobranca_pix(pedido)
+
+    expirado = expirar_pagamento(pagamento.id)
+
+    assert expirado.estado == EstadoPagamento.EXPIRADO
+
+
+@pytest.mark.django_db
+def test_nao_expira_pagamento_ja_aprovado() -> None:
+    unidade = criar_unidade("bh-nao-expira")
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_cobranca_pix(pedido)
+    aprovar_pagamento(pagamento.id)
+
+    with pytest.raises(TransicaoPagamentoInvalida):
+        expirar_pagamento(pagamento.id)
+
+
+@pytest.mark.django_db
+def test_confirmar_pagamento_nao_mexe_no_snapshot_do_pedido() -> None:
+    """ADR-002: pagamento preserva o preço da hora da compra."""
+    unidade = criar_unidade("bh-snapshot")
+    pedido = criar_pedido_simples(unidade, total="87.00")
+    pagamento = criar_cobranca_pix(pedido)
+
+    aprovar_pagamento(pagamento.id)
+    pedido.refresh_from_db()
+
+    assert pedido.subtotal == Decimal("87.00")
+    assert pedido.total == Decimal("87.00")
+    assert pedido.taxa_entrega == Decimal("0.00")
+
+
+@pytest.mark.django_db
+def test_recusar_pagamento_e_idempotente_e_nao_confirma_pedido():
+    unidade = criar_unidade("recusa")
+    pagamento = criar_cobranca_pix(criar_pedido_simples(unidade))
+
+    recusar_pagamento(pagamento.id)
+    resultado = recusar_pagamento(pagamento.id)
+
+    assert resultado.estado == EstadoPagamento.RECUSADO
+    assert resultado.aprovado_em is None
+    assert resultado.pedido.estado == EstadoPedido.CRIADO
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("estado", ["expirado", "recusado", "estornado"])
+def test_aprovacao_direta_nao_reabre_pagamento_terminal(estado):
+    unidade = criar_unidade("terminal")
+    pagamento = criar_pagamento(unidade, criar_pedido_simples(unidade), estado=estado)
+
+    with pytest.raises(TransicaoPagamentoInvalida):
+        aprovar_pagamento(pagamento.id)
+
+    pagamento.refresh_from_db()
+    assert pagamento.estado == estado

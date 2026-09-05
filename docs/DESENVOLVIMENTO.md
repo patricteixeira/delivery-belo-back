@@ -13,6 +13,11 @@ docker compose up api
 
 O volume `dados_postgres` preserva o banco entre reinicializações dos contêineres.
 
+Para pagamentos locais, depois das migrações execute `docker compose up -d worker beat`.
+O worker precisa ser reiniciado após alterar seu código. A configuração do pytest força
+`config.settings.teste` mesmo dentro da API, para que tarefas de teste não sejam enviadas
+ao Redis do desenvolvimento. Operação e limites em [`PAGAMENTOS.md`](PAGAMENTOS.md).
+
 O frontend local pode consumir a API diretamente de `http://localhost:3000` ou
 `http://127.0.0.1:3000`. O Compose publica essas duas origens nas allowlists de CORS e
 CSRF; o navegador deve usar a mesma família de host para frontend e API, evitando

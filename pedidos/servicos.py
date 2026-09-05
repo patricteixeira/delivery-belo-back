@@ -269,6 +269,8 @@ def criar_pedido(
     itens_calculados = _calcular_itens(unidade_publica, itens)
     subtotal = sum((item.total for item in itens_calculados), start=ZERO)
     taxa_entrega = _calcular_taxa_entrega(unidade_publica, tipo_entrega, subtotal)
+    if subtotal + taxa_entrega > Decimal("999999.99"):
+        raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
     data_operacional = data_referencia or timezone.localdate(
         timezone=ZoneInfo(unidade_publica.fuso_horario)
     )

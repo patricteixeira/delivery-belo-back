@@ -46,7 +46,7 @@ services:
   worker:
     build:
       context: .
-    command: celery -A config worker --loglevel=info
+    command: celery -A config worker --loglevel=info --concurrency=2
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
       SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
@@ -65,7 +65,7 @@ services:
   beat:
     build:
       context: .
-    command: celery -A config beat --loglevel=info
+    command: celery -A config beat --loglevel=info --schedule=/tmp/belocafe-celerybeat
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
       SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}

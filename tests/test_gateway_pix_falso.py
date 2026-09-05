@@ -85,3 +85,15 @@ def test_seletor_devolve_o_falso_quando_configurado() -> None:
 def test_seletor_recusa_ausencia_de_provedor() -> None:
     with pytest.raises(GatewayPixIndisponivel, match="GATEWAY_PIX"):
         obter_gateway()
+
+
+@override_settings(PERMITIR_GATEWAY_PIX_FALSO=False, GATEWAY_PIX="falso")
+def test_seletor_recusa_gateway_falso_fora_de_desenvolvimento_e_teste():
+    with pytest.raises(GatewayPixIndisponivel, match="GATEWAY_PIX"):
+        obter_gateway()
+
+
+@override_settings(SEGREDO_WEBHOOK_PAGAMENTOS="")
+def test_seletor_recusa_segredo_de_assinatura_vazio():
+    with pytest.raises(GatewayPixIndisponivel, match="SEGREDO_WEBHOOK"):
+        obter_gateway()

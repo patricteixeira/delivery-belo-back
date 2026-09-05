@@ -18,7 +18,7 @@ def tarefa_que_conclui() -> str:
 @pytest.mark.django_db
 def test_registra_tarefa_morta_quando_os_retries_esgotam() -> None:
     with pytest.raises(RuntimeError):
-        tarefa_que_sempre_falha.apply(args=(7,)).get()
+        tarefa_que_sempre_falha.apply(args=(7,), throw=False).get()
 
     morta = TarefaMorta.objects.get()
 

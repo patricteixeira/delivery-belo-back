@@ -9,7 +9,8 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 > frontend é entrada não confiável até o servidor validar.
 
 > Itens de produção e integrações externas neste documento são requisitos futuros. A
-> etapa atual usa apenas o ambiente local e não integra pagamento.
+> etapa atual usa o ambiente local e integra pagamentos somente com adaptador falso.
+> A inicialização em produção é bloqueada; controles e limites em `PAGAMENTOS.md`.
 
 ---
 

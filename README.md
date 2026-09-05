@@ -42,8 +42,10 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - lint, formatação, limite de complexidade ciclomática, testes automatizados,
   pre-commit, varredura de segredos e CI.
 
-Pagamento não faz parte desta etapa. Quando for implementado, será exclusivamente
-online. Não existe pagamento na retirada, na entrega ou confirmação manual.
+Pagamentos Pix, conciliação, webhook, tarefas e checkout existem na Fase 5 local,
+com adaptador falso. Não há pagamento real, integração do checkout ao frontend ou
+confirmação manual. Produção não inicia até existir provedor real configurado.
+Contrato e operação: [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md).
 
 ## Decisões de domínio
 
@@ -265,7 +267,10 @@ senhas reais ou chaves de produção.
 | `CORS_ALLOWED_ORIGINS` | origens exatas autorizadas a consumir a API no navegador |
 | `CSRF_TRUSTED_ORIGINS` | origens exatas aceitas nas mutações protegidas por CSRF |
 | `DATABASE_URL` | conexão PostgreSQL |
-| `REDIS_URL` | conexão Redis para uso futuro de filas e cache |
+| `REDIS_URL` | conexão Redis usada pelo broker Celery |
+| `GATEWAY_PIX` | `falso` exclusivamente em desenvolvimento/teste |
+| `PIX_TTL_SEGUNDOS` | duração do Pix, padrão 1800 segundos |
+| `SEGREDO_WEBHOOK_PAGAMENTOS` | segredo de assinatura do webhook |
 
 Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. As allowlists de CORS e
 CSRF não recebem fallback local nesse ambiente e devem ser configuradas com as origens
@@ -286,6 +291,7 @@ Nenhum valor de produção deve ser copiado para arquivos versionados.
 | [`docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md`](docs/API-CONFIGURACAO-ENTREGA-ADMINISTRATIVA.md) | atendimento, frete e estimativas no painel |
 | [`docs/API-CARDAPIO-ADMINISTRATIVO.md`](docs/API-CARDAPIO-ADMINISTRATIVO.md) | leitura integral e CRUD do cardápio no painel |
 | [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
+| [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md) | contrato Pix local, conciliação, webhook, tarefas e bloqueio de produção |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
@@ -300,4 +306,6 @@ Nenhum valor de produção deve ser copiado para arquivos versionados.
    proprietária;
 3. definir checkout e serviços externos somente nas fases específicas.
 
-Integração de pagamento permanece fora desses incrementos iniciais.
+O domínio de pagamento da Fase 5 está implementado localmente. A integração com
+provedor real, o frontend de checkout e o cancelamento com estorno pelo painel
+permanecem posteriores; veja `docs/PAGAMENTOS.md`.

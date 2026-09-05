@@ -60,12 +60,8 @@ jobs:
       - name: Verificar configuração do Django
         run: python manage.py check
 
-      - name: Verificar configuração segura de produção
-        run: >-
-          SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
-          ALLOWED_HOSTS="api.exemplo.com.br"
-          DJANGO_SETTINGS_MODULE="config.settings.producao"
-          python manage.py check --deploy
+      - name: Verificar segurança e bloqueio de produção sem gateway real
+        run: pytest tests/test_configuracao_producao.py
 
       - name: Executar testes
         run: pytest

@@ -4,9 +4,10 @@ Runbook de infraestrutura: quais serviços existem, como o backend sobe no Rende
 variáveis de ambiente, o worker/beat do Celery, monitoramento e o procedimento de
 restore. Config de **segurança** de produção fica em `SEGURANCA.md`.
 
-> **Status:** referência futura recebida. Infraestrutura externa, publicação, worker e
-> monitoramento ainda não foram implementados. O ambiente vigente é o Docker Compose
-> local descrito no README.
+> **Status:** referência de implantação futura. Infraestrutura externa, publicação e
+> monitoramento de produção permanecem adiados. API, worker e beat existem no Docker
+> Compose local; veja `PAGAMENTOS.md`. Produção não inicia sem provedor de pagamento
+> real. Custos e comandos de infraestrutura deste documento exigem revisão no deploy.
 
 > Regra profissional: **os serviços recorrentes ficam em contas da CLIENTE** (e-mail e
 > cartão dela), com você adicionado como colaborador. Você configura, mas não é dono —

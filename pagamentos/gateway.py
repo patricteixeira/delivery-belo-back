@@ -118,7 +118,7 @@ class GatewayPixFalso:
             return False
         segredo = settings.SEGREDO_WEBHOOK_PAGAMENTOS.encode()
         esperada = hmac.new(segredo, corpo, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(esperada, recebida)
+        return hmac.compare_digest(esperada.encode(), recebida.encode())
 
     def aprovar(self, identificador_gateway: str) -> None:
         self._mudar(identificador_gateway, EstadoCobranca.APROVADA)
@@ -150,9 +150,16 @@ def obter_gateway() -> GatewayPix:
     silêncio aqui viraria pedido sem cobrança em produção.
     """
     nome = settings.GATEWAY_PIX
+    if nome == "falso" and not settings.PERMITIR_GATEWAY_PIX_FALSO:
+        raise GatewayPixIndisponivel(
+            "GATEWAY_PIX=falso é exclusivo de desenvolvimento e teste; "
+            "produção exige um provedor real."
+        )
     if nome not in GATEWAYS:
         raise GatewayPixIndisponivel(
             f"GATEWAY_PIX={nome!r} não corresponde a nenhum provedor conhecido. "
             f"Conhecidos: {', '.join(sorted(GATEWAYS))}."
         )
+    if not settings.SEGREDO_WEBHOOK_PAGAMENTOS:
+        raise GatewayPixIndisponivel("SEGREDO_WEBHOOK_PAGAMENTOS é obrigatório.")
     return GATEWAYS[nome]()

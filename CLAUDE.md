@@ -39,19 +39,26 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 
 2. **Todo dado operacional passa pelo manager com escopo de unidade.**
    `Model.objects.all()` sem unidade é bug. O caminho sem escopo tem nome gritante
-   (`sem_escopo()`) e só se usa em relatório comparativo ou admin. (ADR-001)
+   (`sem_escopo()`) é reservado a relatório comparativo, admin e às fronteiras
+   explicitamente documentadas da Fase 5: varredura global e resolução de unidade
+   por token/identificador do gateway. Após resolver a unidade, o serviço volta ao
+   escopo dela. (ADR-001, `docs/PAGAMENTOS.md`)
 
 3. **`ItemPedido` e `AdicionalItemPedido` SEMPRE copiam nome e preço (snapshot).** Nunca leia
    preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega` e
    `cupom_codigo_snapshot` no `Pedido`. (ADR-002)
 
-4. **A futura integração online de pagamento não transicionará `Pedido` diretamente.**
-   Quando essa fase for iniciada, usará um contrato explícito entre os módulos. Não há
-   pagamento offline nem código de pagamento na etapa atual. (ADR-003, §4 do design)
+4. **Pagamento não transiciona `Pedido` diretamente.** A Fase 5 usa contrato explícito
+   entre os módulos para confirmar e cancelar por expiração. O adaptador atual é falso,
+   exclusivo de desenvolvimento/teste; produção não inicia sem provedor real.
+   Não há pagamento offline. (ADR-003, `docs/PAGAMENTOS.md`)
 
 5. **Chamada a serviço externo (Meta, gateway, R2) só via adaptador** (`client.py`,
    `gateway.py`, `storage.py`). Se for escrita e puder demorar/falhar, é **task Celery
    com retry**. Meta ou gateway lentos viram atraso, nunca perda nem pedido travado.
+   A criação síncrona do checkout falso é a exceção local da spec da Fase 5: pedido e
+   cobrança são gravados juntos. A integração real exige idempotência e compensação de
+   efeitos externos antes de substituir esse caminho (`docs/PAGAMENTOS.md`).
 
 6. **Webhook responde `200` imediatamente e enfileira.** A view do webhook não toca no
    banco de domínio. Todo handler de webhook é **idempotente** (carrega com
@@ -89,7 +96,8 @@ unidades/      Unidade, vínculos e manager com escopo (ADR-001)
 contas/        Usuario, sessão, CSRF e autenticação da equipe
 cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
 pedidos/       Domínio transacional, fila administrativa e mutações de estado
-pagamentos/    fase futura: integração exclusivamente online
+pagamentos/    Pix local, conciliação, webhook e estorno; provedor real pendente
+execucao/      registro de falhas definitivas das tarefas Celery
 mensagens/     Contato, mensagens processadas, adaptador Meta e templates
 promocoes/     Cupom e aplicar()
 relatorios/    agregações sobre snapshots, sem modelos próprios
@@ -97,8 +105,8 @@ relatorios/    agregações sobre snapshots, sem modelos próprios
 
 **Regra de ouro das dependências entre módulos:** `pedidos` chama task de `mensagens`
 **explicitamente** (ex.: enfileirar comprovante dentro de `transaction.on_commit()`).
-**Nunca o contrário. Nunca via signals.** O futuro módulo `pagamentos` só poderá tocar
-`pedidos` por um contrato explícito e rastreável com Ctrl+clique.
+**Nunca o contrário. Nunca via signals.** `pagamentos` só pode transicionar `pedidos`
+por um contrato explícito e rastreável com Ctrl+clique.
 
 **Padrão interno de cada app de domínio** (sempre o mesmo):
 
@@ -108,7 +116,7 @@ relatorios/    agregações sobre snapshots, sem modelos próprios
 ├── servicos.py       # TODA a regra de negócio vive aqui (ADR-004)
 ├── serializadores.py # tradução de/para JSON; finos
 ├── visoes.py         # tradução HTTP; finos, sem decisão de negócio
-├── tasks.py          # Celery, quando houver
+├── tarefas.py        # Celery; descoberta explícita por related_name
 └── tests/            # transições, serviços, escopo, snapshot
 ```
 

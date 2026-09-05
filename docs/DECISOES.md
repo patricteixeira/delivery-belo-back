@@ -9,11 +9,16 @@ desenho recebidos. A implementação existente é descrita em
 Cada unidade possui categorias, produtos, preços, disponibilidade e adicionais próprios.
 O modelo não usa `ProductUnit` nem catálogo compartilhado.
 
-## Pagamento adiado
+## Pagamento Pix local e provedor real adiado
 
-O pagamento será exclusivamente online, mas não integra esta etapa. Não existe pagamento
-na retirada, na entrega ou confirmação manual pelo painel. Gateway, webhooks, QR Code e
-estorno serão definidos em uma fase futura.
+O pagamento é exclusivamente online. Na Fase 5 local, há domínio Pix, adaptador falso,
+webhook assinado, conciliação, estorno no worker e API pública de checkout. Não existe
+pagamento na retirada, na entrega ou confirmação manual pelo painel. A escolha do
+provedor real, o frontend de checkout e a publicação permanecem posteriores.
+
+A configuração é verificada na inicialização. Produção não permite o gateway falso
+e não inicia sem um provedor real. Esta atualização acompanha a D-024 do workspace e
+a spec de 3 de setembro de 2026. Contrato e limites em [`PAGAMENTOS.md`](PAGAMENTOS.md).
 
 ## Ambiente atual
 
@@ -37,10 +42,10 @@ fundação e do cardápio, o núcleo transacional já define `Pedido`, `ItemPedi
 
 ## Publicação do checkout
 
-O serviço interno de criação de pedidos pode ser construído e validado antes do meio de
-pagamento, mas a rota pública de checkout não será exposta enquanto não existir um fluxo
-online que permita concluir a compra. Isso evita transformar pedidos no estado `criado`
-em registros operacionais sem pagamento possível.
+O serviço interno de criação de pedidos continua responsável por recalcular e congelar
+valores. O checkout local o compõe com a primeira cobrança na mesma transação; uma
+falha no adaptador desfaz o pedido. As rotas públicas existem no backend local, mas o
+frontend não as consome e a produção permanece bloqueada sem provedor real.
 
 O estado inicial é `criado`. O Django Admin é somente leitura para pedidos, itens,
 adicionais, eventos e sequências; ele não é um caminho alternativo de confirmação.
@@ -49,11 +54,12 @@ adicionais, eventos e sequências; ele não é um caminho alternativo de confirm
 
 Pessoas operadoras podem avançar apenas `confirmado -> em_preparo -> pronto ->
 concluido`, sempre com vínculo ativo na unidade. `criado -> confirmado` não pertence ao
-fluxo humano e permanece reservado à futura confirmação online.
+fluxo humano e pertence exclusivamente ao contrato de conciliação do pagamento.
 
 Gerente ou administrador pode cancelar manualmente um pedido ainda `criado`, com motivo
-auditável. Cancelar estados já confirmados fica bloqueado até existir o contrato de
-estorno do pagamento; a implementação não simula essa dependência.
+auditável. O endpoint administrativo continua bloqueando estados já confirmados até
+ser ligado ao estorno assíncrono. O contrato de estorno existe na Fase 5, mas sua
+execução isolada não cancela o pedido.
 
 ## Material de cardápio recebido
 

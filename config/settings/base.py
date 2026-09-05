@@ -77,10 +77,21 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
+CELERY_BEAT_SCHEDULE = {
+    "expirar-pagamentos": {
+        "task": "pagamentos.tarefas.expirar_pagamentos_pendentes",
+        "schedule": 60.0,
+    },
+    "verificar-pagamentos": {
+        "task": "pagamentos.tarefas.verificar_pagamentos_pendentes",
+        "schedule": 300.0,
+    },
+}
 
 # Provedor de Pix. Vazio impede a aplicação de operar pagamento, que é o
 # comportamento desejado enquanto a decisão do gateway não sair (D-016).
 GATEWAY_PIX = env("GATEWAY_PIX", default="")
+PERMITIR_GATEWAY_PIX_FALSO = False
 PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)
 SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS", default="")
 
@@ -99,6 +110,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "autenticacao": "5/min",
+        "checkout": "10/min",
     },
     "EXCEPTION_HANDLER": "config.excecoes.tratar_excecao_api",
 }
