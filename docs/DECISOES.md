@@ -189,3 +189,14 @@ o resultado do cálculo, nunca os insumos dele.
 
 A edição fica em `perfil-publico/`, separada de `configuracao-entrega/`, porque horário e
 endereço não são configuração de frete.
+
+## Financeiro por aprovação e preservação da categoria
+
+**Status:** código e testes concluídos em 6 de setembro de 2026, na branch
+`new/financeiro-administrativo`; integração ao branch principal pendente.
+
+O financeiro usa `aprovado_em` no fuso da unidade e o estado atual do pagamento.
+Estornos posteriores revisam o período original e aparecem separados; não se
+subtraem duas vezes. Comparativo exige vínculo admin_geral ativo em cada unidade.
+Pedidos novos também congelam o nome da categoria. Os antigos não são preenchidos
+com informação do catálogo atual. Regras, contrato e evidências: [FINANCEIRO.md](FINANCEIRO.md).

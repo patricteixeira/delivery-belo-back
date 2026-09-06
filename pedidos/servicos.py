@@ -574,6 +574,7 @@ def _persistir_itens(
             pedido=pedido,
             produto=item_calculado.produto,
             nome_snapshot=item_calculado.produto.nome,
+            categoria_nome_snapshot=item_calculado.produto.categoria.nome,
             preco_unitario_snapshot=item_calculado.produto.preco,
             quantidade=item_calculado.quantidade,
             observacao=item_calculado.observacao,

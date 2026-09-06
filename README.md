@@ -47,6 +47,10 @@ com adaptador falso. Não há pagamento real, integração do checkout ao fronte
 confirmação manual. Produção não inicia até existir provedor real configurado.
 Contrato e operação: [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md).
 
+O financeiro administrativo foi implementado em 6 de setembro de 2026: indicadores
+por período/unidade, evolução diária, produtos/categorias e comparativo por vínculo,
+com estornos separados. Contrato e limites: [`docs/FINANCEIRO.md`](docs/FINANCEIRO.md).
+
 ## Decisões de domínio
 
 - Cada unidade possui seu próprio cardápio. Categorias, produtos, preços,

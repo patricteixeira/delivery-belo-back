@@ -108,6 +108,7 @@ def test_criar_pedido_recalcula_totais_e_congela_snapshots() -> None:
     item = pedido.itens.get()
     adicional_snapshot = item.adicionais.get()
     assert item.nome_snapshot == "Bowl da casa"
+    assert item.categoria_nome_snapshot == "Pratos"
     assert item.preco_unitario_snapshot == Decimal("20.00")
     assert item.quantidade == 2
     assert item.observacao == "Sem cebola"
