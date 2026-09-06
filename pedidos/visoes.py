@@ -12,17 +12,24 @@ from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     AlteracaoEstadoPedidoSerializer,
     FiltroFilaPedidosSerializer,
+    FiltroHistoricoPedidosSerializer,
     PedidoAdministrativoSerializer,
+    PedidoHistoricoSerializer,
+    ResumoPedidoHistoricoSerializer,
     UnidadeAdministrativaSerializer,
 )
 from .servicos import (
     CancelamentoAguardaPagamento,
     MotivoCancelamentoObrigatorio,
+    PaginaHistoricoInvalida,
     PedidoOperacionalNaoEncontrado,
+    PeriodoHistoricoInvalido,
     PermissaoOperacionalNegada,
     TransicaoPedidoInvalida,
     alterar_estado_pedido,
     consultar_fila_pedidos,
+    consultar_historico_pedidos,
+    consultar_pedido_historico,
 )
 
 
@@ -48,6 +55,49 @@ class FilaPedidosAdministrativaView(BaseAdministrativaPedidoView):
                 "pedidos": PedidoAdministrativoSerializer(pedidos, many=True).data,
             }
         )
+
+
+@method_decorator(never_cache, name="dispatch")
+class HistoricoPedidosAdministrativoView(BaseAdministrativaPedidoView):
+    def get(self, request, **_kwargs) -> Response:
+        filtro = FiltroHistoricoPedidosSerializer(data=request.query_params)
+        filtro.is_valid(raise_exception=True)
+        try:
+            pagina = consultar_historico_pedidos(
+                unidade=request.unidade_administrativa, **filtro.validated_data
+            )
+        except PeriodoHistoricoInvalido as erro:
+            raise ValidationError({"periodo": [str(erro)]}) from erro
+        except PaginaHistoricoInvalida as erro:
+            raise ValidationError({"pagina": [str(erro)]}) from erro
+        return Response(
+            {
+                "unidade": UnidadeAdministrativaSerializer(
+                    request.unidade_administrativa
+                ).data,
+                "pedidos": ResumoPedidoHistoricoSerializer(
+                    pagina.object_list, many=True
+                ).data,
+                "paginacao": {
+                    "pagina": pagina.number,
+                    "por_pagina": pagina.paginator.per_page,
+                    "total": pagina.paginator.count,
+                    "paginas": pagina.paginator.num_pages,
+                },
+            }
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class DetalhePedidoHistoricoView(BaseAdministrativaPedidoView):
+    def get(self, request, pedido_id: int, **_kwargs) -> Response:
+        try:
+            pedido = consultar_pedido_historico(
+                unidade=request.unidade_administrativa, pedido_id=pedido_id
+            )
+        except PedidoOperacionalNaoEncontrado as erro:
+            raise NotFound from erro
+        return Response(PedidoHistoricoSerializer(pedido).data)
 
 
 @method_decorator(never_cache, name="dispatch")

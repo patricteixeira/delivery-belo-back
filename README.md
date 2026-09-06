@@ -5,6 +5,9 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
+Histórico paginado e detalhe de pedidos disponíveis por unidade, com filtro por
+criação, estado e número: [contrato e testes](docs/HISTORICO-PEDIDOS.md).
+
 A fundação executável e o núcleo transacional inicial estão prontos:
 
 - ambiente local reproduzível com Docker Compose;
@@ -316,8 +319,7 @@ dos contêineres da aplicação. Operação e testes de privilégios estão em
 
 ## Próximos incrementos
 
-1. publicar uma consulta paginada de histórico separada da fila operacional, quando o
-   painel exigir;
+1. conferir o histórico paginado já implementado com o uso da equipe da loja;
 2. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
 3. definir checkout e serviços externos somente nas fases específicas.
