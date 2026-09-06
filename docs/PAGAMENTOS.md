@@ -125,8 +125,10 @@ o cancela, é necessário outro checkout; a regeneração não reabre pedido can
 | `SEGREDO_WEBHOOK_PAGAMENTOS` | segredo do HMAC; obrigatório |
 | `REDIS_URL` | broker; padrão local `redis://redis:6379/0` |
 
-Desenvolvimento aceita valores de ambiente e possui valores públicos de demonstração.
-Teste fixa o adaptador e executa tarefas no próprio processo. `pytest` força
+Desenvolvimento exige segredos privados por instalação e recusa valores públicos
+anteriores, vazios ou com menos de 32 caracteres. Gere-os e provisione o banco conforme
+[`SEGREDOS-LOCAIS.md`](SEGREDOS-LOCAIS.md). Somente o módulo de teste fixa segredos
+determinísticos, o adaptador e a execução de tarefas no próprio processo. `pytest` força
 `config.settings.teste`, mesmo quando iniciado dentro do container da API.
 
 Produção não permite o falso. `PagamentosConfig.ready()` verifica a configuração na
@@ -135,7 +137,10 @@ produção**. A CI verifica esse bloqueio e verifica separadamente as flags de s
 do Django; uma checagem isolada não é prova de aplicação publicável.
 
 ```sh
-docker compose up -d banco redis api
+python scripts/preparar_ambiente_local.py
+docker compose up -d --wait banco redis
+docker compose run --rm --build provisionar
+docker compose up -d api
 docker compose exec -T api python manage.py migrate --noinput
 docker compose up -d worker beat
 docker compose exec -T api python -m pytest -q

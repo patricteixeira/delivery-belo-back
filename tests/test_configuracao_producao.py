@@ -20,8 +20,18 @@ def executar_verificacao_producao(
         }
     )
 
+    programa = (
+        comando[1]
+        if comando
+        else "from django.core.management import execute_from_command_line; "
+        "execute_from_command_line(['manage.py', 'check', '--deploy'])"
+    )
     return subprocess.run(
-        [sys.executable, *(comando or ["manage.py", "check", "--deploy"])],
+        [
+            sys.executable,
+            "-c",
+            "import environ; environ.Env.read_env = lambda *a, **k: None; " + programa,
+        ],
         capture_output=True,
         check=False,
         env=ambiente,
