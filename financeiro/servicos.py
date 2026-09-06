@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import Count, DecimalField, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncDate
 
@@ -85,7 +86,7 @@ def _somar_resumos(resumos):
     return total
 
 
-def _itens_vendidos(unidade, pagamentos):
+def _itens_vendidos(unidade, pedidos_ids):
     # Subconsulta por item impede que dois adicionais multipliquem a quantidade.
     dinheiro = DecimalField(max_digits=18, decimal_places=2)
     adicionais = (
@@ -97,9 +98,7 @@ def _itens_vendidos(unidade, pagamentos):
     )
     return ItemPedido.objects.filter(
         pedido__unidade=unidade,
-        pedido_id__in=pagamentos.filter(estado=EstadoPagamento.APROVADO).values(
-            "pedido_id"
-        ),
+        pedido_id__in=pedidos_ids,
     ).annotate(
         valor_item=(
             F("preco_unitario_snapshot")
@@ -133,11 +132,23 @@ def consultar_financeiro(*, unidade: Unidade, inicio: date, fim: date) -> dict:
         pagamentos.order_by()
         .annotate(data=TruncDate("aprovado_em", tzinfo=ZoneInfo(unidade.fuso_horario)))
         .values("data")
-        .annotate(**_agregacoes())
+        .annotate(
+            **_agregacoes(),
+            pedidos_validos_ids=ArrayAgg(
+                "pedido_id", filter=Q(estado=EstadoPagamento.APROVADO), default=[]
+            ),
+        )
         .order_by("data")
     )
     por_dia = {grupo["data"]: grupo for grupo in grupos}
-    itens = _itens_vendidos(unidade, pagamentos)
+    # Congela a seleção junto aos totais, sem bloquear aprovações/estornos.
+    # Os itens são snapshots imutáveis; mudanças posteriores entram na próxima leitura.
+    pedidos_ids = [
+        pedido_id
+        for grupo in por_dia.values()
+        for pedido_id in grupo.pop("pedidos_validos_ids")
+    ]
+    itens = _itens_vendidos(unidade, pedidos_ids)
     dias = [
         inicio + timedelta(days=indice) for indice in range((fim - inicio).days + 1)
     ]

@@ -74,6 +74,12 @@ Esses valores incluem adicionais e precedem desconto global e frete. Não existe
 rateio inventado do desconto entre produtos. A subconsulta de adicionais evita
 multiplicar quantidade e preço quando um item tem vários adicionais.
 
+A seleção dos pedidos válidos é capturada na mesma consulta SQL que os totais
+diários. Produtos e categorias usam os snapshots dessa seleção, evitando misturar
+instantes se houver aprovação ou estorno durante a leitura. Os identificadores
+internos dessa seleção não são expostos na resposta. Alterações posteriores entram
+na próxima consulta, sem bloquear a operação de pedidos.
+
 A migração `pedidos.0003_categoria_snapshot` adiciona o nome da categoria aos itens.
 Pedidos novos congelam esse valor; pedidos antigos permanecem com string vazia,
 exibida como **Categoria não registrada**. Não há retropreenchimento usando o
@@ -81,8 +87,8 @@ catálogo atual. Mudanças futuras do catálogo não reescrevem esses registros.
 
 ## Validação e limites
 
-`pytest tests/test_financeiro.py tests/test_pedidos.py -q`: 31 testes passaram;
-suíte completa: 261 passaram, dois testes de infraestrutura ignorados nesta execução.
+`pytest tests/test_financeiro.py tests/test_pedidos.py -q`: 32 testes passaram;
+suíte completa: 262 passaram, dois testes de infraestrutura ignorados nesta execução.
 Inclui cinco vendas para conferência manual: `50 - 5 + 8 + 20 = 73` confirmados,
 `30` estornados; pendente `40`, expirado `60` e outra unidade não entram no total.
 Também cobre fuso, intervalo, precisão, adicionais, isolamento e autorização.

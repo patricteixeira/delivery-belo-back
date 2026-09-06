@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import Client
 
 from pagamentos.models import Pagamento
@@ -257,3 +258,39 @@ def test_ticket_arredonda_meio_centavo_para_cima(contexto):
     registrar_venda(bh, total="1.00")
     registrar_venda(bh, total="1.01")
     assert cliente.get(URL, PERIODO).json()["resumo"]["ticket_medio"] == "1.01"
+
+
+def test_estorno_durante_leitura_nao_mistura_resumo_com_itens_de_outro_instante(
+    contexto,
+):
+    cliente, bh, _, _ = contexto
+    pedido, pagamento = registrar_venda(bh)
+    ItemPedido.objects.create(
+        pedido=pedido,
+        nome_snapshot="Café",
+        preco_unitario_snapshot="20.00",
+        quantidade=1,
+    )
+    estornou = False
+
+    def intercalar_estorno(executar, sql, parametros, muitos, contexto_sql):
+        nonlocal estornou
+        resultado = executar(sql, parametros, muitos, contexto_sql)
+        # Simula uma atualização já confirmada entre as leituras do relatório.
+        if not estornou and "GROUP BY" in sql and "pagamentos_pagamento" in sql:
+            estornou = True
+            Pagamento.objetos.por_unidade(bh).filter(pk=pagamento.pk).update(
+                estado="estornado"
+            )
+        return resultado
+
+    with connection.execute_wrapper(intercalar_estorno):
+        dados = cliente.get(URL, PERIODO).json()
+    assert estornou
+    assert dados["resumo"]["faturamento_confirmado"] == "20.00"
+    assert dados["produtos"] == [
+        {"nome": "Café", "quantidade": 1, "valor_itens": "20.00"}
+    ]
+    assert (
+        cliente.get(URL, PERIODO).json()["resumo"]["faturamento_confirmado"] == "0.00"
+    )
