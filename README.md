@@ -76,15 +76,20 @@ no Windows.
 
 ## Início rápido
 
-Pré-requisito: Docker Desktop com Docker Compose.
+Pré-requisitos: Docker Desktop com Docker Compose e Python 3.13 ou superior no host
+(somente biblioteca padrão para gerar os segredos; dependências da API ficam no Docker).
 
 ```bash
-docker compose up -d banco redis
+python scripts/preparar_ambiente_local.py
+docker compose up -d --wait banco redis
+docker compose run --rm --build provisionar
 docker compose run --rm api python manage.py migrate
-docker compose up api
+docker compose up -d api worker beat
 ```
 
-A API fica disponível em `http://localhost:8000`.
+A API fica disponível em `http://localhost:8000`, publicada apenas em `127.0.0.1`.
+Instalações existentes devem seguir a
+[rotação sem apagar o volume](docs/SEGREDOS-LOCAIS.md#rotacao-de-uma-instalacao-existente).
 
 ### Verificação de saúde
 
@@ -267,6 +272,8 @@ senhas reais ou chaves de produção.
 | `CORS_ALLOWED_ORIGINS` | origens exatas autorizadas a consumir a API no navegador |
 | `CSRF_TRUSTED_ORIGINS` | origens exatas aceitas nas mutações protegidas por CSRF |
 | `DATABASE_URL` | conexão PostgreSQL |
+| `POSTGRES_PASSWORD` | senha local da conta restrita `belocafe_aplicacao` |
+| `ARQUIVO_SENHA_POSTGRES_ADMIN` | caminho externo do segredo administrativo local |
 | `REDIS_URL` | conexão Redis usada pelo broker Celery |
 | `GATEWAY_PIX` | `falso` exclusivamente em desenvolvimento/teste |
 | `PIX_TTL_SEGUNDOS` | duração do Pix, padrão 1800 segundos |
@@ -276,6 +283,11 @@ Em produção, `SECRET_KEY` e `ALLOWED_HOSTS` são obrigatórios. As allowlists 
 CSRF não recebem fallback local nesse ambiente e devem ser configuradas com as origens
 reais. A configuração também ativa redirecionamento HTTPS, HSTS e cookies seguros.
 Nenhum valor de produção deve ser copiado para arquivos versionados.
+
+Desenvolvimento também exige segredos privados: o gerador cria valores aleatórios
+por instalação e não os imprime. A senha administrativa fica fora do repositório e
+dos contêineres da aplicação. Operação e testes de privilégios estão em
+[`docs/SEGREDOS-LOCAIS.md`](docs/SEGREDOS-LOCAIS.md).
 
 ## Documentação
 

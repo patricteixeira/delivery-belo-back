@@ -22,6 +22,22 @@ a spec de 3 de setembro de 2026. Contrato e limites em [`PAGAMENTOS.md`](PAGAMEN
 
 ## Ambiente atual
 
+Desde 6 de setembro de 2026, desenvolvimento também exige segredos privados por
+instalação. Valores públicos de demonstração não são credenciais válidas. Somente
+`config.settings.teste` define valores determinísticos para a suíte.
+
+A aplicação local usa `belocafe_aplicacao`, sem `SUPERUSER`, `CREATEDB`, `CREATEROLE`,
+replicação ou bypass de RLS. A conta de bootstrap `belocafe` permanece exclusiva do
+provisionamento, com senha aleatória em arquivo externo, montado como Docker secret
+apenas no banco e no serviço temporário `provisionar`. Essa entrega por arquivo
+substitui, para a credencial administrativa local, a orientação genérica de usar
+somente variáveis de ambiente. O socket administrativo também fica restrito a esses
+dois serviços. A API publica a porta 8000 somente em `127.0.0.1`.
+
+O provisionamento rotaciona a senha armazenada no volume existente e transfere à
+aplicação os objetos de domínio no schema `public`, sem apagar dados. Operação e
+limites em [`SEGREDOS-LOCAIS.md`](SEGREDOS-LOCAIS.md).
+
 O desenvolvimento começa localmente com Docker. Infraestrutura externa e publicação
 serão tratadas posteriormente.
 

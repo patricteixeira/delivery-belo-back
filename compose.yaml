@@ -1,10 +1,24 @@
+x-ambiente-aplicacao: &ambiente-aplicacao
+  DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
+  SECRET_KEY: ${SECRET_KEY:?Execute python scripts/preparar_ambiente_local.py}
+  SEGREDO_WEBHOOK_PAGAMENTOS: ${SEGREDO_WEBHOOK_PAGAMENTOS:?Prepare os segredos locais}
+  DEBUG: "true"
+  ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+  CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+  CSRF_TRUSTED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+  DATABASE_URL: postgresql://belocafe_aplicacao:${POSTGRES_PASSWORD:?Prepare os segredos locais}@banco:5432/belocafe
+  REDIS_URL: redis://redis:6379/0
+  PYTEST_ADDOPTS: --reuse-db
+
 services:
   banco:
     image: postgres:16-bookworm
     environment:
       POSTGRES_DB: belocafe
       POSTGRES_USER: belocafe
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-belocafe}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin
+    secrets:
+      - postgres_admin
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U belocafe -d belocafe"]
       interval: 2s
@@ -12,6 +26,7 @@ services:
       retries: 15
     volumes:
       - dados_postgres:/var/lib/postgresql/data
+      - socket_postgres:/var/run/postgresql
 
   redis:
     image: redis:7-bookworm
@@ -21,22 +36,30 @@ services:
       timeout: 3s
       retries: 15
 
+  provisionar:
+    build:
+      context: .
+    profiles: ["manutencao"]
+    command: python scripts/preparar_banco_local.py
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Prepare os segredos locais}
+    secrets:
+      - postgres_admin
+    volumes:
+      - .:/aplicacao
+      - socket_postgres:/var/run/postgresql
+    depends_on:
+      banco:
+        condition: service_healthy
+
   api:
     build:
       context: .
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
-      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
-      DEBUG: "true"
-      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      CSRF_TRUSTED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
-      REDIS_URL: redis://redis:6379/0
+    environment: *ambiente-aplicacao
     volumes:
       - .:/aplicacao
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       banco:
         condition: service_healthy
@@ -47,13 +70,7 @@ services:
     build:
       context: .
     command: celery -A config worker --loglevel=info --concurrency=2
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
-      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
-      DEBUG: "true"
-      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
-      REDIS_URL: redis://redis:6379/0
+    environment: *ambiente-aplicacao
     volumes:
       - .:/aplicacao
     depends_on:
@@ -66,18 +83,19 @@ services:
     build:
       context: .
     command: celery -A config beat --loglevel=info --schedule=/tmp/belocafe-celerybeat
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
-      SECRET_KEY: ${SECRET_KEY:-chave_publica_exclusiva_do_desenvolvimento_local}
-      DEBUG: "true"
-      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      DATABASE_URL: postgresql://belocafe:${POSTGRES_PASSWORD:-belocafe}@banco:5432/belocafe
-      REDIS_URL: redis://redis:6379/0
+    environment: *ambiente-aplicacao
     volumes:
       - .:/aplicacao
     depends_on:
+      banco:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
 volumes:
   dados_postgres:
+  socket_postgres:
+
+secrets:
+  postgres_admin:
+    file: ${ARQUIVO_SENHA_POSTGRES_ADMIN:?Prepare o segredo administrativo fora do projeto}

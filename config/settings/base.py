@@ -14,7 +14,7 @@ if arquivo_ambiente.exists():
 
 SECRET_KEY = env(
     "SECRET_KEY",
-    default="chave-insegura-exclusiva-do-desenvolvimento-local",
+    default="",
 )
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env.list(

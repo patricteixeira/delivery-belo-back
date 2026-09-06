@@ -12,6 +12,12 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 > etapa atual usa o ambiente local e integra pagamentos somente com adaptador falso.
 > A inicialização em produção é bloqueada; controles e limites em `PAGAMENTOS.md`.
 
+Os achados S01 (credencial pública do PostgreSQL) e S02 (segredo público do webhook)
+receberam correções no ambiente local em 6 de setembro de 2026. O procedimento de
+instalação, rotação do volume existente e as evidências estão em
+[`SEGREDOS-LOCAIS.md`](SEGREDOS-LOCAIS.md). O relatório da auditoria anterior permanece
+como registro do código e ambiente avaliados naquela data.
+
 ---
 
 ## 1. Modelo de ameaças (o que pode dar errado)

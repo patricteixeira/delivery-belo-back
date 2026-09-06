@@ -1,5 +1,8 @@
 from .base import *  # noqa: F403
 
+# Valores determinísticos exclusivos deste módulo; nunca usados em desenvolvimento.
+SECRET_KEY = "chave-publica-exclusiva-da-suite-de-testes"  # pragma: allowlist secret
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -18,4 +21,6 @@ CELERY_TASK_EAGER_PROPAGATES = True
 # Sem provedor real, o falso é o único caminho — e ele nunca sai daqui.
 GATEWAY_PIX = "falso"
 PERMITIR_GATEWAY_PIX_FALSO = True
-SEGREDO_WEBHOOK_PAGAMENTOS = "segredo-local-de-desenvolvimento"
+SEGREDO_WEBHOOK_PAGAMENTOS = (
+    "segredo-publico-exclusivo-da-suite-de-testes"  # pragma: allowlist secret
+)
