@@ -19,9 +19,9 @@ Resposta `200`:
       "nome": "Belô Café Savassi",
       "slug": "bh",
       "endereco": {
-        "cep": "30140-071",
-        "logradouro": "Rua Antônio de Albuquerque",
-        "numero": "123",
+        "cep": "30130-174",
+        "logradouro": "Rua Sergipe",
+        "numero": "1329",
         "bairro": "Savassi",
         "cidade": "Belo Horizonte",
         "complemento": ""
@@ -69,12 +69,12 @@ Resposta `200`:
 
 ```json
 {
-  "nome": "Belô Café BH",
+  "nome": "Belô Café Savassi",
   "slug": "bh",
   "endereco": {
-    "cep": "30140-071",
-    "logradouro": "Rua Antônio de Albuquerque",
-    "numero": "123",
+    "cep": "30130-174",
+    "logradouro": "Rua Sergipe",
+    "numero": "1329",
     "bairro": "Savassi",
     "cidade": "Belo Horizonte",
     "complemento": ""

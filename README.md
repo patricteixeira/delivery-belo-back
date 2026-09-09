@@ -84,6 +84,42 @@ docker compose up api
 
 A API fica disponível em `http://localhost:8000`.
 
+### Cardápio das casas
+
+`cardapio/dados/cardapio_belo_cafe.json` guarda a cópia do cardápio publicado de cada
+casa — nome, preço, descrição, ordem e grupos de adicionais, exatamente como estão no
+cardápio público. O comando aplica esse arquivo às unidades `bh` e `sp`:
+
+```bash
+docker compose exec api python manage.py semear_cardapio --simular   # mostra o que mudaria
+docker compose exec api python manage.py semear_cardapio             # aplica
+docker compose exec api python manage.py semear_cardapio --unidade bh
+```
+
+A semeadura **reconcilia**: o que está no arquivo passa a existir na unidade e o que
+saiu dele é removido. Rodar duas vezes seguidas não muda nada. Pedidos antigos não se
+perdem — `ItemPedido` guarda nome e preço em snapshot (ADR-002) e aponta para o produto
+com `SET_NULL`.
+
+As fotos vivem no frontend, em `public/cardapio/<unidade>/<produto>.webp`;
+`Produto.chave_foto` guarda só a chave relativa (`bh/espresso.webp`).
+
+### Perfil público das casas
+
+`unidades/dados/casas_belo_cafe.json` guarda nome e endereço das casas. O endereço é o
+publicado; o nome é a designação delas no projeto — Savassi e Jardins —, que não é o
+bairro do endereço nem o rótulo do LiveMenu (D-023). O comando corrige as unidades
+existentes:
+
+```bash
+docker compose exec api python manage.py semear_unidades --simular
+docker compose exec api python manage.py semear_unidades
+```
+
+**Não toca no expediente**, que é operação da casa e vive no painel (D-019). O endereço
+passa por `unidades.servicos.alterar_perfil_publico`, então a validação é a mesma da
+API administrativa. Numa base nova, crie as unidades antes: o comando corrige, não cria.
+
 ### Verificação de saúde
 
 ```http
@@ -237,10 +273,14 @@ administração, relatórios comparativos, migrações de dados e testes control
 
 ```text
 cardapio/               Domínio, serviços, serializadores e visões do cardápio
+cardapio/dados/         Cardápio publicado das casas, copiado como dado versionado
+cardapio/semeadura.py   Reconciliação do cardápio de uma unidade com esse arquivo
 config/                 URLs, ASGI/WSGI e settings por ambiente
 contas/                 Usuario, sessão, CSRF e contratos de autenticação
 pedidos/                Núcleo transacional, snapshots, sequência e auditoria
 unidades/               Unidade, vínculos, papéis e escopo estrutural
+unidades/dados/         Perfil público das casas, copiado como dado versionado
+unidades/semeadura.py   Correção de nome e endereço a partir desse arquivo
 tests/                  Testes de comportamento e arquitetura
 docs/                   Decisões, arquitetura atual e referências recebidas
 .github/workflows/      Integração contínua
