@@ -64,8 +64,8 @@ Valores aceitos:
 - `pronto`.
 
 Estado desconhecido, `concluido` ou `cancelado` recebe `400 VALIDACAO` com o campo
-`estado` identificado. Histórico ficará em uma consulta paginada própria; ele não deve
-ser carregado repetidamente pelo polling do board.
+`estado` identificado. O [histórico paginado](HISTORICO-PEDIDOS.md) consulta todos os
+estados em rota própria; ele não é carregado pelo polling do board.
 
 ### Resposta
 

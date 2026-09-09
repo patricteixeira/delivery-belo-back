@@ -172,3 +172,8 @@ saltos e repetições inválidos, cancelamento com motivo e a fronteira de estor
 `tests/test_api_pedidos_administrativos.py` cobre sessão, CSRF, fila FIFO, filtros,
 snapshots, cache, vínculo ativo, isolamento entre unidades, transições HTTP e
 cancelamento por papel.
+
+`consultar_historico_pedidos` consulta por criação no fuso da unidade, com filtros
+e paginação; `consultar_pedido_historico` lê snapshots e eventos. Os serviços são
+somente leitura e não alteram o contrato da fila. Regras e os 27 testes dedicados:
+[HISTORICO-PEDIDOS.md](HISTORICO-PEDIDOS.md).
