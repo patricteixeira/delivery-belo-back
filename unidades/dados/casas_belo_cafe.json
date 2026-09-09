@@ -1,0 +1,44 @@
+{
+  "procedencia": {
+    "origem": "Endereço das casas conforme o cadastro público do Belô Café no LiveMenu (Tagme).",
+    "consultado_em": "2026-09-01",
+    "enderecos": {
+      "bh": "https://livemenu.app/menu/62d8294bf7f44a0021f7a379",
+      "sp": "https://livemenu.app/menu/65a187354839b00071644eb6"
+    },
+    "observacoes": [
+      "O nome é a designação das casas no projeto — Savassi e Jardins —, fixada no SYSTEM-DESIGN e usada em código, testes e conversa com a cliente. Não é o bairro do endereço, e não vem do LiveMenu: lá as casas aparecem como 'Belô Café BH' e 'Café Belô SP'.",
+      "O endereço, esse sim, é o publicado. Os anteriores eram fictícios: Rua Antônio de Albuquerque em BH e Rua Oscar Freire em SP.",
+      "O cadastro publicado não traz CEP. Cada um foi resolvido pela faixa de numeração da via nos Correios, via ViaCEP: nº 1329 cai em 'de 971/972 ao fim' na Rua Sergipe (Savassi), e nº 881 é ímpar na Rua Padre João Manuel (Cerqueira César).",
+      "O cadastro de SP traz o logradouro truncado em 'Rua Padre Joao'. Foi completado para 'Rua Padre João Manuel', a única via com esse nome em Cerqueira César — o bairro publicado confere.",
+      "O bairro de SP é Cerqueira César, o distrito oficial dos Correios. A casa se chama Jardins porque é assim que a região é conhecida; as duas coisas convivem.",
+      "Expediente não vem daqui: continua sendo o que a casa mantém no painel."
+    ]
+  },
+  "casas": [
+    {
+      "slug": "bh",
+      "nome": "Belô Café Savassi",
+      "endereco": {
+        "cep": "30130-174",
+        "logradouro": "Rua Sergipe",
+        "numero": "1329",
+        "bairro": "Savassi",
+        "cidade": "Belo Horizonte",
+        "complemento": ""
+      }
+    },
+    {
+      "slug": "sp",
+      "nome": "Belô Café Jardins",
+      "endereco": {
+        "cep": "01411-001",
+        "logradouro": "Rua Padre João Manuel",
+        "numero": "881",
+        "bairro": "Cerqueira César",
+        "cidade": "São Paulo",
+        "complemento": ""
+      }
+    }
+  ]
+}
