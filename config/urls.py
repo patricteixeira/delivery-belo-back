@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/administracao/", include("unidades.urls_administrativas")),
     path("api/administracao/", include("cardapio.urls_administrativas")),
     path("api/administracao/", include("pedidos.urls")),
+    path("api/administracao/", include("financeiro.urls")),
     path(
         "api/unidades/",
         listar_unidades_publicas,

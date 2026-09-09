@@ -5,6 +5,9 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
+Histórico paginado e detalhe de pedidos disponíveis por unidade, com filtro por
+criação, estado e número: [contrato e testes](docs/HISTORICO-PEDIDOS.md).
+
 A fundação executável e o núcleo transacional inicial estão prontos:
 
 - ambiente local reproduzível com Docker Compose;
@@ -46,6 +49,10 @@ Pagamentos Pix, conciliação, webhook, tarefas e checkout existem na Fase 5 loc
 com adaptador falso. Não há pagamento real, integração do checkout ao frontend ou
 confirmação manual. Produção não inicia até existir provedor real configurado.
 Contrato e operação: [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md).
+
+O financeiro administrativo foi implementado em 6 de setembro de 2026: indicadores
+por período/unidade, evolução diária, produtos/categorias e comparativo por vínculo,
+com estornos separados. Contrato e limites: [`docs/FINANCEIRO.md`](docs/FINANCEIRO.md).
 
 ## Decisões de domínio
 
@@ -312,8 +319,7 @@ dos contêineres da aplicação. Operação e testes de privilégios estão em
 
 ## Próximos incrementos
 
-1. publicar uma consulta paginada de histórico separada da fila operacional, quando o
-   painel exigir;
+1. conferir o histórico paginado já implementado com o uso da equipe da loja;
 2. transcrever o cardápio de BH após resolver os pontos de observação com a
    proprietária;
 3. definir checkout e serviços externos somente nas fases específicas.

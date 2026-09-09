@@ -128,6 +128,7 @@ class ItemPedido(models.Model):
         blank=True,
     )
     nome_snapshot = models.CharField(max_length=140)
+    categoria_nome_snapshot = models.CharField(max_length=100, blank=True, default="")
     preco_unitario_snapshot = models.DecimalField(max_digits=8, decimal_places=2)
     quantidade = models.PositiveSmallIntegerField()
     observacao = models.TextField(blank=True, default="")

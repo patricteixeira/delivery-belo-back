@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from unidades.models import Unidade
 
-from .models import AdicionalItemPedido, EstadoPedido, ItemPedido, Pedido
+from .models import AdicionalItemPedido, EstadoPedido, EventoPedido, ItemPedido, Pedido
 
 ESTADOS_ACEITOS_NO_FILTRO_DA_FILA = (
     EstadoPedido.CRIADO,
@@ -112,6 +112,45 @@ class FiltroFilaPedidosSerializer(serializers.Serializer):
         ),
         required=False,
     )
+
+
+class FiltroHistoricoPedidosSerializer(serializers.Serializer):
+    inicio = serializers.DateField()
+    fim = serializers.DateField()
+    estado = serializers.ChoiceField(choices=EstadoPedido.choices, required=False)
+    numero = serializers.CharField(
+        max_length=32, required=False, allow_blank=True, default=""
+    )
+    pagina = serializers.IntegerField(min_value=1, max_value=100000, default=1)
+
+
+class ResumoPedidoHistoricoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Pedido
+        fields = (
+            "id",
+            "numero",
+            "estado",
+            "tipo_entrega",
+            "cliente_nome",
+            "total",
+            "criado_em",
+        )
+
+
+class EventoPedidoHistoricoSerializer(serializers.ModelSerializer):
+    motivo = serializers.CharField(source="detalhes.motivo", default="", read_only=True)
+
+    class Meta:
+        model = EventoPedido
+        fields = ("id", "tipo", "de_estado", "para_estado", "motivo", "criado_em")
+
+
+class PedidoHistoricoSerializer(PedidoAdministrativoSerializer):
+    eventos = EventoPedidoHistoricoSerializer(many=True, read_only=True)
+
+    class Meta(PedidoAdministrativoSerializer.Meta):
+        fields = (*PedidoAdministrativoSerializer.Meta.fields, "eventos")
 
 
 class AlteracaoEstadoPedidoSerializer(serializers.Serializer):

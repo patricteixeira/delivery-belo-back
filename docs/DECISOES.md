@@ -189,3 +189,24 @@ o resultado do cálculo, nunca os insumos dele.
 
 A edição fica em `perfil-publico/`, separada de `configuracao-entrega/`, porque horário e
 endereço não são configuração de frete.
+
+## Financeiro por aprovação e preservação da categoria
+
+**Status:** código e testes concluídos em 6 de setembro de 2026, na branch
+`new/financeiro-administrativo`; integração ao branch principal pendente.
+
+O financeiro usa `aprovado_em` no fuso da unidade e o estado atual do pagamento.
+Estornos posteriores revisam o período original e aparecem separados; não se
+subtraem duas vezes. Comparativo exige vínculo admin_geral ativo em cada unidade.
+Pedidos novos também congelam o nome da categoria. Os antigos não são preenchidos
+com informação do catálogo atual. Regras, contrato e evidências: [FINANCEIRO.md](FINANCEIRO.md).
+
+## Histórico por criação e unidade
+
+**Status:** autorizado em 6 de setembro de 2026, na branch `new/historico-pedidos`.
+
+O histórico usa `criado_em` no fuso da unidade, com intervalo inclusivo de até 366
+dias e 20 registros por página. Todos os papéis operacionais com vínculo ativo
+podem consultar. A listagem resume os pedidos; o detalhe expõe snapshots e eventos
+com campos explícitos, sem ator, token público ou metadados brutos. A fila continua
+separada e nenhuma das consultas altera estado. Contrato: [HISTORICO-PEDIDOS.md](HISTORICO-PEDIDOS.md).

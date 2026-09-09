@@ -1,9 +1,10 @@
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from django.core.paginator import EmptyPage, Page, Paginator
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
 from django.utils import timezone
@@ -96,6 +97,14 @@ class PedidoOperacionalNaoEncontrado(LookupError):
     pass
 
 
+class PeriodoHistoricoInvalido(ValueError):
+    pass
+
+
+class PaginaHistoricoInvalida(ValueError):
+    pass
+
+
 class PermissaoOperacionalNegada(PermissionError):
     pass
 
@@ -161,6 +170,53 @@ def consultar_fila_pedidos(
         .prefetch_related(Prefetch("itens", queryset=itens))
         .order_by("criado_em", "id")
     )
+
+
+def consultar_historico_pedidos(
+    *,
+    unidade: Unidade,
+    inicio: date,
+    fim: date,
+    estado: str | None = None,
+    numero: str = "",
+    pagina: int = 1,
+) -> Page:
+    """Consulta paginada por criação, independente do polling da fila."""
+    if not 0 <= (fim - inicio).days <= 365:
+        raise PeriodoHistoricoInvalido("Escolha um período de 1 a 366 dias.")
+    fuso = ZoneInfo(unidade.fuso_horario)
+    pedidos = Pedido.objetos.por_unidade(unidade).filter(
+        criado_em__gte=datetime.combine(inicio, time.min, tzinfo=fuso),
+        criado_em__lte=datetime.combine(fim, time.max, tzinfo=fuso),
+    )
+    if estado:
+        pedidos = pedidos.filter(estado=estado)
+    if numero.strip():
+        pedidos = pedidos.filter(numero__icontains=numero.strip())
+    pedidos = pedidos.only(
+        "id", "numero", "estado", "tipo_entrega", "cliente_nome", "total", "criado_em"
+    ).order_by("-criado_em", "-id")
+    try:
+        return Paginator(pedidos, 20).page(pagina)
+    except EmptyPage as erro:
+        raise PaginaHistoricoInvalida(
+            "Esta página não existe. Volte à primeira página."
+        ) from erro
+
+
+def consultar_pedido_historico(*, unidade: Unidade, pedido_id: int) -> Pedido:
+    """Lê snapshots e eventos apenas após delimitar a unidade autorizada."""
+    itens = ItemPedido.objects.order_by("id").prefetch_related(
+        Prefetch("adicionais", queryset=AdicionalItemPedido.objects.order_by("id"))
+    )
+    try:
+        return (
+            Pedido.objetos.por_unidade(unidade)
+            .prefetch_related(Prefetch("itens", queryset=itens), "eventos")
+            .get(pk=pedido_id)
+        )
+    except Pedido.DoesNotExist as erro:
+        raise PedidoOperacionalNaoEncontrado("Pedido não encontrado.") from erro
 
 
 def alterar_estado_pedido(
@@ -574,6 +630,7 @@ def _persistir_itens(
             pedido=pedido,
             produto=item_calculado.produto,
             nome_snapshot=item_calculado.produto.nome,
+            categoria_nome_snapshot=item_calculado.produto.categoria.nome,
             preco_unitario_snapshot=item_calculado.produto.preco,
             quantidade=item_calculado.quantidade,
             observacao=item_calculado.observacao,
