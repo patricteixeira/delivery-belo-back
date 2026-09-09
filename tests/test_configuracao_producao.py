@@ -2,9 +2,13 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 
 def executar_verificacao_producao(
     variaveis_adicionais: dict[str, str],
+    *,
+    comando: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     ambiente = os.environ.copy()
     ambiente.pop("SECRET_KEY", None)
@@ -16,8 +20,18 @@ def executar_verificacao_producao(
         }
     )
 
+    programa = (
+        comando[1]
+        if comando
+        else "from django.core.management import execute_from_command_line; "
+        "execute_from_command_line(['manage.py', 'check', '--deploy'])"
+    )
     return subprocess.run(
-        [sys.executable, "manage.py", "check", "--deploy"],
+        [
+            sys.executable,
+            "-c",
+            "import environ; environ.Env.read_env = lambda *a, **k: None; " + programa,
+        ],
         capture_output=True,
         check=False,
         env=ambiente,
@@ -38,7 +52,31 @@ def test_producao_atende_verificacoes_de_seguranca_do_django() -> None:
             "SECRET_KEY": (
                 "chave-publica-exclusiva-do-teste-de-configuracao-com-mais-de-50-caracteres"
             )
-        }
+        },
+        # As flags de segurança são verificadas isoladamente. A inicialização
+        # completa permanece bloqueada até existir provedor real, testada abaixo.
+        comando=[
+            "-c",
+            "from django.core.checks import Tags, run_checks; "
+            "erros = run_checks(tags=[Tags.security], include_deployment_checks=True); "
+            "print(erros); raise SystemExit(bool(erros))",
+        ],
     )
 
     assert resultado.returncode == 0, resultado.stderr
+
+
+@pytest.mark.parametrize("gateway", ["", "falso", "inexistente"])
+def test_producao_nao_inicia_sem_provedor_real(gateway):
+    resultado = executar_verificacao_producao(
+        {
+            "SECRET_KEY": (
+                "chave-publica-exclusiva-do-teste-de-configuracao-com-mais-de-50-caracteres"
+            ),
+            "GATEWAY_PIX": gateway,
+            "SEGREDO_WEBHOOK_PAGAMENTOS": "segredo-publico-de-teste",
+        }
+    )
+
+    assert resultado.returncode != 0
+    assert "GATEWAY_PIX" in resultado.stderr

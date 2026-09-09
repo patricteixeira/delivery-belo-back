@@ -1,0 +1,47 @@
+from rest_framework import serializers
+
+from .models import Pedido, TipoEntrega
+
+
+class ItemDoCheckoutSerializer(serializers.Serializer):
+    produto_id = serializers.IntegerField(min_value=1)
+    quantidade = serializers.IntegerField(min_value=1, max_value=32767, default=1)
+    adicionais_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), default=list
+    )
+    observacao = serializers.CharField(allow_blank=True, default="")
+
+
+class CheckoutSerializer(serializers.Serializer):
+    slug_unidade = serializers.SlugField()
+    tipo_entrega = serializers.ChoiceField(choices=TipoEntrega.choices)
+    cliente_nome = serializers.CharField(max_length=160)
+    cliente_telefone = serializers.CharField(max_length=32)
+    endereco = serializers.JSONField(allow_null=True, default=None)
+    observacoes = serializers.CharField(allow_blank=True, default="")
+    itens = ItemDoCheckoutSerializer(many=True, allow_empty=False)
+
+
+class PagamentoPublicoSerializer(serializers.Serializer):
+    estado = serializers.CharField()
+    valor = serializers.DecimalField(max_digits=8, decimal_places=2)
+    copia_e_cola = serializers.CharField(source="codigo_copia_e_cola")
+    expira_em = serializers.DateTimeField()
+
+
+class PedidoPublicoSerializer(serializers.ModelSerializer):
+    pagamento = PagamentoPublicoSerializer(source="pagamento_atual", read_only=True)
+
+    class Meta:
+        model = Pedido
+        fields = (
+            "codigo_publico",
+            "numero",
+            "estado",
+            "tipo_entrega",
+            "subtotal",
+            "taxa_entrega",
+            "total",
+            "tempo_estimado_min",
+            "pagamento",
+        )

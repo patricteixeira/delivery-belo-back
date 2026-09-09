@@ -7,7 +7,10 @@ implementada.
 ## Visão geral
 
 O backend é uma aplicação Django modular. PostgreSQL armazena os dados transacionais e
-Redis já compõe o ambiente local, embora filas e cache ainda não tenham consumidores.
+Redis é o broker do Celery para conciliação de pagamentos, expiração e estorno.
+O módulo `pagamentos` e o contrato público local estão detalhados em
+[`PAGAMENTOS.md`](PAGAMENTOS.md), incluindo a ordem dos bloqueios, a auditoria e
+os limites do adaptador falso. `execucao` registra tarefas que esgotam os retries.
 
 ```mermaid
 flowchart LR
@@ -165,9 +168,10 @@ sequência e a equação `total = subtotal - desconto + taxa_entrega`.
 As transições humanas implementadas são `confirmado -> em_preparo -> pronto ->
 concluido`. Elas bloqueiam a linha, exigem usuário e vínculo ativos com a unidade e
 gravam um evento na mesma transação. A confirmação de `criado` continua reservada ao
-futuro pagamento online. Cancelamento humano só alcança pedido `criado` e exige gerente
-ou administrador com motivo; estados já confirmados aguardam o futuro contrato de
-estorno.
+pagamento online, agora disponível por conciliação com gateway falso no ambiente local.
+Cancelamento humano pelo painel só alcança pedido `criado` e exige gerente ou
+administrador com motivo; a ligação desse endpoint ao contrato assíncrono de estorno
+continua posterior.
 
 A API administrativa publica a fila padrão de pedidos `confirmado`, `em_preparo` e
 `pronto` em ordem FIFO, com filtro opcional por estado operacional. Os cartões incluem

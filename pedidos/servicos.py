@@ -1,9 +1,10 @@
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from django.core.paginator import EmptyPage, Page, Paginator
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
 from django.utils import timezone
@@ -96,6 +97,14 @@ class PedidoOperacionalNaoEncontrado(LookupError):
     pass
 
 
+class PeriodoHistoricoInvalido(ValueError):
+    pass
+
+
+class PaginaHistoricoInvalida(ValueError):
+    pass
+
+
 class PermissaoOperacionalNegada(PermissionError):
     pass
 
@@ -109,6 +118,14 @@ class MotivoCancelamentoObrigatorio(ValueError):
 
 
 class CancelamentoAguardaPagamento(ValueError):
+    pass
+
+
+class PedidoNaoAguardaPagamento(ValueError):
+    pass
+
+
+class ValorPagoDivergente(ValueError):
     pass
 
 
@@ -153,6 +170,53 @@ def consultar_fila_pedidos(
         .prefetch_related(Prefetch("itens", queryset=itens))
         .order_by("criado_em", "id")
     )
+
+
+def consultar_historico_pedidos(
+    *,
+    unidade: Unidade,
+    inicio: date,
+    fim: date,
+    estado: str | None = None,
+    numero: str = "",
+    pagina: int = 1,
+) -> Page:
+    """Consulta paginada por criação, independente do polling da fila."""
+    if not 0 <= (fim - inicio).days <= 365:
+        raise PeriodoHistoricoInvalido("Escolha um período de 1 a 366 dias.")
+    fuso = ZoneInfo(unidade.fuso_horario)
+    pedidos = Pedido.objetos.por_unidade(unidade).filter(
+        criado_em__gte=datetime.combine(inicio, time.min, tzinfo=fuso),
+        criado_em__lte=datetime.combine(fim, time.max, tzinfo=fuso),
+    )
+    if estado:
+        pedidos = pedidos.filter(estado=estado)
+    if numero.strip():
+        pedidos = pedidos.filter(numero__icontains=numero.strip())
+    pedidos = pedidos.only(
+        "id", "numero", "estado", "tipo_entrega", "cliente_nome", "total", "criado_em"
+    ).order_by("-criado_em", "-id")
+    try:
+        return Paginator(pedidos, 20).page(pagina)
+    except EmptyPage as erro:
+        raise PaginaHistoricoInvalida(
+            "Esta página não existe. Volte à primeira página."
+        ) from erro
+
+
+def consultar_pedido_historico(*, unidade: Unidade, pedido_id: int) -> Pedido:
+    """Lê snapshots e eventos apenas após delimitar a unidade autorizada."""
+    itens = ItemPedido.objects.order_by("id").prefetch_related(
+        Prefetch("adicionais", queryset=AdicionalItemPedido.objects.order_by("id"))
+    )
+    try:
+        return (
+            Pedido.objetos.por_unidade(unidade)
+            .prefetch_related(Prefetch("itens", queryset=itens), "eventos")
+            .get(pk=pedido_id)
+        )
+    except Pedido.DoesNotExist as erro:
+        raise PedidoOperacionalNaoEncontrado("Pedido não encontrado.") from erro
 
 
 def alterar_estado_pedido(
@@ -261,6 +325,8 @@ def criar_pedido(
     itens_calculados = _calcular_itens(unidade_publica, itens)
     subtotal = sum((item.total for item in itens_calculados), start=ZERO)
     taxa_entrega = _calcular_taxa_entrega(unidade_publica, tipo_entrega, subtotal)
+    if subtotal + taxa_entrega > Decimal("999999.99"):
+        raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
     data_operacional = data_referencia or timezone.localdate(
         timezone=ZoneInfo(unidade_publica.fuso_horario)
     )
@@ -286,6 +352,66 @@ def criar_pedido(
         pedido=pedido,
         tipo="pedido_criado",
         para_estado=EstadoPedido.CRIADO,
+    )
+    return pedido
+
+
+@transaction.atomic
+def confirmar_pagamento(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    valor_pago: Decimal,
+    referencia_pagamento: str,
+) -> Pedido:
+    """Confirma um pedido cujo pagamento foi aprovado.
+
+    Chamada 1 do contrato de conciliação. Quem transiciona o pedido é sempre este
+    módulo; `pagamentos` nunca o faz.
+    """
+    pedido = _bloquear_pedido(pedido_id, unidade)
+
+    if pedido.estado != EstadoPedido.CRIADO:
+        raise PedidoNaoAguardaPagamento(
+            f"O pedido {pedido.numero} não está aguardando pagamento."
+        )
+    if valor_pago != pedido.total:
+        raise ValorPagoDivergente(
+            f"O valor pago {valor_pago} não corresponde ao total {pedido.total}."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.CONFIRMADO,
+        ator=None,
+        tipo_evento="pagamento_confirmado",
+        detalhes={
+            "referencia_pagamento": referencia_pagamento,
+            "valor_pago": str(valor_pago),
+        },
+    )
+    return pedido
+
+
+@transaction.atomic
+def cancelar_por_pagamento_expirado(*, pedido_id: int, unidade: Unidade) -> Pedido:
+    """Cancela um pedido que ficou sem nenhuma cobrança viva.
+
+    Chamada 3 do contrato de conciliação, disparada pela tarefa de expiração.
+    """
+    pedido = _bloquear_pedido(pedido_id, unidade)
+
+    if pedido.estado != EstadoPedido.CRIADO:
+        raise PedidoNaoAguardaPagamento(
+            f"O pedido {pedido.numero} não está aguardando pagamento."
+        )
+
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.CANCELADO,
+        ator=None,
+        tipo_evento="pagamento_expirado",
+        detalhes={"motivo": "Nenhum pagamento pendente ou aprovado."},
     )
     return pedido
 
@@ -504,6 +630,7 @@ def _persistir_itens(
             pedido=pedido,
             produto=item_calculado.produto,
             nome_snapshot=item_calculado.produto.nome,
+            categoria_nome_snapshot=item_calculado.produto.categoria.nome,
             preco_unitario_snapshot=item_calculado.produto.preco,
             quantidade=item_calculado.quantidade,
             observacao=item_calculado.observacao,
@@ -552,7 +679,7 @@ def _alterar_estado_e_registrar_evento(
     *,
     pedido: Pedido,
     para_estado: str,
-    ator: Usuario,
+    ator: Usuario | None,
     tipo_evento: str,
     detalhes: dict | None = None,
 ) -> None:

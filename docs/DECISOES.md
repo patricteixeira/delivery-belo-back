@@ -9,13 +9,34 @@ desenho recebidos. A implementação existente é descrita em
 Cada unidade possui categorias, produtos, preços, disponibilidade e adicionais próprios.
 O modelo não usa `ProductUnit` nem catálogo compartilhado.
 
-## Pagamento adiado
+## Pagamento Pix local e provedor real adiado
 
-O pagamento será exclusivamente online, mas não integra esta etapa. Não existe pagamento
-na retirada, na entrega ou confirmação manual pelo painel. Gateway, webhooks, QR Code e
-estorno serão definidos em uma fase futura.
+O pagamento é exclusivamente online. Na Fase 5 local, há domínio Pix, adaptador falso,
+webhook assinado, conciliação, estorno no worker e API pública de checkout. Não existe
+pagamento na retirada, na entrega ou confirmação manual pelo painel. A escolha do
+provedor real, o frontend de checkout e a publicação permanecem posteriores.
+
+A configuração é verificada na inicialização. Produção não permite o gateway falso
+e não inicia sem um provedor real. Esta atualização acompanha a D-024 do workspace e
+a spec de 3 de setembro de 2026. Contrato e limites em [`PAGAMENTOS.md`](PAGAMENTOS.md).
 
 ## Ambiente atual
+
+Desde 6 de setembro de 2026, desenvolvimento também exige segredos privados por
+instalação. Valores públicos de demonstração não são credenciais válidas. Somente
+`config.settings.teste` define valores determinísticos para a suíte.
+
+A aplicação local usa `belocafe_aplicacao`, sem `SUPERUSER`, `CREATEDB`, `CREATEROLE`,
+replicação ou bypass de RLS. A conta de bootstrap `belocafe` permanece exclusiva do
+provisionamento, com senha aleatória em arquivo externo, montado como Docker secret
+apenas no banco e no serviço temporário `provisionar`. Essa entrega por arquivo
+substitui, para a credencial administrativa local, a orientação genérica de usar
+somente variáveis de ambiente. O socket administrativo também fica restrito a esses
+dois serviços. A API publica a porta 8000 somente em `127.0.0.1`.
+
+O provisionamento rotaciona a senha armazenada no volume existente e transfere à
+aplicação os objetos de domínio no schema `public`, sem apagar dados. Operação e
+limites em [`SEGREDOS-LOCAIS.md`](SEGREDOS-LOCAIS.md).
 
 O desenvolvimento começa localmente com Docker. Infraestrutura externa e publicação
 serão tratadas posteriormente.
@@ -37,10 +58,10 @@ fundação e do cardápio, o núcleo transacional já define `Pedido`, `ItemPedi
 
 ## Publicação do checkout
 
-O serviço interno de criação de pedidos pode ser construído e validado antes do meio de
-pagamento, mas a rota pública de checkout não será exposta enquanto não existir um fluxo
-online que permita concluir a compra. Isso evita transformar pedidos no estado `criado`
-em registros operacionais sem pagamento possível.
+O serviço interno de criação de pedidos continua responsável por recalcular e congelar
+valores. O checkout local o compõe com a primeira cobrança na mesma transação; uma
+falha no adaptador desfaz o pedido. As rotas públicas existem no backend local, mas o
+frontend não as consome e a produção permanece bloqueada sem provedor real.
 
 O estado inicial é `criado`. O Django Admin é somente leitura para pedidos, itens,
 adicionais, eventos e sequências; ele não é um caminho alternativo de confirmação.
@@ -49,11 +70,12 @@ adicionais, eventos e sequências; ele não é um caminho alternativo de confirm
 
 Pessoas operadoras podem avançar apenas `confirmado -> em_preparo -> pronto ->
 concluido`, sempre com vínculo ativo na unidade. `criado -> confirmado` não pertence ao
-fluxo humano e permanece reservado à futura confirmação online.
+fluxo humano e pertence exclusivamente ao contrato de conciliação do pagamento.
 
 Gerente ou administrador pode cancelar manualmente um pedido ainda `criado`, com motivo
-auditável. Cancelar estados já confirmados fica bloqueado até existir o contrato de
-estorno do pagamento; a implementação não simula essa dependência.
+auditável. O endpoint administrativo continua bloqueando estados já confirmados até
+ser ligado ao estorno assíncrono. O contrato de estorno existe na Fase 5, mas sua
+execução isolada não cancela o pedido.
 
 ## Material de cardápio recebido
 
@@ -167,3 +189,24 @@ o resultado do cálculo, nunca os insumos dele.
 
 A edição fica em `perfil-publico/`, separada de `configuracao-entrega/`, porque horário e
 endereço não são configuração de frete.
+
+## Financeiro por aprovação e preservação da categoria
+
+**Status:** código e testes concluídos em 6 de setembro de 2026, na branch
+`new/financeiro-administrativo`; integração ao branch principal pendente.
+
+O financeiro usa `aprovado_em` no fuso da unidade e o estado atual do pagamento.
+Estornos posteriores revisam o período original e aparecem separados; não se
+subtraem duas vezes. Comparativo exige vínculo admin_geral ativo em cada unidade.
+Pedidos novos também congelam o nome da categoria. Os antigos não são preenchidos
+com informação do catálogo atual. Regras, contrato e evidências: [FINANCEIRO.md](FINANCEIRO.md).
+
+## Histórico por criação e unidade
+
+**Status:** autorizado em 6 de setembro de 2026, na branch `new/historico-pedidos`.
+
+O histórico usa `criado_em` no fuso da unidade, com intervalo inclusivo de até 366
+dias e 20 registros por página. Todos os papéis operacionais com vínculo ativo
+podem consultar. A listagem resume os pedidos; o detalhe expõe snapshots e eventos
+com campos explícitos, sem ator, token público ou metadados brutos. A fila continua
+separada e nenhuma das consultas altera estado. Contrato: [HISTORICO-PEDIDOS.md](HISTORICO-PEDIDOS.md).
