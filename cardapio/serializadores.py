@@ -3,6 +3,7 @@ from rest_framework import serializers
 from unidades.models import Unidade
 
 from .models import Adicional, Categoria, GrupoAdicional, Produto
+from .servicos import preco_minimo_publico
 
 
 class UnidadePublicaSerializer(serializers.ModelSerializer):
@@ -12,9 +13,25 @@ class UnidadePublicaSerializer(serializers.ModelSerializer):
 
 
 class ProdutoResumoSerializer(serializers.ModelSerializer):
+    preco_minimo = serializers.SerializerMethodField()
+
+    def get_preco_minimo(self, produto):
+        valor = preco_minimo_publico(produto)
+        return f"{valor:.2f}" if valor is not None else None
+
     class Meta:
         model = Produto
-        fields = ("id", "nome", "descricao", "preco", "chave_foto", "ordem")
+        fields = (
+            "id",
+            "nome",
+            "descricao",
+            "preco",
+            "chave_foto",
+            "ordem",
+            "preco_minimo",
+            "venda_avulsa",
+            "informacoes",
+        )
 
 
 class CategoriaPublicaSerializer(serializers.ModelSerializer):
@@ -59,7 +76,7 @@ class GrupoAdicionalPublicoSerializer(serializers.ModelSerializer):
         )
 
 
-class ProdutoPublicoSerializer(serializers.ModelSerializer):
+class ProdutoPublicoSerializer(ProdutoResumoSerializer):
     categoria = CategoriaResumoSerializer(read_only=True)
     grupos_adicionais = GrupoAdicionalPublicoSerializer(
         many=True,
@@ -77,6 +94,9 @@ class ProdutoPublicoSerializer(serializers.ModelSerializer):
             "chave_foto",
             "categoria",
             "grupos_adicionais",
+            "preco_minimo",
+            "venda_avulsa",
+            "informacoes",
         )
 
 

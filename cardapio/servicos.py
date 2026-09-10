@@ -295,7 +295,13 @@ def consultar_cardapio_publico(
     slug_unidade: str,
 ) -> tuple[Unidade, QuerySet[Categoria]]:
     unidade = obter_unidade_publica(slug_unidade)
-    produtos_publicos = _produtos_publicos_da_unidade(unidade)
+    produtos_publicos = _produtos_publicos_da_unidade(unidade).prefetch_related(
+        Prefetch(
+            "grupos_adicionais",
+            queryset=_grupos_publicos_da_unidade(unidade),
+            to_attr="grupos_publicos",
+        )
+    )
 
     # O queryset explícito preserva o escopo também durante o prefetch do Django.
     categorias = (
@@ -315,10 +321,9 @@ def consultar_cardapio_publico(
     return unidade, categorias
 
 
-def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
-    unidade = obter_unidade_publica(slug_unidade)
+def _grupos_publicos_da_unidade(unidade: Unidade) -> QuerySet[GrupoAdicional]:
     adicionais_publicos = Adicional.objetos.por_unidade(unidade).filter(disponivel=True)
-    grupos_publicos = (
+    return (
         GrupoAdicional.objetos.por_unidade(unidade)
         .filter(
             adicionais__unidade=unidade,
@@ -333,6 +338,10 @@ def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
             )
         )
     )
+
+
+def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
+    unidade = obter_unidade_publica(slug_unidade)
     produtos_publicos = (
         _produtos_publicos_da_unidade(unidade)
         .filter(
@@ -342,7 +351,7 @@ def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
         .prefetch_related(
             Prefetch(
                 "grupos_adicionais",
-                queryset=grupos_publicos,
+                queryset=_grupos_publicos_da_unidade(unidade),
                 to_attr="grupos_publicos",
             )
         )
@@ -352,6 +361,17 @@ def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
         return produtos_publicos.get(id=produto_id)
     except Produto.DoesNotExist as erro:
         raise RecursoPublicoNaoEncontrado from erro
+
+
+def preco_minimo_publico(produto: Produto) -> Decimal | None:
+    """Menor montagem válida com os adicionais públicos, sem alterar o preço-base."""
+    if not produto.venda_avulsa:
+        return None
+    minimo = produto.preco
+    for grupo in produto.grupos_publicos:
+        precos = sorted(a.acrescimo_preco for a in grupo.adicionais_publicos)
+        minimo += sum(precos[: grupo.minimo_selecoes], start=Decimal("0.00"))
+    return minimo
 
 
 def _produtos_publicos_da_unidade(unidade: Unidade) -> QuerySet[Produto]:

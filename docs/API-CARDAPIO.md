@@ -9,6 +9,8 @@ caminho.
 - somente unidades ativas podem ser consultadas;
 - somente categorias ativas com ao menos um produto publicável são devolvidas;
 - somente produtos ativos e disponíveis, pertencentes à unidade da rota, são devolvidos;
+- produtos informativos podem aparecer com `venda_avulsa: false`; o serviço de pedidos
+  rejeita sua compra independente;
 - produto com grupo obrigatório sem opções disponíveis suficientes não é publicado;
 - grupos opcionais sem opções disponíveis são omitidos;
 - somente adicionais disponíveis e pertencentes à unidade são devolvidos;
@@ -19,7 +21,18 @@ caminho.
 
 Enquanto promoções não estiverem implementadas, `preco` representa diretamente o valor
 persistido no produto. A chave de foto é devolvida como `chave_foto`; a resolução para
-uma URL pública pertence à futura integração de armazenamento.
+uma URL pública é feita pelo frontend em `/cardapio/{chave_foto}`.
+
+`preco_minimo` é o menor valor de uma montagem válida: preço-base mais as escolhas
+mínimas obrigatórias entre adicionais disponíveis, calculado em decimal no servidor.
+Grupos opcionais não aumentam esse mínimo. É `null` quando `venda_avulsa` é falsa;
+o preço-base histórico não representa uma oferta nesses casos. O campo não substitui
+o cálculo de preço do pedido com as opções efetivamente escolhidas.
+
+`informacoes` contém textos editoriais opcionais, como seção, volume, país, região,
+produtor, tipo do vinho, safra, uvas, teor alcoólico e destaques. `observacao_venda`
+explica componentes do executivo e produtos sem opções ativas. A atualização de
+09/09/2026 preenche esses dados somente em BH, preservando o catálogo de SP.
 
 ## Listar o cardápio
 
@@ -46,6 +59,9 @@ Resposta `200`:
           "nome": "Espresso",
           "descricao": "Café espresso.",
           "preco": "8.50",
+          "preco_minimo": "8.50",
+          "venda_avulsa": true,
+          "informacoes": {},
           "chave_foto": "cardapio/espresso.webp",
           "ordem": 1
         }
@@ -71,6 +87,9 @@ Resposta `200`:
   "nome": "Bowl",
   "descricao": "Bowl montado pelo cliente.",
   "preco": "24.00",
+  "preco_minimo": "32.00",
+  "venda_avulsa": true,
+  "informacoes": {},
   "chave_foto": "",
   "categoria": {
     "id": 2,

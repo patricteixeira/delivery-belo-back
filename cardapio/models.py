@@ -53,6 +53,10 @@ class Produto(ModeloComEscopoDeUnidade):
     ativo = models.BooleanField(default=True)
     disponivel = models.BooleanField(default=True)
 
+    # Itens informativos do menu permanecem visíveis, sem venda independente.
+    venda_avulsa = models.BooleanField(default=True)
+    informacoes = models.JSONField(default=dict, blank=True)
+
     class Meta:
         ordering = ["ordem", "nome"]
         constraints = [

@@ -131,9 +131,10 @@ def _podar_produtos(
 ) -> None:
     """Remove produtos ausentes do cardápio; grupos e adicionais caem em cascata."""
     desejados = {
-        (categoria["nome"], produto["nome"])
+        (categoria["nome"], nome)
         for categoria in categorias
         for produto in categoria["produtos"]
+        for nome in (produto["nome"], produto.get("nome_anterior", produto["nome"]))
     }
     for produto in Produto.objetos.por_unidade(unidade).select_related("categoria"):
         if (produto.categoria.nome, produto.nome) not in desejados:
@@ -160,14 +161,11 @@ def _semear_produtos(
     resumo: ResumoSemeadura,
 ) -> None:
     vigentes, criados, atualizados = _aplicar(
-        existentes=_por_nome(
-            Produto.objetos.por_unidade(unidade).filter(categoria=categoria)
-        ),
+        existentes=_produtos_por_nome(unidade, categoria, descricao),
         desejados={produto["nome"]: produto for produto in descricao["produtos"]},
         criar=lambda nome, dados: Produto.objetos.sem_escopo().create(
             unidade=unidade,
             categoria=categoria,
-            nome=nome,
             **_campos_do_produto(dados),
         ),
         campos=_campos_do_produto,
@@ -245,13 +243,30 @@ def _semear_adicionais(
 
 def _campos_do_produto(dados: dict[str, Any]) -> dict[str, Any]:
     return {
+        "nome": dados["nome"],
         "descricao": dados["descricao"],
         "preco": Decimal(dados["preco"]),
         "chave_foto": dados["chave_foto"],
         "ordem": dados["ordem"],
         "ativo": True,
         "disponivel": True,
+        "venda_avulsa": dados.get("venda_avulsa", True),
+        "informacoes": dados.get("informacoes", {}),
     }
+
+
+def _produtos_por_nome(unidade, categoria, descricao):
+    existentes = _por_nome(
+        Produto.objetos.por_unidade(unidade).filter(categoria=categoria)
+    )
+    for produto in descricao["produtos"]:
+        anterior, nome = produto.get("nome_anterior"), produto["nome"]
+        if not anterior or anterior == nome or anterior not in existentes:
+            continue
+        if nome in existentes:
+            raise ValueError(f"Correção de nome ambígua: {anterior!r} e {nome!r}.")
+        existentes[nome] = existentes.pop(anterior)
+    return existentes
 
 
 def _campos_do_grupo(dados: dict[str, Any]) -> dict[str, Any]:

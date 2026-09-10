@@ -367,3 +367,7 @@ dos contêineres da aplicação. Operação e testes de privilégios estão em
 O domínio de pagamento da Fase 5 está implementado localmente. A integração com
 provedor real, o frontend de checkout e o cancelamento com estorno pelo painel
 permanecem posteriores; veja `docs/PAGAMENTOS.md`.
+
+## Atualização de BH em setembro de 2026
+
+A conferência e as correções do LiveMenu estão em [ATUALIZACAO-LIVEMENU-BH.md](docs/ATUALIZACAO-LIVEMENU-BH.md). A carga é exclusiva de BH, com metadados, treze fotos atualizadas no frontend e proteção de venda avulsa.

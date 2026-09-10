@@ -503,6 +503,9 @@ def _calcular_item(unidade: Unidade, item: ItemSolicitado) -> ItemCalculado:
             "O produto não pertence ao cardápio disponível da unidade."
         ) from erro
 
+    if not produto.venda_avulsa:
+        raise ItemPedidoInvalido("Este produto não permite venda avulsa.")
+
     adicionais = _validar_adicionais(produto, item.adicionais_ids)
     valor_unitario = produto.preco + sum(
         (adicional.adicional.acrescimo_preco for adicional in adicionais),
