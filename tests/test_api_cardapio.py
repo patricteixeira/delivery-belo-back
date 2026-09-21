@@ -9,6 +9,63 @@ from unidades.models import Unidade
 
 
 @pytest.mark.django_db
+def test_cardapio_oferece_opcoes_atuais_para_conferir_carrinho(
+    django_assert_num_queries,
+):
+    unidade = Unidade.objects.create(nome="Casa BH", slug="bh-opcoes")
+    categoria = Categoria.objetos.por_unidade(unidade).create(
+        unidade=unidade, nome="Cafés"
+    )
+    produto = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Café",
+        descricao="",
+        preco=Decimal("10.00"),
+    )
+    grupo = criar_grupo_adicional(
+        unidade=unidade,
+        produto=produto,
+        nome="Leite",
+        minimo_selecoes=1,
+        maximo_selecoes=1,
+    )
+    adicional = criar_adicional(
+        unidade=unidade,
+        grupo=grupo,
+        nome="Vegetal",
+        acrescimo_preco=Decimal("3.00"),
+    )
+    criar_adicional(
+        unidade=unidade,
+        grupo=grupo,
+        nome="Indisponível",
+        acrescimo_preco=Decimal("2.00"),
+        disponivel=False,
+    )
+    caminho = f"/api/unidades/{unidade.slug}/cardapio/"
+    compacto = Client().get(caminho).json()["categorias"][0]["produtos"][0]
+    assert "grupos_adicionais" not in compacto
+
+    with django_assert_num_queries(5):
+        resposta = Client().get(caminho, {"incluir_opcoes": "1"})
+
+    assert resposta.status_code == 200
+    publicado = resposta.json()["categorias"][0]["produtos"][0]
+    assert publicado["grupos_adicionais"] == [
+        {
+            "id": grupo.id,
+            "nome": "Leite",
+            "minimo_selecoes": 1,
+            "maximo_selecoes": 1,
+            "adicionais": [
+                {"id": adicional.id, "nome": "Vegetal", "acrescimo_preco": "3.00"}
+            ],
+        }
+    ]
+
+
+@pytest.mark.django_db
 def test_cardapio_publico_lista_somente_itens_visiveis_da_unidade() -> None:
     unidade_bh = Unidade.objects.create(nome="Belô Café BH", slug="bh")
     unidade_sp = Unidade.objects.create(nome="Belô Café SP", slug="sp")

@@ -73,6 +73,19 @@ Resposta `200`:
 
 Categorias e produtos respeitam a ordem editorial definida no banco.
 
+### Conferência completa do carrinho
+
+`GET /api/unidades/{slug_unidade}/cardapio/?incluir_opcoes=1` inclui em cada produto
+`grupos_adicionais`, no mesmo formato do detalhe abaixo: limites de seleção e
+adicionais publicáveis com seus preços atuais. Sem o parâmetro, a resposta compacta
+permanece igual. A consulta reaproveita os relacionamentos carregados em lote; não
+faz uma consulta por produto ou adicional. O teste do contrato fixa cinco consultas
+SQL para a listagem com opções e confirma a exclusão de adicionais indisponíveis.
+
+O frontend de BH usa essa variante sem cache para identificar mudanças de preço,
+opções removidas e montagens que deixaram de satisfazer os limites. Isso não substitui
+a validação autoritativa do pedido no backend.
+
 ## Detalhar um produto
 
 ```http

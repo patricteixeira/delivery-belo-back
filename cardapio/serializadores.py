@@ -15,6 +15,14 @@ class UnidadePublicaSerializer(serializers.ModelSerializer):
 class ProdutoResumoSerializer(serializers.ModelSerializer):
     preco_minimo = serializers.SerializerMethodField()
 
+    def get_fields(self):
+        campos = super().get_fields()
+        if self.context.get("incluir_opcoes"):
+            campos["grupos_adicionais"] = GrupoAdicionalPublicoSerializer(
+                many=True, read_only=True, source="grupos_publicos"
+            )
+        return campos
+
     def get_preco_minimo(self, produto):
         valor = preco_minimo_publico(produto)
         return f"{valor:.2f}" if valor is not None else None

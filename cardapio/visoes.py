@@ -55,7 +55,7 @@ from .servicos import (
 
 
 @api_view(["GET"])
-def listar_cardapio_publico(_request: Request, slug_unidade: str) -> Response:
+def listar_cardapio_publico(request: Request, slug_unidade: str) -> Response:
     try:
         unidade, categorias = consultar_cardapio_publico(slug_unidade)
     except RecursoPublicoNaoEncontrado:
@@ -64,7 +64,13 @@ def listar_cardapio_publico(_request: Request, slug_unidade: str) -> Response:
     return Response(
         {
             "unidade": UnidadePublicaSerializer(unidade).data,
-            "categorias": CategoriaPublicaSerializer(categorias, many=True).data,
+            "categorias": CategoriaPublicaSerializer(
+                categorias,
+                many=True,
+                context={
+                    "incluir_opcoes": request.query_params.get("incluir_opcoes") == "1"
+                },
+            ).data,
         }
     )
 
