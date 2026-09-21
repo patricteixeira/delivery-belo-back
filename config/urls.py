@@ -7,6 +7,7 @@ from cardapio.visoes import (
     servir_foto_publica,
 )
 from pagamentos.visoes import WebhookPagamentoView
+from pedidos.visoes_publicas import AcompanhamentoPublicoView
 from unidades.visoes import (
     detalhar_informacoes_publicas_unidade,
     listar_unidades_publicas,
@@ -15,6 +16,11 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path(
+        "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/",
+        AcompanhamentoPublicoView.as_view(),
+        name="acompanhamento-publico-por-unidade",
+    ),
     re_path(
         r"^api/unidades/(?P<slug_unidade>[-a-zA-Z0-9_]+)/fotos/(?P<identificador>[a-f0-9]{32})\.webp$",
         servir_foto_publica,

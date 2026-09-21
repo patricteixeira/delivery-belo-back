@@ -77,8 +77,8 @@ class CheckoutPublicoView(BasePedidoPublicoView):
 
 
 class AcompanhamentoPublicoView(BasePedidoPublicoView):
-    def get(self, request, codigo_publico):
-        pedido = consultar_acompanhamento(codigo_publico)
+    def get(self, request, codigo_publico, slug_unidade=None):
+        pedido = consultar_acompanhamento(codigo_publico, slug_unidade=slug_unidade)
         return Response(PedidoPublicoSerializer(pedido).data)
 
 

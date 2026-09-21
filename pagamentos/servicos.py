@@ -340,14 +340,15 @@ def realizar_checkout(
     return pedido
 
 
-def consultar_acompanhamento(codigo_publico: str) -> Pedido:
+def consultar_acompanhamento(
+    codigo_publico: str, *, slug_unidade: str | None = None
+) -> Pedido:
     # Exceção explícita ao escopo: o token opaco resolve a unidade no servidor.
     try:
-        pedido = (
-            Pedido.objetos.sem_escopo()
-            .select_related("unidade")
-            .get(codigo_publico=codigo_publico)
-        )
+        consulta = Pedido.objetos.sem_escopo().select_related("unidade")
+        if slug_unidade is not None:
+            consulta = consulta.filter(unidade__slug=slug_unidade)
+        pedido = consulta.get(codigo_publico=codigo_publico)
     except Pedido.DoesNotExist as erro:
         raise RecursoPublicoNaoEncontrado("Pedido não encontrado.") from erro
     pedido.pagamento_atual = (

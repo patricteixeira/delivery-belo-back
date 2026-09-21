@@ -217,3 +217,11 @@ Em 21/09/2026, o responsável autorizou avançar nas pendências independentes d
 proprietária. Upload, substituição e remoção de fotos passam a integrar o painel
 de BH. Isso amplia o marco administrativo anterior, sem ativar SP ou contratar
 armazenamento externo. Contrato, validação e persistência: [FOTOS-PRODUTOS.md](FOTOS-PRODUTOS.md).
+
+## Acompanhamento público com conferência da unidade
+
+Na continuidade autorizada em 21/09/2026, a tela de acompanhamento de BH consome
+uma variante da leitura por token que também confere o slug da unidade. Mantém o
+contrato anterior, o anonimato, a projeção sem dados pessoais e a ausência de cache.
+A consulta continua disponível para pedidos existentes mesmo com a casa fechada.
+Contrato: [ACOMPANHAMENTO-PUBLICO.md](ACOMPANHAMENTO-PUBLICO.md).

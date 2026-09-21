@@ -50,6 +50,7 @@ O Django Admin de pagamentos permite apenas consulta.
 | --- | --- |
 | `POST /api/pedidos/` | 201: pedido e primeira cobrança criados na mesma transação |
 | `GET /api/pedidos/{codigo_publico}/` | 200: acompanhamento por token opaco |
+| `GET /api/unidades/{slug_unidade}/pedidos/{codigo_publico}/` | 200: acompanhamento com conferência adicional da unidade |
 | `POST /api/pedidos/{codigo_publico}/pagamentos/` | 201: nova tentativa para pedido ainda criado, sem cobrança viva |
 | `POST /api/webhooks/pagamentos/` | 200: evento assinado aceito na fila |
 
@@ -76,7 +77,9 @@ A resposta do pedido contém exclusivamente `codigo_publico`, `numero`, `estado`
 `tipo_entrega`, `subtotal`, `taxa_entrega`, `total`, `tempo_estimado_min` e `pagamento`.
 Este último contém `estado`, `valor`, `copia_e_cola` e `expira_em`. Nome, telefone,
 endereço, observações, identificadores internos e identificador do gateway não são
-publicados. As três rotas de pedido recebem `Cache-Control: no-store`.
+publicados. As rotas de pedido recebem `Cache-Control: no-store`.
+O acompanhamento por unidade e o consumo pela tela de BH estão descritos em
+[ACOMPANHAMENTO-PUBLICO.md](ACOMPANHAMENTO-PUBLICO.md).
 
 Checkout e regeneração compartilham limite de dez tentativas por minuto por IP.
 As rotas são anônimas e não usam a sessão da equipe. No ambiente local, o cache padrão
