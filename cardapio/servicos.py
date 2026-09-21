@@ -1,5 +1,7 @@
 from decimal import Decimal
+from uuid import uuid4
 
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
 from django.db.models.deletion import ProtectedError
@@ -7,7 +9,66 @@ from django.db.models.deletion import ProtectedError
 from unidades.models import Unidade
 from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
 
+from .fotos import armazenamento_fotos, normalizar_foto
 from .models import Adicional, Categoria, GrupoAdicional, Produto
+
+
+class FotoAlteradaPorOutroOperador(ValueError):
+    pass
+
+
+class ArmazenamentoFotoIndisponivel(OSError):
+    pass
+
+
+def alterar_foto_produto(*, unidade, recurso_id, chave_foto_atual, foto=None):
+    if unidade.slug != "bh":
+        raise RecursoCardapioNaoEncontrado
+    obter_produto_administrativo(unidade=unidade, recurso_id=recurso_id)
+    try:
+        conteudo = normalizar_foto(foto) if foto is not None else None
+    except ValueError as erro:
+        raise DadosCardapioInvalidos("foto", str(erro)) from erro
+    armazenamento = armazenamento_fotos()
+    chave_nova = ""
+    try:
+        with transaction.atomic():
+            produto = (
+                Produto.objetos.por_unidade(unidade)
+                .select_for_update()
+                .get(pk=recurso_id)
+            )
+            if produto.chave_foto != chave_foto_atual:
+                raise FotoAlteradaPorOutroOperador
+            if conteudo is not None:
+                chave_nova = armazenamento.save(
+                    f"envios/{unidade.slug}/{uuid4().hex}.webp", ContentFile(conteudo)
+                )
+            produto.chave_foto = chave_nova
+            produto.foto_personalizada = True
+            produto.save(
+                update_fields=["chave_foto", "foto_personalizada", "atualizado_em"]
+            )
+            return produto
+    except Exception as erro:
+        if chave_nova:
+            armazenamento.delete(chave_nova)
+        if isinstance(erro, OSError):
+            raise ArmazenamentoFotoIndisponivel from erro
+        if isinstance(erro, Produto.DoesNotExist):
+            raise RecursoCardapioNaoEncontrado from erro
+        raise
+
+
+def abrir_foto_publica(*, slug_unidade, identificador):
+    unidade = obter_unidade_publica(slug_unidade)
+    chave = f"envios/{slug_unidade}/{identificador}.webp"
+    if not Produto.objetos.por_unidade(unidade).filter(chave_foto=chave).exists():
+        raise RecursoPublicoNaoEncontrado
+    try:
+        return armazenamento_fotos().open(chave, "rb")
+    except FileNotFoundError as erro:
+        raise RecursoPublicoNaoEncontrado from erro
 
 
 class RecursoDeOutraUnidade(ValueError):

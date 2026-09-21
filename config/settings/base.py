@@ -140,4 +140,5 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+DIRETORIO_FOTOS = env("DIRETORIO_FOTOS", default=str(BASE_DIR / "midia"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

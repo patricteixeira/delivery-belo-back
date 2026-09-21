@@ -210,3 +210,10 @@ dias e 20 registros por página. Todos os papéis operacionais com vínculo ativ
 podem consultar. A listagem resume os pedidos; o detalhe expõe snapshots e eventos
 com campos explícitos, sem ator, token público ou metadados brutos. A fila continua
 separada e nenhuma das consultas altera estado. Contrato: [HISTORICO-PEDIDOS.md](HISTORICO-PEDIDOS.md).
+
+## Fotos administrativas de BH
+
+Em 21/09/2026, o responsável autorizou avançar nas pendências independentes da
+proprietária. Upload, substituição e remoção de fotos passam a integrar o painel
+de BH. Isso amplia o marco administrativo anterior, sem ativar SP ou contratar
+armazenamento externo. Contrato, validação e persistência: [FOTOS-PRODUTOS.md](FOTOS-PRODUTOS.md).

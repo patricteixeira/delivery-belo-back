@@ -6,6 +6,7 @@ from .visoes import (
     CardapioAdministrativoView,
     CategoriaAdministrativaView,
     CategoriasAdministrativasView,
+    FotoProdutoAdministrativaView,
     GrupoAdicionalAdministrativoView,
     GruposAdicionaisAdministrativosView,
     ProdutoAdministrativoView,
@@ -13,6 +14,11 @@ from .visoes import (
 )
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/produtos/<int:recurso_id>/foto/",
+        FotoProdutoAdministrativaView.as_view(),
+        name="foto-produto-administrativa",
+    ),
     path(
         "unidades/<slug:slug_unidade>/cardapio/",
         CardapioAdministrativoView.as_view(),

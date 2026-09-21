@@ -1,7 +1,11 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 
-from cardapio.visoes import detalhar_produto_publico, listar_cardapio_publico
+from cardapio.visoes import (
+    detalhar_produto_publico,
+    listar_cardapio_publico,
+    servir_foto_publica,
+)
 from pagamentos.visoes import WebhookPagamentoView
 from unidades.visoes import (
     detalhar_informacoes_publicas_unidade,
@@ -11,6 +15,11 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    re_path(
+        r"^api/unidades/(?P<slug_unidade>[-a-zA-Z0-9_]+)/fotos/(?P<identificador>[a-f0-9]{32})\.webp$",
+        servir_foto_publica,
+        name="foto-produto-publica",
+    ),
     path("admin/", admin.site.urls),
     path("api/saude/", informar_saude, name="saude"),
     path(

@@ -312,6 +312,8 @@ def _aplicar(
 
 
 def _atualizar(registro: Any, campos: dict[str, Any]) -> bool:
+    if isinstance(registro, Produto) and registro.foto_personalizada:
+        campos.pop("chave_foto", None)
     alterados = [
         campo for campo, valor in campos.items() if getattr(registro, campo) != valor
     ]

@@ -1,7 +1,9 @@
+from django.http import FileResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -18,18 +20,24 @@ from .serializadores import (
     CategoriaAdministrativaSerializer,
     CategoriaNoCardapioAdministrativoSerializer,
     CategoriaPublicaSerializer,
+    FotoProdutoSerializer,
     GrupoAdicionalAdministrativoSerializer,
     ProdutoAdministrativoSerializer,
     ProdutoPublicoSerializer,
+    RemocaoFotoProdutoSerializer,
     UnidadeCardapioAdministrativoSerializer,
     UnidadePublicaSerializer,
 )
 from .servicos import (
+    ArmazenamentoFotoIndisponivel,
     DadosCardapioInvalidos,
+    FotoAlteradaPorOutroOperador,
     RecursoCardapioEmUso,
     RecursoCardapioNaoEncontrado,
+    abrir_foto_publica,
     alterar_adicional_administrativo,
     alterar_categoria_administrativa,
+    alterar_foto_produto,
     alterar_grupo_adicional_administrativo,
     alterar_produto_administrativo,
     consultar_adicionais_administrativos,
@@ -193,6 +201,51 @@ class ProdutoAdministrativoView(DetalheCardapioAdministrativoView):
     obter = staticmethod(obter_produto_administrativo)
     alterar = staticmethod(alterar_produto_administrativo)
     remover = staticmethod(remover_produto_administrativo)
+
+
+class FotoProdutoAdministrativaView(BaseCardapioAdministrativoView):
+    parser_classes = (MultiPartParser, JSONParser)
+
+    def handle_exception(self, erro):
+        if isinstance(
+            erro, (FotoAlteradaPorOutroOperador, ArmazenamentoFotoIndisponivel)
+        ):
+            traduzido = APIException()
+            traduzido.status_code = (
+                409 if isinstance(erro, FotoAlteradaPorOutroOperador) else 503
+            )
+            return super().handle_exception(traduzido)
+        return super().handle_exception(erro)
+
+    def post(self, request, recurso_id, **_kwargs):
+        entrada = FotoProdutoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        produto = self._executar(
+            alterar_foto_produto, recurso_id=recurso_id, **entrada.validated_data
+        )
+        return Response(ProdutoAdministrativoSerializer(produto).data)
+
+    def delete(self, request, recurso_id, **_kwargs):
+        entrada = RemocaoFotoProdutoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        produto = self._executar(
+            alterar_foto_produto, recurso_id=recurso_id, **entrada.validated_data
+        )
+        return Response(ProdutoAdministrativoSerializer(produto).data)
+
+
+@api_view(["GET"])
+def servir_foto_publica(_request, slug_unidade, identificador):
+    try:
+        arquivo = abrir_foto_publica(
+            slug_unidade=slug_unidade, identificador=identificador
+        )
+    except RecursoPublicoNaoEncontrado:
+        return responder_recurso_nao_encontrado()
+    resposta = FileResponse(arquivo, content_type="image/webp")
+    resposta["Cache-Control"] = "public, max-age=3600"
+    resposta["X-Content-Type-Options"] = "nosniff"
+    return resposta
 
 
 class GruposAdicionaisAdministrativosView(ColecaoCardapioAdministrativaView):

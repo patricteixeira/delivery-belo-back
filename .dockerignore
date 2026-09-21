@@ -10,3 +10,4 @@ __pycache__
 .coverage
 htmlcov
 *.sqlite3
+midia

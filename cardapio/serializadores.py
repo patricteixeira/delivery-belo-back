@@ -6,6 +6,15 @@ from .models import Adicional, Categoria, GrupoAdicional, Produto
 from .servicos import preco_minimo_publico
 
 
+class FotoProdutoSerializer(serializers.Serializer):
+    foto = serializers.FileField()
+    chave_foto_atual = serializers.CharField(allow_blank=True, max_length=240)
+
+
+class RemocaoFotoProdutoSerializer(serializers.Serializer):
+    chave_foto_atual = serializers.CharField(allow_blank=True, max_length=240)
+
+
 class UnidadePublicaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Unidade

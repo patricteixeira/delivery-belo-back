@@ -49,6 +49,7 @@ class Produto(ModeloComEscopoDeUnidade):
     descricao = models.TextField(blank=True, default="")
     preco = models.DecimalField(max_digits=8, decimal_places=2)
     chave_foto = models.CharField(max_length=240, blank=True, default="")
+    foto_personalizada = models.BooleanField(default=False)
     ordem = models.PositiveSmallIntegerField(default=0)
     ativo = models.BooleanField(default=True)
     disponivel = models.BooleanField(default=True)

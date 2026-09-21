@@ -63,6 +63,19 @@ def unidade() -> Unidade:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("chave", ["envios/bh/operador.webp", ""])
+def test_reaplicar_catalogo_preserva_foto_personalizada_ou_removida(unidade, chave):
+    semear_cardapio(cardapio_de(ESPRESSO))
+    produto = Produto.objetos.por_unidade(unidade).get()
+    produto.chave_foto = chave
+    produto.foto_personalizada = True
+    produto.save()
+    semear_cardapio(cardapio_de(ESPRESSO))
+    produto.refresh_from_db()
+    assert produto.chave_foto == chave
+
+
+@pytest.mark.django_db
 def test_semeia_categorias_produtos_grupos_e_adicionais(unidade: Unidade) -> None:
     semear_cardapio(cardapio_de(ESPRESSO, BOWL))
 
