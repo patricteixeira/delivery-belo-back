@@ -7,9 +7,9 @@ class ItemDoCheckoutSerializer(serializers.Serializer):
     produto_id = serializers.IntegerField(min_value=1)
     quantidade = serializers.IntegerField(min_value=1, max_value=32767, default=1)
     adicionais_ids = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), default=list
+        child=serializers.IntegerField(min_value=1), default=list, max_length=100
     )
-    observacao = serializers.CharField(allow_blank=True, default="")
+    observacao = serializers.CharField(allow_blank=True, default="", max_length=2000)
 
 
 class CheckoutSerializer(serializers.Serializer):
@@ -18,8 +18,8 @@ class CheckoutSerializer(serializers.Serializer):
     cliente_nome = serializers.CharField(max_length=160)
     cliente_telefone = serializers.CharField(max_length=32)
     endereco = serializers.JSONField(allow_null=True, default=None)
-    observacoes = serializers.CharField(allow_blank=True, default="")
-    itens = ItemDoCheckoutSerializer(many=True, allow_empty=False)
+    observacoes = serializers.CharField(allow_blank=True, default="", max_length=2000)
+    itens = ItemDoCheckoutSerializer(many=True, allow_empty=False, max_length=200)
 
 
 class PagamentoPublicoSerializer(serializers.Serializer):

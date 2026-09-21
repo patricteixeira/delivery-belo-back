@@ -15,7 +15,8 @@ RUN if [ "${ARQUIVO_REQUIREMENTS}" = "requirements/desenvolvimento.txt" ]; then 
         && apt-get install --yes --no-install-recommends git \
         && rm -rf /var/lib/apt/lists/*; \
     fi \
-    && pip install --no-cache-dir -r "${ARQUIVO_REQUIREMENTS}"
+    && python -m pip install --no-cache-dir --upgrade pip==26.2.1 \
+    && python -m pip install --no-cache-dir -r "${ARQUIVO_REQUIREMENTS}"
 
 COPY . ./
 

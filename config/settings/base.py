@@ -105,6 +105,8 @@ CSRF_FAILURE_VIEW = "config.csrf.responder_falha_csrf"
 CORS_ALLOW_CREDENTIALS = True
 
 REST_FRAMEWORK = {
+    # Sem proxy explicitamente configurado, cabeçalhos do cliente não definem o IP.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "contas.autenticacao.AutenticacaoSessao",
     ],

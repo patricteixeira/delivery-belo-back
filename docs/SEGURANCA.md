@@ -18,6 +18,13 @@ instalação, rotação do volume existente e as evidências estão em
 [`SEGREDOS-LOCAIS.md`](SEGREDOS-LOCAIS.md). O relatório da auditoria anterior permanece
 como registro do código e ambiente avaliados naquela data.
 
+Em 21/09/2026, a revisão das 30 rotas próprias da API corrigiu o contorno de limites
+por `X-Forwarded-For`, limitou o volume do checkout e atualizou Django e pip.
+Escopo, evidências, limitações e pendências de produção estão na
+[`auditoria de setembro`](AUDITORIA-SEGURANCA-2026-09-21.md), que prevalece sobre
+exemplos de integrações futuras deste documento. O CI agora executa `pip-audit`
+sobre as dependências instaladas, incluindo transitivas e ferramentas.
+
 ---
 
 ## 1. Modelo de ameaças (o que pode dar errado)
@@ -74,7 +81,9 @@ vez — é chato, e é normal ser chato.
 ## 3. Autorização por unidade
 
 - A permission class `AcessoUnidadeAdministrativa` valida o vínculo
-  `VinculoUsuarioUnidade` em **toda** rota `/api/administracao/...`. Sem vínculo →
+  `VinculoUsuarioUnidade` nas rotas administrativas de uma unidade. O comparativo
+  financeiro global verifica no serviço os vínculos `admin_geral` de cada unidade.
+  Sem vínculo →
   `403 SEM_PERMISSAO`.
 - `admin_geral` pode operar todas as unidades em que possui vínculo ativo;
   `gerente_unidade` e `atendente` também ficam restritos aos próprios vínculos.
@@ -134,19 +143,30 @@ um só efeito**.
 
 ## 6. Rate limiting
 
-Throttling do DRF, por IP (números iniciais conservadores, ajustar com dados reais):
+Throttling do DRF, por IP (controle de uso; não substitui proteção contra ataques
+na infraestrutura):
 
 | Rota | Limite | Por quê |
 |------|--------|---------|
-| `POST /orders` (checkout) | ~10/min | evita flood de pedidos |
-| `POST /coupons/validate` | ~20/min | evita força bruta de códigos de cupom |
-| `POST /api/autenticacao/entrar/` | 5/min | evita força bruta de senha |
+| `POST /api/pedidos/` e `POST /api/pedidos/{codigo}/pagamentos/` | 10/min, compartilhado | limita criação de pedidos e regeneração de Pix |
+| `POST /api/autenticacao/entrar/` | 5/min | limita tentativas de autenticação |
+
+`NUM_PROXIES=0` é o padrão: somente `REMOTE_ADDR` identifica o cliente, ignorando
+`X-Forwarded-For` arbitrário. Atrás de proxy, configure a quantidade exata de proxies
+confiáveis e garanta que a borda normalize/acrescente o IP real e que não haja acesso
+direto ao servidor. Nunca altere esse número por tentativa. Os testes também cobrem
+um proxy que acrescenta o IP real após um prefixo forjado.
+
+O cache atual é local ao processo e a contagem do DRF não é atômica. Antes de publicar
+com múltiplos workers, validar cache compartilhado e limites na borda, inclusive para
+`/admin/login/`. Nenhuma proteção externa ou resistência a ataque distribuído foi
+validada nesta etapa. Referência: [throttling do DRF](https://www.django-rest-framework.org/api-guide/throttling/).
 
 ---
 
 ## 7. Acompanhamento público sem vazar dados
 
-- `codigo_publico` é um **token aleatório** (`secrets.token_urlsafe(8)`), **nunca** o id
+- `codigo_publico` é um **token aleatório** (`secrets.token_urlsafe(18)`), **nunca** o id
   sequencial. O id na URL permitiria enumerar pedidos de terceiros.
 - `404 NAO_ENCONTRADO` é genérico — **nunca revele** se um código "quase existe".
 - A página pública devolve só o necessário (status, itens snapshot, total, tempo
@@ -162,6 +182,10 @@ Throttling do DRF, por IP (números iniciais conservadores, ajustar com dados re
 - **Checkout:** validação semântica no service (item disponível, min/max, cupom válido) —
   erros voltam como `400 VALIDACAO` com mensagem acionável ("Produto X ficou
   indisponível") para o cliente ajustar o carrinho.
+- O contrato de entrada aceita até 200 linhas de itens, 100 IDs de adicionais por
+  linha e 2.000 caracteres em cada observação. Excesso retorna `400 VALIDACAO` antes
+  de consultar o catálogo. A quantidade de unidades de um produto conserva o limite
+  anterior; estes são limites técnicos do payload, não alterações de preços ou receitas.
 - Confie no ORM para evitar SQL injection; nunca monte SQL cru com input do usuário.
 
 ---
