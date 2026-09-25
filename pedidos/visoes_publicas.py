@@ -1,15 +1,17 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from clientes.cookies import NOME_COOKIE, aplicar_cookie_cliente
+from clientes.servicos import finalizar_compra_com_cliente
 from pagamentos.gateway import GatewayPixIndisponivel
 from pagamentos.servicos import (
     PedidoNaoAceitaCobranca,
     consultar_acompanhamento,
-    realizar_checkout,
     regenerar_pix,
     simular_pagamento,
 )
@@ -72,9 +74,17 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         entrada = CheckoutSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
+        lembrar = dados.pop("lembrar_cliente", None)
+        if lembrar is not None:
+            SessionAuthentication().enforce_csrf(request)
         dados["itens"] = [ItemSolicitado(**item) for item in dados["itens"]]
-        pedido = realizar_checkout(**dados)
-        return Response(PedidoPublicoSerializer(pedido).data, status=201)
+
+        pedido, codigo = finalizar_compra_com_cliente(
+            dados, lembrar, request.COOKIES.get(NOME_COOKIE, "")
+        )
+        resposta = Response(PedidoPublicoSerializer(pedido).data, status=201)
+        aplicar_cookie_cliente(resposta, codigo)
+        return resposta
 
 
 class AcompanhamentoPublicoView(BasePedidoPublicoView):

@@ -6,6 +6,11 @@ from cardapio.visoes import (
     listar_cardapio_publico,
     servir_foto_publica,
 )
+from clientes.visoes import (
+    ClienteLembradoView,
+    EntradaClienteView,
+    LinkClienteAdministrativoView,
+)
 from pagamentos.visoes import WebhookPagamentoView
 from pedidos.visoes_publicas import AcompanhamentoPublicoView, SimulacaoPagamentoView
 from unidades.visoes import (
@@ -16,6 +21,14 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path("api/unidades/<slug:slug_unidade>/cliente/", ClienteLembradoView.as_view()),
+    path(
+        "api/unidades/<slug:slug_unidade>/cliente/entrar/", EntradaClienteView.as_view()
+    ),
+    path(
+        "api/administracao/unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/link-cliente/",
+        LinkClienteAdministrativoView.as_view(),
+    ),
     path(
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/simular-pagamento/",
         SimulacaoPagamentoView.as_view(),

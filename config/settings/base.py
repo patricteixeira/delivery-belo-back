@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "pedidos.apps.PedidosConfig",
     "execucao.apps.ExecucaoConfig",
     "pagamentos.apps.PagamentosConfig",
+    "clientes.apps.ClientesConfig",
 ]
 
 MIDDLEWARE = [
