@@ -3,9 +3,10 @@ from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from pedidos.visoes import BaseAdministrativaPedidoView
-from pedidos.visoes_publicas import BasePedidoPublicoView, LimiteDeCheckout
+from pedidos.visoes_publicas import BasePedidoPublicoView
 from unidades.servicos import RecursoPublicoNaoEncontrado
 
 from .cookies import NOME_COOKIE, aplicar_cookie_cliente
@@ -39,9 +40,13 @@ class CodigoClienteSerializer(serializers.Serializer):
     codigo = serializers.CharField(max_length=100, allow_blank=False)
 
 
+class LimiteDeCliente(AnonRateThrottle):
+    scope = "cliente"
+
+
 @method_decorator(csrf_protect, name="dispatch")
 class EntradaClienteView(BasePedidoPublicoView):
-    throttle_classes = (LimiteDeCheckout,)
+    throttle_classes = (LimiteDeCliente,)
 
     def post(self, request, slug_unidade):
         entrada = CodigoClienteSerializer(data=request.data)
@@ -53,7 +58,7 @@ class EntradaClienteView(BasePedidoPublicoView):
 
 
 class LinkClienteAdministrativoView(BaseAdministrativaPedidoView):
-    throttle_classes = (LimiteDeCheckout,)
+    throttle_classes = (LimiteDeCliente,)
 
     def post(self, request, pedido_id, **_kwargs):
         try:

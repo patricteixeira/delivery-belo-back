@@ -115,6 +115,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "autenticacao": "5/min",
         "checkout": "10/min",
+        "cliente": "20/min",
     },
     "EXCEPTION_HANDLER": "config.excecoes.tratar_excecao_api",
 }
