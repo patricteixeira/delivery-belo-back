@@ -1,0 +1,35 @@
+name: Imagem de homologação
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  empacotar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Construir imagem sem ferramentas de desenvolvimento
+        run: docker build -f Dockerfile.homologacao -t belo-api:${{ github.sha }} .
+      - name: Verificar configuração segura e usuário
+        run: |
+          docker run --rm --env DJANGO_SETTINGS_MODULE=config.settings.homologacao \
+            --env DATABASE_URL=postgresql://teste@localhost/belo \
+            --env ALLOWED_HOSTS=testes.exemplo.com.br --env GATEWAY_PIX=falso \
+            --env SECRET_KEY="$(openssl rand -hex 32)" \
+            --env SEGREDO_WEBHOOK_PAGAMENTOS="$(openssl rand -hex 32)" \
+            --env CACHE_URL=redis://redis:6379/1 \
+            belo-api:${{ github.sha }} python manage.py check --deploy --fail-level WARNING
+          test "$(docker run --rm belo-api:${{ github.sha }} id -u)" != 0
+      - name: Exportar imagem
+        run: |
+          docker save belo-api:${{ github.sha }} | gzip > belo-api.tar.gz
+          sha256sum belo-api.tar.gz > belo-api.tar.gz.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: belo-api-${{ github.sha }}
+          path: belo-api.tar.gz*
+          retention-days: 7
+          compression-level: 0
