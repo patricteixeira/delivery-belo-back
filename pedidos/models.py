@@ -41,6 +41,10 @@ class Pedido(ModeloComEscopoDeUnidade):
         choices=EstadoPedido.choices,
         default=EstadoPedido.CRIADO,
     )
+    chave_checkout = models.UUIDField(null=True, blank=True, editable=False)
+    assinatura_checkout = models.CharField(
+        max_length=64, blank=True, default="", editable=False
+    )
     tipo_entrega = models.CharField(max_length=16, choices=TipoEntrega.choices)
     cliente_nome = models.CharField(max_length=160)
     cliente_telefone = models.CharField(max_length=16)
@@ -64,6 +68,10 @@ class Pedido(ModeloComEscopoDeUnidade):
     class Meta:
         ordering = ["-criado_em"]
         constraints = [
+            models.UniqueConstraint(
+                fields=["unidade", "chave_checkout"],
+                name="pedido_chave_checkout_por_unidade",
+            ),
             models.UniqueConstraint(
                 fields=["unidade", "data_operacional", "numero"],
                 name="pedido_numero_unico_por_unidade_e_dia",

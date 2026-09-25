@@ -92,6 +92,7 @@ CELERY_BEAT_SCHEDULE = {
 # comportamento desejado enquanto a decisão do gateway não sair (D-016).
 GATEWAY_PIX = env("GATEWAY_PIX", default="")
 PERMITIR_GATEWAY_PIX_FALSO = False
+AMBIENTE_HOMOLOGACAO = False
 PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)
 SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS", default="")
 

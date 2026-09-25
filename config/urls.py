@@ -7,7 +7,7 @@ from cardapio.visoes import (
     servir_foto_publica,
 )
 from pagamentos.visoes import WebhookPagamentoView
-from pedidos.visoes_publicas import AcompanhamentoPublicoView
+from pedidos.visoes_publicas import AcompanhamentoPublicoView, SimulacaoPagamentoView
 from unidades.visoes import (
     detalhar_informacoes_publicas_unidade,
     listar_unidades_publicas,
@@ -16,6 +16,11 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path(
+        "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/simular-pagamento/",
+        SimulacaoPagamentoView.as_view(),
+        name="simulacao-pagamento-homologacao",
+    ),
     path(
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/",
         AcompanhamentoPublicoView.as_view(),

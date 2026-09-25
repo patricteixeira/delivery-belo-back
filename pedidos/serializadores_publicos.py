@@ -13,6 +13,10 @@ class ItemDoCheckoutSerializer(serializers.Serializer):
 
 
 class CheckoutSerializer(serializers.Serializer):
+    chave_checkout = serializers.UUIDField(required=False)
+    total_conferido = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=0, required=False
+    )
     slug_unidade = serializers.SlugField()
     tipo_entrega = serializers.ChoiceField(choices=TipoEntrega.choices)
     cliente_nome = serializers.CharField(max_length=160)

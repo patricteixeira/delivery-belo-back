@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from dataclasses import asdict
 from datetime import timedelta
 
 from django.conf import settings
@@ -12,6 +15,7 @@ from django.utils import timezone
 from contas.models import Usuario
 from pedidos.models import EstadoPedido, EventoPedido, Pedido
 from pedidos.servicos import (
+    ItemPedidoInvalido,
     ItemSolicitado,
     PedidoNaoAguardaPagamento,
     PermissaoOperacionalNegada,
@@ -21,14 +25,14 @@ from pedidos.servicos import (
     criar_pedido,
 )
 from pedidos.servicos import confirmar_pagamento as confirmar_pedido_pago
-from unidades.models import PapelUsuarioUnidade, VinculoUsuarioUnidade
+from unidades.models import PapelUsuarioUnidade, Unidade, VinculoUsuarioUnidade
 from unidades.servicos import (
     RecursoPublicoNaoEncontrado,
     calcular_aberto_agora,
     obter_unidade_publica,
 )
 
-from .gateway import EstadoCobranca, obter_gateway
+from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
 from .models import EstadoPagamento, MetodoPagamento, Pagamento
 
 ESTADOS_VIVOS = frozenset({EstadoPagamento.PENDENTE, EstadoPagamento.APROVADO})
@@ -329,15 +333,81 @@ def _cancelar_se_nao_ha_cobranca_viva(pagamento: Pagamento) -> None:
 
 @transaction.atomic
 def realizar_checkout(
-    *, slug_unidade: str, itens: list[ItemSolicitado], **dados_pedido
+    *,
+    slug_unidade: str,
+    itens: list[ItemSolicitado],
+    chave_checkout=None,
+    total_conferido=None,
+    **dados_pedido,
 ) -> Pedido:
     """Cria snapshots e cobrança juntos; indisponibilidade desfaz o checkout."""
     unidade = obter_unidade_publica(slug_unidade)
+    # Serializa a criação por unidade, inclusive duas requisições simultâneas
+    # com a mesma chave. O gateway falso só escreve nesta transação.
+    Unidade.objects.select_for_update().get(pk=unidade.pk)
+    assinatura = hashlib.sha256(
+        json.dumps(
+            {
+                "itens": [asdict(item) for item in itens],
+                "dados": dados_pedido,
+                "total_conferido": total_conferido,
+            },
+            sort_keys=True,
+            default=str,
+        ).encode()
+    ).hexdigest()
+    if chave_checkout:
+        anterior = (
+            Pedido.objetos.por_unidade(unidade)
+            .filter(chave_checkout=chave_checkout)
+            .first()
+        )
+        if anterior:
+            if anterior.assinatura_checkout != assinatura:
+                raise PedidoNaoAceitaCobranca(
+                    "Esta tentativa já criou outro pedido. "
+                    "Confira antes de tentar novamente."
+                )
+            return consultar_acompanhamento(
+                anterior.codigo_publico, slug_unidade=slug_unidade
+            )
     if not calcular_aberto_agora(unidade):
         raise TipoAtendimentoIndisponivel("A unidade está fechada para novos pedidos.")
     pedido = criar_pedido(unidade=unidade, itens=itens, **dados_pedido)
+    if total_conferido is not None and pedido.total != total_conferido:
+        raise ItemPedidoInvalido(
+            "O preço ou o frete mudou. Volte ao carrinho e confira o total atualizado."
+        )
+    if chave_checkout:
+        pedido.chave_checkout = chave_checkout
+        pedido.assinatura_checkout = assinatura
+        pedido.save(update_fields=["chave_checkout", "assinatura_checkout"])
     pedido.pagamento_atual = criar_cobranca_pix(pedido)
     return pedido
+
+
+@transaction.atomic
+def simular_pagamento(*, slug_unidade: str, codigo_publico: str) -> Pedido:
+    if not settings.AMBIENTE_HOMOLOGACAO or slug_unidade != "bh":
+        raise RecursoPublicoNaoEncontrado("Recurso não encontrado.")
+    gateway = obter_gateway()
+    if not isinstance(gateway, GatewayPixFalso):
+        raise RecursoPublicoNaoEncontrado("Recurso não encontrado.")
+    pedido = consultar_acompanhamento(codigo_publico, slug_unidade=slug_unidade)
+    if pedido.pagamento_atual is None:
+        raise PedidoNaoAceitaCobranca("O pedido não possui cobrança pendente.")
+    pagamento = _bloquear_pagamento(pedido.pagamento_atual.id)
+    if pagamento.estado == EstadoPagamento.APROVADO:
+        return consultar_acompanhamento(codigo_publico, slug_unidade=slug_unidade)
+    if (
+        pagamento.estado != EstadoPagamento.PENDENTE
+        or pagamento.expira_em <= timezone.now()
+        or pagamento.pedido.estado != EstadoPedido.CRIADO
+    ):
+        raise PedidoNaoAceitaCobranca("Esta cobrança não pode mais ser aprovada.")
+    gateway.aprovar(pagamento.identificador_gateway)
+    conciliar_evento_pagamento(pagamento.identificador_gateway)
+    return consultar_acompanhamento(codigo_publico, slug_unidade=slug_unidade)
 
 
 def consultar_acompanhamento(

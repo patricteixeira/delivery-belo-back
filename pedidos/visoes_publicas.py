@@ -11,6 +11,7 @@ from pagamentos.servicos import (
     consultar_acompanhamento,
     realizar_checkout,
     regenerar_pix,
+    simular_pagamento,
 )
 from unidades.servicos import RecursoPublicoNaoEncontrado
 
@@ -88,3 +89,13 @@ class PagamentoPublicoView(BasePedidoPublicoView):
     def post(self, request, codigo_publico):
         pedido = regenerar_pix(codigo_publico)
         return Response(PedidoPublicoSerializer(pedido).data, status=201)
+
+
+class SimulacaoPagamentoView(BasePedidoPublicoView):
+    throttle_classes = (LimiteDeCheckout,)
+
+    def post(self, request, slug_unidade, codigo_publico):
+        pedido = simular_pagamento(
+            slug_unidade=slug_unidade, codigo_publico=codigo_publico
+        )
+        return Response(PedidoPublicoSerializer(pedido).data)
