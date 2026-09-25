@@ -22,7 +22,7 @@ def contexto():
     sp = Unidade.objects.create(nome="Belô SP", slug="sp")
     usuario = get_user_model().objects.create_user(username="gerente-financeiro")
     vinculo = VinculoUsuarioUnidade.objects.create(
-        usuario=usuario, unidade=bh, papel="gerente_unidade"
+        usuario=usuario, unidade=bh, papel="admin_geral"
     )
     cliente = Client()
     cliente.force_login(usuario)
@@ -205,12 +205,14 @@ def test_aceita_ano_bissexto_e_limite_366_dias(contexto):
     assert len(resposta.json()["dias"]) == 366
 
 
-@pytest.mark.parametrize("papel", ["admin_geral", "gerente_unidade"])
-def test_gestores_acessam_somente_unidades_com_vinculo(contexto, papel):
+@pytest.mark.parametrize(
+    ("papel", "esperado"), [("admin_geral", 200), ("gerente_unidade", 403)]
+)
+def test_financeiro_bh_exige_administrador_da_unidade(contexto, papel, esperado):
     cliente, _, _, vinculo = contexto
     vinculo.papel = papel
     vinculo.save()
-    assert cliente.get(URL, PERIODO).status_code == 200
+    assert cliente.get(URL, PERIODO).status_code == esperado
     assert cliente.get(URL.replace("/bh/", "/sp/"), PERIODO).status_code == 403
 
 
@@ -231,6 +233,8 @@ def test_revalida_vinculo_papel_e_unidade_em_cada_leitura(contexto):
 
 def test_comparativo_exige_admin_em_cada_unidade_e_calcula_ticket_ponderado(contexto):
     cliente, bh, sp, vinculo = contexto
+    vinculo.papel = "gerente_unidade"
+    vinculo.save()
     assert cliente.get(COMPARATIVO, PERIODO).status_code == 403
     vinculo.papel = "admin_geral"
     vinculo.save()

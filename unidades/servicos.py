@@ -26,6 +26,12 @@ class RecursoPublicoNaoEncontrado(LookupError):
     pass
 
 
+def papeis_financeiros_unidade(slug_unidade):
+    if slug_unidade == "bh":
+        return frozenset({PapelUsuarioUnidade.ADMIN_GERAL})
+    return PAPEIS_GESTAO_UNIDADE
+
+
 class UnidadeAdministrativaNaoEncontrada(LookupError):
     pass
 

@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path, re_path
 
+from auditoria.visoes import AuditoriaAdministrativaView
 from cardapio.visoes import (
     detalhar_produto_publico,
     listar_cardapio_publico,
@@ -21,6 +22,10 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path(
+        "api/administracao/unidades/<slug:slug_unidade>/auditoria/",
+        AuditoriaAdministrativaView.as_view(),
+    ),
     path("api/unidades/<slug:slug_unidade>/cliente/", ClienteLembradoView.as_view()),
     path(
         "api/unidades/<slug:slug_unidade>/cliente/entrar/", EntradaClienteView.as_view()

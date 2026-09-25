@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from auditoria.servicos import registrar_evento
 from contas.models import Usuario
 from pedidos.models import EstadoPedido, EventoPedido, Pedido
 from pedidos.servicos import (
@@ -25,11 +26,12 @@ from pedidos.servicos import (
     criar_pedido,
 )
 from pedidos.servicos import confirmar_pagamento as confirmar_pedido_pago
-from unidades.models import PapelUsuarioUnidade, Unidade, VinculoUsuarioUnidade
+from unidades.models import Unidade, VinculoUsuarioUnidade
 from unidades.servicos import (
     RecursoPublicoNaoEncontrado,
     calcular_aberto_agora,
     obter_unidade_publica,
+    papeis_financeiros_unidade,
 )
 
 from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
@@ -197,10 +199,7 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
             usuario__is_active=True,
             unidade_id=pagamento.unidade_id,
             ativo=True,
-            papel__in=(
-                PapelUsuarioUnidade.ADMIN_GERAL,
-                PapelUsuarioUnidade.GERENTE_UNIDADE,
-            ),
+            papel__in=papeis_financeiros_unidade(pagamento.unidade.slug),
         ).exists()
     )
     if not autorizado:
@@ -210,10 +209,30 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
     if pagamento.estado == EstadoPagamento.ESTORNADO:
         return pagamento
     _garantir_transicao(pagamento.estado, EstadoPagamento.ESTORNADO)
+    antes = {
+        "estado": pagamento.estado,
+        "valor": str(pagamento.valor),
+        "pedido_id": pagamento.pedido_id,
+    }
     obter_gateway().solicitar_estorno(pagamento.identificador_gateway, pagamento.valor)
     pagamento.estado = EstadoPagamento.ESTORNADO
     pagamento.estornado_em = timezone.now()
     pagamento.save(update_fields=["estado", "estornado_em", "atualizado_em"])
+    if pagamento.unidade.slug == "bh":
+        registrar_evento(
+            unidade=pagamento.unidade,
+            usuario=ator,
+            acao="estorno",
+            recurso="pagamentos",
+            recurso_id=pagamento.id,
+            caminho="servico:solicitar_estorno",
+            antes=antes,
+            depois={
+                **antes,
+                "estado": pagamento.estado,
+                "estornado_em": pagamento.estornado_em,
+            },
+        )
     EventoPedido.objects.create(
         pedido=pagamento.pedido,
         tipo=(

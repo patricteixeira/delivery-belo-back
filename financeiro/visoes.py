@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from contas.autenticacao import AutenticacaoSessao
 from unidades.permissoes import AcessoUnidadeAdministrativa
-from unidades.servicos import PAPEIS_GESTAO_UNIDADE, PermissaoUnidadeNegada
+from unidades.servicos import PermissaoUnidadeNegada, papeis_financeiros_unidade
 
 from .serializadores import PeriodoFinanceiroSerializador
 from .servicos import PeriodoFinanceiroInvalido, comparar_unidades, consultar_financeiro
@@ -28,7 +28,10 @@ def _consultar(servico, request, **contexto):
 class FinanceiroUnidadeView(APIView):
     authentication_classes = (AutenticacaoSessao,)
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
-    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    @property
+    def papeis_unidade_permitidos(self):
+        return papeis_financeiros_unidade(self.kwargs["slug_unidade"])
 
     def get(self, request, slug_unidade):
         return _consultar(
