@@ -42,6 +42,7 @@ class ComandaImpressao(ModeloComEscopoDeUnidade):
     estacao = models.UUIDField(null=True)
     reservada_ate = models.DateTimeField(null=True)
     enviada_em = models.DateTimeField(null=True)
+    disparada_em = models.DateTimeField(null=True)
 
 
 class TipoEntrega(models.TextChoices):
@@ -64,6 +65,7 @@ class Pedido(ModeloComEscopoDeUnidade):
         default=EstadoPedido.CRIADO,
     )
     chave_checkout = models.UUIDField(null=True, blank=True, editable=False)
+    aceito_em = models.DateTimeField(null=True, blank=True, editable=False)
     assinatura_checkout = models.CharField(
         max_length=64, blank=True, default="", editable=False
     )

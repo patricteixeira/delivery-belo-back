@@ -264,6 +264,20 @@ def transicionar_pedido(
             f"A transição de {de_estado} para {para_estado} não é permitida."
         )
 
+    if para_estado == EstadoPedido.EM_PREPARO:
+        unidade.refresh_from_db(fields=["impressao_automatica"])
+        from .models import ComandaImpressao
+
+        impressao_pendente = (
+            ComandaImpressao.objetos.por_unidade(unidade)
+            .filter(pedido=pedido, disparada_em__isnull=True)
+            .exists()
+        )
+        if unidade.impressao_automatica or impressao_pendente:
+            raise TransicaoPedidoInvalida(
+                "O preparo aguarda o disparo da impressão da comanda."
+            )
+
     _alterar_estado_e_registrar_evento(
         pedido=pedido,
         para_estado=para_estado,
@@ -271,6 +285,45 @@ def transicionar_pedido(
         tipo_evento="estado_alterado",
     )
     return pedido
+
+
+@transaction.atomic
+def aceitar_pedido(*, pedido_id: int, unidade: Unidade, ator: Usuario) -> Pedido:
+    pedido = _bloquear_pedido(pedido_id, unidade)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    if pedido.estado != EstadoPedido.CONFIRMADO:
+        raise TransicaoPedidoInvalida(
+            "Somente um pedido pago e confirmado pode ser aceito."
+        )
+    if pedido.aceito_em is None:
+        unidade.refresh_from_db(fields=["impressao_automatica"])
+        _registrar_aceite(pedido, unidade, ator, "aceite_manual")
+    return pedido
+
+
+def _registrar_aceite(pedido, unidade, ator, tipo_evento):
+    from django.utils import timezone
+
+    pedido.aceito_em = timezone.now()
+    pedido.save(update_fields=["aceito_em", "atualizado_em"])
+    EventoPedido.objects.create(
+        pedido=pedido,
+        ator=ator,
+        tipo=tipo_evento,
+        de_estado=pedido.estado,
+        para_estado=pedido.estado,
+    )
+    if unidade.impressao_automatica:
+        from .servicos_impressao import enfileirar_comanda
+
+        enfileirar_comanda(pedido)
+    else:
+        _alterar_estado_e_registrar_evento(
+            pedido=pedido,
+            para_estado=EstadoPedido.EM_PREPARO,
+            ator=ator,
+            tipo_evento="preparo_iniciado",
+        )
 
 
 @transaction.atomic
@@ -393,12 +446,7 @@ def confirmar_pagamento(
     # A configuração vigente é consultada na confirmação, inclusive no worker.
     unidade.refresh_from_db(fields=["aceite_automatico", "impressao_automatica"])
     if unidade.aceite_automatico:
-        _alterar_estado_e_registrar_evento(
-            pedido=pedido,
-            para_estado=EstadoPedido.EM_PREPARO,
-            ator=None,
-            tipo_evento="aceite_automatico",
-        )
+        _registrar_aceite(pedido, unidade, None, "aceite_automatico")
     return pedido
 
 
@@ -706,7 +754,3 @@ def _alterar_estado_e_registrar_evento(
         ator=ator,
         detalhes=detalhes or {},
     )
-    if para_estado == EstadoPedido.EM_PREPARO:
-        from .servicos_impressao import enfileirar_comanda
-
-        enfileirar_comanda(pedido)

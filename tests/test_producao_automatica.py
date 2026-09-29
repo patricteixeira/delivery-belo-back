@@ -246,6 +246,8 @@ def test_comanda_nao_inicia_preparo_de_pedido_ja_pronto(operacao):
     pedido, _ = pagar(unidade)
     estacao = uuid4()
     reserva = reservar(cliente, estacao).json()
+    enviar(cliente, reserva, estacao)
+    registrar_disparo(cliente, reserva, estacao)
     transicionar_pedido(
         pedido_id=pedido.id, unidade=unidade, para_estado=EstadoPedido.PRONTO, ator=ator
     )
@@ -277,7 +279,7 @@ def test_comanda_reservada_nao_e_entregue_a_outra_estacao(operacao):
     assert resposta.status_code == 200
     reserva = resposta.json()
     assert reserva["pedido"]["id"] == pedido.id
-    assert reserva["pedido"]["estado"] == EstadoPedido.EM_PREPARO
+    assert reserva["pedido"]["estado"] == EstadoPedido.CONFIRMADO
     assert reservar(cliente, uuid4()).status_code == 409
     assert reservar(cliente, estacao).json()["reserva"] == reserva["reserva"]
     assert enviar(cliente, reserva, uuid4()).status_code == 409

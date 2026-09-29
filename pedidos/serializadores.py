@@ -93,6 +93,7 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
             "id",
             "numero",
             "estado",
+            "aceito_em",
             "tipo_entrega",
             "cliente",
             "endereco",

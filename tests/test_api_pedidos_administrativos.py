@@ -306,7 +306,9 @@ def test_mutacao_de_estado_exige_csrf() -> None:
 
 @pytest.mark.django_db
 def test_atendente_avanca_estado_pela_api_e_evento_identifica_o_ator() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     atendente = _criar_operador(unidade)
     cliente = _cliente_autenticado(atendente)

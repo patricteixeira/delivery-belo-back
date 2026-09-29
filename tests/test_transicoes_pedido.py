@@ -61,7 +61,9 @@ def _criar_operador(
 
 @pytest.mark.django_db
 def test_atendente_avanca_fluxo_operacional_e_cada_transicao_gera_evento() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     atendente = _criar_operador(unidade, papel=PapelUsuarioUnidade.ATENDENTE)
 
@@ -115,7 +117,9 @@ def test_operador_inativo_nao_transiciona_pedido(
     vinculo_ativo: bool,
     usuario_ativo: bool,
 ) -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     operador = _criar_operador(
         unidade,
@@ -139,7 +143,9 @@ def test_operador_inativo_nao_transiciona_pedido(
 
 @pytest.mark.django_db
 def test_autorizacao_revalida_no_banco_se_o_usuario_foi_desativado() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     operador_desatualizado = _criar_operador(
         unidade,
@@ -164,7 +170,9 @@ def test_autorizacao_revalida_no_banco_se_o_usuario_foi_desativado() -> None:
 
 @pytest.mark.django_db
 def test_operador_de_outra_unidade_nao_encontra_o_pedido() -> None:
-    unidade_bh = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade_bh = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     unidade_sp = Unidade.objects.create(nome="Belô Café SP", slug="sp")
     pedido_bh = _criar_pedido(unidade_bh, EstadoPedido.CONFIRMADO)
     operador_sp = _criar_operador(
@@ -186,7 +194,9 @@ def test_operador_de_outra_unidade_nao_encontra_o_pedido() -> None:
 
 @pytest.mark.django_db
 def test_confirmacao_manual_e_salto_de_estado_sao_bloqueados() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     gerente = _criar_operador(
         unidade,
         papel=PapelUsuarioUnidade.GERENTE_UNIDADE,
@@ -213,7 +223,9 @@ def test_confirmacao_manual_e_salto_de_estado_sao_bloqueados() -> None:
 
 @pytest.mark.django_db
 def test_repetir_transicao_revalida_estado_persistido_e_nao_duplica_evento() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     atendente = _criar_operador(unidade, papel=PapelUsuarioUnidade.ATENDENTE)
 
@@ -236,7 +248,9 @@ def test_repetir_transicao_revalida_estado_persistido_e_nao_duplica_evento() -> 
 
 @pytest.mark.django_db
 def test_cancelamento_de_pedido_criado_exige_gerente_e_motivo() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CRIADO)
     atendente = _criar_operador(unidade, papel=PapelUsuarioUnidade.ATENDENTE)
     gerente = _criar_operador(
@@ -278,7 +292,9 @@ def test_cancelamento_de_pedido_criado_exige_gerente_e_motivo() -> None:
 
 @pytest.mark.django_db
 def test_cancelamento_de_pedido_confirmado_aguarda_estorno_online() -> None:
-    unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh")
+    unidade = Unidade.objects.create(
+        nome="Belô Café BH", slug="bh", impressao_automatica=False
+    )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     administrador = _criar_operador(
         unidade,

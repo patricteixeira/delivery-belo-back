@@ -7,8 +7,14 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import ComandaImpressao, EstacaoImpressao, EstadoPedido, EventoPedido
-from .servicos import consultar_pedido_historico
+from .models import (
+    ComandaImpressao,
+    EstacaoImpressao,
+    EstadoPedido,
+    EventoPedido,
+    Pedido,
+)
+from .servicos import _alterar_estado_e_registrar_evento, consultar_pedido_historico
 
 PRAZO_RESERVA = timedelta(minutes=2)
 
@@ -18,10 +24,9 @@ class ImpressaoIndisponivel(ValueError):
 
 
 def enfileirar_comanda(pedido):
-    if pedido.unidade.impressao_automatica:
-        ComandaImpressao.objetos.por_unidade(pedido.unidade_id).get_or_create(
-            pedido=pedido, defaults={"unidade_id": pedido.unidade_id}
-        )
+    ComandaImpressao.objetos.por_unidade(pedido.unidade_id).get_or_create(
+        pedido=pedido, defaults={"unidade_id": pedido.unidade_id}
+    )
 
 
 def _ocupar_estacao(unidade, identificador):
@@ -53,7 +58,11 @@ def reservar_comanda(*, unidade, estacao):
     comanda = (
         ComandaImpressao.objetos.por_unidade(unidade)
         .select_for_update(of=("self",))
-        .filter(enviada_em__isnull=True, pedido__estado=EstadoPedido.EM_PREPARO)
+        .filter(
+            enviada_em__isnull=True,
+            pedido__estado=EstadoPedido.CONFIRMADO,
+            pedido__aceito_em__isnull=False,
+        )
         .filter(
             Q(reserva__isnull=True) | Q(reservada_ate__lte=agora) | Q(estacao=estacao)
         )
@@ -90,7 +99,8 @@ def autorizar_envio_comanda(*, unidade, comanda_id, estacao, reserva, ator):
             reserva=reserva,
             reservada_ate__gt=timezone.now(),
             enviada_em__isnull=True,
-            pedido__estado=EstadoPedido.EM_PREPARO,
+            pedido__estado=EstadoPedido.CONFIRMADO,
+            pedido__aceito_em__isnull=False,
         )
         .first()
     )
@@ -107,4 +117,43 @@ def autorizar_envio_comanda(*, unidade, comanda_id, estacao, reserva, ator):
         tipo="impressao_solicitada",
         de_estado=comanda.pedido.estado,
         para_estado=comanda.pedido.estado,
+    )
+
+
+@transaction.atomic
+def registrar_disparo_comanda(*, unidade, comanda_id, estacao, reserva, ator):
+    """Libera preparo após a estação disparar print; não confirma saída física."""
+    consulta = ComandaImpressao.objetos.por_unidade(unidade)
+    pedido_id = (
+        consulta.filter(pk=comanda_id).values_list("pedido_id", flat=True).first()
+    )
+    if pedido_id is None:
+        raise ImpressaoIndisponivel("Comanda não disponível nesta unidade.")
+    # A ordem das travas acompanha os outros comandos operacionais do pedido.
+    pedido = Pedido.objetos.por_unidade(unidade).select_for_update().get(pk=pedido_id)
+    comanda = consulta.select_for_update().get(pk=comanda_id)
+    if (
+        comanda.estacao != estacao
+        or comanda.reserva != reserva
+        or not comanda.enviada_em
+    ):
+        raise ImpressaoIndisponivel("O disparo não corresponde à comanda autorizada.")
+    if comanda.disparada_em:
+        return
+    if pedido.estado != EstadoPedido.CONFIRMADO or not pedido.aceito_em:
+        raise ImpressaoIndisponivel("O pedido não aguarda esta impressão.")
+    comanda.disparada_em = timezone.now()
+    comanda.save(update_fields=["disparada_em", "atualizado_em"])
+    EventoPedido.objects.create(
+        pedido=pedido,
+        ator=ator,
+        tipo="impressao_disparada",
+        de_estado=pedido.estado,
+        para_estado=pedido.estado,
+    )
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=EstadoPedido.EM_PREPARO,
+        ator=None,
+        tipo_evento="preparo_iniciado",
     )

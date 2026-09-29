@@ -9,6 +9,7 @@ from .serializadores import PedidoAdministrativoSerializer
 from .servicos_impressao import (
     ImpressaoIndisponivel,
     autorizar_envio_comanda,
+    registrar_disparo_comanda,
     reservar_comanda,
 )
 from .visoes import BaseAdministrativaPedidoView
@@ -60,3 +61,20 @@ class EnvioImpressaoView(BaseAdministrativaPedidoView):
         except ImpressaoIndisponivel as erro:
             raise ConflitoImpressao(str(erro)) from erro
         return Response({"solicitada": True})
+
+
+@method_decorator(never_cache, name="dispatch")
+class RegistroDisparoImpressaoView(BaseAdministrativaPedidoView):
+    def post(self, request, comanda_id, **_kwargs):
+        entrada = EnvioImpressaoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            registrar_disparo_comanda(
+                unidade=request.unidade_administrativa,
+                comanda_id=comanda_id,
+                ator=request.user,
+                **entrada.validated_data,
+            )
+        except ImpressaoIndisponivel as erro:
+            raise ConflitoImpressao(str(erro)) from erro
+        return Response({"registrada": True})
