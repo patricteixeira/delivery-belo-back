@@ -71,10 +71,11 @@ def enviar(cliente, reserva, estacao):
     )
 
 
-def test_pagamento_aprovado_vai_direto_ao_preparo_sem_operador(operacao):
+def test_pagamento_aprovado_aceita_mas_aguarda_impressao_antes_do_preparo(operacao):
     unidade, _, _ = operacao
     pedido, pagamento = pagar(unidade)
-    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert pedido.aceito_em is not None
     assert list(pedido.eventos.values_list("tipo", flat=True)) == [
         "pagamento_confirmado",
         "aceite_automatico",
@@ -82,6 +83,54 @@ def test_pagamento_aprovado_vai_direto_ao_preparo_sem_operador(operacao):
     assert pedido.eventos.get(tipo="aceite_automatico").ator is None
     aprovar_pagamento(pagamento.id)
     assert pedido.eventos.count() == 2
+
+
+def registrar_disparo(cliente, reserva, estacao):
+    return requisitar(
+        cliente,
+        "post",
+        f"/api/administracao/unidades/bh/impressao/{reserva['id']}/registrar-disparo/",
+        {"estacao": str(estacao), "reserva": reserva["reserva"]},
+    )
+
+
+def test_preparo_so_inicia_apos_disparo_da_impressao_e_registro_e_idempotente(operacao):
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 409
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert registrar_disparo(cliente, reserva, uuid4()).status_code == 409
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert list(pedido.eventos.values_list("tipo", flat=True)) == [
+        "pagamento_confirmado", "aceite_automatico", "impressao_solicitada",
+        "impressao_disparada", "preparo_iniciado",
+    ]
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    assert pedido.eventos.count() == 5
+
+
+def test_painel_nao_pula_impressao_pendente(operacao):
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    resposta = requisitar(cliente, "patch",
+        f"/api/administracao/unidades/bh/pedidos/{pedido.id}/estado/",
+        {"estado": "em_preparo"})
+    assert resposta.status_code == 409
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+
+
+def test_estacao_indisponivel_mantem_pedido_aceito_aguardando_impressao(operacao):
+    unidade, _, _ = operacao
+    pedido, _ = pagar(unidade)
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert pedido.aceito_em is not None
 
 
 def test_padrao_automatico_persistido_e_aceite_manual_configuravel(operacao):
