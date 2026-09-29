@@ -108,8 +108,11 @@ def test_preparo_so_inicia_apos_disparo_da_impressao_e_registro_e_idempotente(op
     pedido.refresh_from_db()
     assert pedido.estado == EstadoPedido.EM_PREPARO
     assert list(pedido.eventos.values_list("tipo", flat=True)) == [
-        "pagamento_confirmado", "aceite_automatico", "impressao_solicitada",
-        "impressao_disparada", "preparo_iniciado",
+        "pagamento_confirmado",
+        "aceite_automatico",
+        "impressao_solicitada",
+        "impressao_disparada",
+        "preparo_iniciado",
     ]
     assert registrar_disparo(cliente, reserva, estacao).status_code == 200
     assert pedido.eventos.count() == 5
@@ -118,9 +121,12 @@ def test_preparo_so_inicia_apos_disparo_da_impressao_e_registro_e_idempotente(op
 def test_painel_nao_pula_impressao_pendente(operacao):
     unidade, _, cliente = operacao
     pedido, _ = pagar(unidade)
-    resposta = requisitar(cliente, "patch",
+    resposta = requisitar(
+        cliente,
+        "patch",
         f"/api/administracao/unidades/bh/pedidos/{pedido.id}/estado/",
-        {"estado": "em_preparo"})
+        {"estado": "em_preparo"},
+    )
     assert resposta.status_code == 409
     pedido.refresh_from_db()
     assert pedido.estado == EstadoPedido.CONFIRMADO
