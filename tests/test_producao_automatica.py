@@ -153,13 +153,66 @@ def test_padrao_automatico_persistido_e_aceite_manual_configuravel(operacao):
     assert pedido.estado == EstadoPedido.CONFIRMADO
     estacao = uuid4()
     assert reservar(cliente, estacao).status_code == 204
+    aceite = requisitar(
+        cliente,
+        "post",
+        f"/api/administracao/unidades/bh/pedidos/{pedido.id}/aceitar/",
+        {},
+    )
+    assert aceite.status_code == 200
+    assert aceite.json()["estado"] == EstadoPedido.CONFIRMADO
+    assert aceite.json()["aceito_em"] is not None
+    reserva = reservar(cliente, estacao).json()
+    assert reserva["pedido"]["id"] == pedido.id
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert pedido.eventos.get(tipo="aceite_manual").ator == usuario
+
+
+def test_registro_tardio_nao_regride_pedido_pronto(operacao):
+    unidade, usuario, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    enviar(cliente, reserva, estacao)
+    registrar_disparo(cliente, reserva, estacao)
     transicionar_pedido(
         pedido_id=pedido.id,
         unidade=unidade,
-        para_estado=EstadoPedido.EM_PREPARO,
+        para_estado=EstadoPedido.PRONTO,
         ator=usuario,
     )
-    assert reservar(cliente, estacao).json()["pedido"]["id"] == pedido.id
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.PRONTO
+
+
+def test_disparo_de_pedido_cancelado_nao_inicia_preparo(operacao):
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    enviar(cliente, reserva, estacao)
+    pedido.estado = EstadoPedido.CANCELADO
+    pedido.save(update_fields=["estado"])
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 409
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.CANCELADO
+
+
+def test_aceite_sem_pagamento_e_bloqueado_e_repeticao_nao_duplica(operacao):
+    unidade, _, cliente = operacao
+    configurar(cliente, aceite_automatico=False)
+    pedido = criar_pedido_simples(unidade)
+    rota = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/aceitar/"
+    assert requisitar(cliente, "post", rota, {}).status_code == 409
+    pagamento = criar_pagamento(unidade, pedido)
+    aprovar_pagamento(pagamento.id)
+    assert requisitar(cliente, "post", rota, {}).status_code == 200
+    assert requisitar(cliente, "post", rota, {}).status_code == 200
+    assert pedido.eventos.filter(tipo="aceite_manual").count() == 1
 
 
 @pytest.mark.django_db(transaction=True)
