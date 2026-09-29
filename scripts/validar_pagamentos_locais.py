@@ -134,13 +134,13 @@ try:
     assert acompanhamento["estado"] == "confirmado", acompanhamento
     estacao = uuid.uuid4()
     comanda, _ = reservar_comanda(unidade=unidade, estacao=estacao)
-    comando = dict(
-        unidade=unidade,
-        comanda_id=comanda.id,
-        estacao=estacao,
-        reserva=comanda.reserva,
-        ator=ator,
-    )
+    comando = {
+        "unidade": unidade,
+        "comanda_id": comanda.id,
+        "estacao": estacao,
+        "reserva": comanda.reserva,
+        "ator": ator,
+    }
     autorizar_envio_comanda(**comando)
     pagamento.pedido.refresh_from_db()
     assert pagamento.pedido.estado == "confirmado"

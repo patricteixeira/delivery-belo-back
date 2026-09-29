@@ -381,3 +381,44 @@ def test_valores_invalidos_nao_mudam_o_padrao(operacao):
     _, _, cliente = operacao
     assert configurar(cliente, aceite_automatico="invalido").status_code == 400
     assert reservar(cliente, "invalido").status_code == 400
+
+
+def test_gestao_recupera_envio_interrompido_sem_liberar_preparo_antecipado(operacao):
+    from unittest.mock import patch
+
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    enviar(cliente, reserva, estacao)
+    rota = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/reenviar-comanda/"
+    assert requisitar(cliente, "post", rota, {}).status_code == 409
+    with patch(
+        "pedidos.servicos_impressao.timezone.now",
+        return_value=timezone.now() + timedelta(minutes=3),
+    ):
+        assert requisitar(cliente, "post", rota, {}).status_code == 200
+        assert registrar_disparo(cliente, reserva, estacao).status_code == 409
+        nova = reservar(cliente, estacao).json()
+        assert nova["reserva"] != reserva["reserva"]
+        pedido.refresh_from_db()
+        assert pedido.estado == EstadoPedido.CONFIRMADO
+        assert enviar(cliente, nova, estacao).status_code == 200
+        assert registrar_disparo(cliente, nova, estacao).status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+
+
+def test_atendente_nao_rearma_impressao(operacao):
+    unidade, _, _ = operacao
+    pedido, _ = pagar(unidade)
+    cliente = Client()
+    cliente.force_login(_criar_operador(unidade))
+    assert (
+        cliente.post(
+            f"/api/administracao/unidades/bh/pedidos/{pedido.id}/reenviar-comanda/",
+            {},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
