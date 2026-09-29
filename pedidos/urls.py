@@ -6,8 +6,17 @@ from .visoes import (
     FilaPedidosAdministrativaView,
     HistoricoPedidosAdministrativoView,
 )
+from .visoes_impressao import EnvioImpressaoView, ReservaImpressaoView
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/impressao/reservar/",
+        ReservaImpressaoView.as_view(),
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/impressao/<int:comanda_id>/enviar/",
+        EnvioImpressaoView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/pedidos/historico/",
         HistoricoPedidosAdministrativoView.as_view(),

@@ -170,7 +170,7 @@ def test_aprovar_pagamento_confirma_o_pedido_e_carimba_a_data() -> None:
 
     assert aprovado.estado == EstadoPagamento.APROVADO
     assert aprovado.aprovado_em is not None
-    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert pedido.estado == EstadoPedido.EM_PREPARO
 
 
 @pytest.mark.django_db

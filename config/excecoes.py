@@ -27,6 +27,11 @@ class RecursoEmUsoApi(APIException):
     default_code = "recurso_em_uso"
 
 
+class ConflitoImpressao(APIException):
+    status_code = 409
+    default_code = "impressao_indisponivel"
+
+
 def tratar_excecao_api(excecao, contexto):
     resposta = exception_handler(excecao, contexto)
     if resposta is None:
@@ -63,6 +68,8 @@ def _traduzir_excecao(excecao, status_http: int) -> tuple[str, str]:
         return "TRANSICAO_INVALIDA", "Transição de estado não permitida."
     if isinstance(excecao, RecursoEmUsoApi):
         return "RECURSO_EM_USO", "O recurso está em uso e não pode ser removido."
+    if isinstance(excecao, ConflitoImpressao):
+        return "IMPRESSAO_INDISPONIVEL", str(excecao.detail)
     if isinstance(excecao, NotAuthenticated):
         return "NAO_AUTENTICADO", "Autenticação necessária."
     if isinstance(excecao, Throttled):

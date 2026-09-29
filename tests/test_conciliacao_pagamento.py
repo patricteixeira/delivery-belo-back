@@ -36,6 +36,8 @@ def criar_pedido(unidade: Unidade, total: str = "50.00") -> Pedido:
 @pytest.mark.django_db
 def test_confirmar_pagamento_leva_o_pedido_de_criado_a_confirmado() -> None:
     unidade = criar_unidade("bh-conf")
+    unidade.aceite_automatico = False
+    unidade.save(update_fields=["aceite_automatico"])
     pedido = criar_pedido(unidade)
 
     confirmado = confirmar_pagamento(

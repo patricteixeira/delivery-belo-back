@@ -22,6 +22,28 @@ class EstadoPedido(models.TextChoices):
     CANCELADO = "cancelado", "Cancelado"
 
 
+class EstacaoImpressao(ModeloComEscopoDeUnidade):
+    identificador = models.UUIDField()
+    vence_em = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["unidade"], name="estacao_impressao_por_unidade"
+            )
+        ]
+
+
+class ComandaImpressao(ModeloComEscopoDeUnidade):
+    pedido = models.OneToOneField(
+        "Pedido", on_delete=models.PROTECT, related_name="comanda_automatica"
+    )
+    reserva = models.UUIDField(null=True)
+    estacao = models.UUIDField(null=True)
+    reservada_ate = models.DateTimeField(null=True)
+    enviada_em = models.DateTimeField(null=True)
+
+
 class TipoEntrega(models.TextChoices):
     RETIRADA = "retirada", "Retirada"
     ENTREGA = "entrega", "Entrega"

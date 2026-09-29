@@ -202,6 +202,8 @@ def test_auditoria_de_pedido_e_link_nao_armazena_credenciais(equipe):
     from tests.test_pagamentos import criar_pedido_simples
 
     unidade, gerente, dona = equipe
+    unidade.aceite_automatico = False
+    unidade.save(update_fields=["aceite_automatico"])
     pedido = criar_pedido_simples(unidade)
     aprovar_pagamento(criar_cobranca_pix(pedido).id)
     csrf = _obter_token_csrf(gerente)

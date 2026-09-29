@@ -21,6 +21,7 @@ class AuditoriaAdministrativaMiddleware:
             request.method not in ("POST", "PUT", "PATCH", "DELETE")
             or not request.path.startswith(prefixo)
             or not request.user.is_authenticated
+            or request.path.startswith(f"{prefixo}impressao/")
         ):
             return self.get_response(request)
         with transaction.atomic():
