@@ -96,14 +96,53 @@ def test_padrao_automatico_persistido_e_aceite_manual_configuravel(operacao):
     assert unidade.aceite_automatico is False
     pedido, _ = pagar(unidade)
     assert pedido.estado == EstadoPedido.CONFIRMADO
-    assert reservar(cliente, uuid4()).status_code == 204
+    estacao = uuid4()
+    assert reservar(cliente, estacao).status_code == 204
     transicionar_pedido(
         pedido_id=pedido.id,
         unidade=unidade,
         para_estado=EstadoPedido.EM_PREPARO,
         ator=usuario,
     )
-    assert reservar(cliente, uuid4()).json()["pedido"]["id"] == pedido.id
+    assert reservar(cliente, estacao).json()["pedido"]["id"] == pedido.id
+
+
+@pytest.mark.django_db(transaction=True)
+def test_duas_estacoes_simultaneas_nao_recebem_duas_vias(operacao):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+
+    unidade, _, cliente = operacao
+    pagar(unidade)
+    barreira = Barrier(2)
+
+    def disputar():
+        close_old_connections()
+        concorrente = Client(enforce_csrf_checks=True)
+        concorrente.cookies = cliente.cookies.copy()
+        try:
+            barreira.wait(timeout=10)
+            return reservar(concorrente, uuid4()).status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        respostas = list(executor.map(lambda _: disputar(), range(2)))
+    assert sorted(respostas) == [200, 409]
+
+
+def test_comanda_nao_inicia_preparo_de_pedido_ja_pronto(operacao):
+    unidade, ator, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    transicionar_pedido(
+        pedido_id=pedido.id, unidade=unidade, para_estado=EstadoPedido.PRONTO, ator=ator
+    )
+    assert enviar(cliente, reserva, estacao).status_code == 409
+    assert reservar(cliente, estacao).status_code == 204
 
 
 def test_configuracao_reconsultada_na_confirmacao_e_nao_no_checkout(operacao):
