@@ -1,8 +1,9 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
-from rest_framework.exceptions import APIException
 from rest_framework.response import Response
+
+from config.excecoes import ConflitoImpressao
 
 from .serializadores import PedidoAdministrativoSerializer
 from .servicos_impressao import (
@@ -19,11 +20,6 @@ class ReservaImpressaoSerializer(serializers.Serializer):
 
 class EnvioImpressaoSerializer(ReservaImpressaoSerializer):
     reserva = serializers.UUIDField()
-
-
-class ConflitoImpressao(APIException):
-    status_code = 409
-    default_code = "IMPRESSAO_INDISPONIVEL"
 
 
 @method_decorator(never_cache, name="dispatch")
