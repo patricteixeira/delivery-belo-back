@@ -92,7 +92,7 @@ def test_simulacao_confirma_pedido_e_pagamento_uma_unica_vez(compra_bh, settings
     assert Pagamento.objetos.por_unidade(unidade).get().aprovado_em is None
     primeira = cliente.post(url, {}, format="json")
     assert primeira.status_code == 200
-    assert primeira.json()["estado"] == "em_preparo"
+    assert primeira.json()["estado"] == "confirmado"
     assert primeira.json()["pagamento"]["estado"] == "aprovado"
     pagamento = Pagamento.objetos.por_unidade(unidade).get()
     assert pagamento.aprovado_em is not None
