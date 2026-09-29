@@ -195,7 +195,8 @@ def reenviar_comanda(*, unidade, pedido_id, ator):
         )
     if comanda.reservada_ate > timezone.now():
         raise ImpressaoIndisponivel(
-            "A estação ainda pode estar imprimindo. Aguarde dois minutos e confira a Epson antes de reenviar."
+            "A estação ainda pode estar imprimindo. Aguarde dois minutos "
+            "e confira a Epson antes de reenviar."
         )
     comanda.reserva = None
     comanda.estacao = None

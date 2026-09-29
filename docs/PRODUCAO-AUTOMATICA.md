@@ -1,39 +1,56 @@
-# Aceite e impressão automáticos
+# Aceite, impressão e preparo
 
-Solicitado em 28/09/2026. `Unidade.aceite_automatico` e `impressao_automatica` começam
-como `True`, inclusive nas unidades existentes após a migração. Somente pagamento
-confirmado libera o preparo. A configuração vigente é consultada no servidor; não
-depende de painel aberto. Confirmação e aceite automático têm eventos separados, sem
-atribuir a uma pessoa uma ação automática. Repetições da conciliação são idempotentes.
+Sequência padrão, corrigida conforme pedido de 29/09/2026:
+**pagamento aprovado → aceite automático → impressão automática → preparo**.
+`aceite_automatico` e `impressao_automatica` começam habilitados por unidade.
+
+O pagamento confirma o pedido. O aceite registra `Pedido.aceito_em`, o evento
+`aceite_automatico` e uma única `ComandaImpressao`, na mesma transação. O estado
+permanece `confirmado` até o disparo da impressão. Sem estação, ele aguarda a comanda.
+Repetir a conciliação não duplica aceite ou impressão. Nenhum pedido não pago é aceito.
 
 `GET/PATCH /api/administracao/unidades/{unidade}/configuracao-producao/` expõe os dois
-booleanos. Atendentes consultam; gerente/administrador alteram. Sessão, CSRF, vínculo
-ativo e isolamento por unidade são obrigatórios. Mudanças de BH possuem auditoria
-antes/depois. Configurações valem para confirmações futuras; não reprocessam o passado.
+booleanos. Atendentes consultam; gerente/administração alteram. Sessão, CSRF, vínculo
+ativo e isolamento são obrigatórios. Configuração e comandos de BH têm auditoria.
+Alterações valem para próximos aceites; não reprocessam pedidos antigos.
 
-Com aceite manual, pagamento termina em `confirmado`, e o operador faz a transição a
-`em_preparo`. Nos dois modos, iniciar preparo cria uma única `ComandaImpressao`, se
-a impressão automática estiver habilitada. Dados vêm dos snapshots do pedido.
+Com aceite manual, `POST .../pedidos/{id}/aceitar/` registra `aceite_manual` e
+encaminha a comanda. Ele também aguarda impressão antes do preparo. Repetir o aceite
+pendente não duplica eventos. `PATCH .../estado/` não pode pular a comanda pendente.
+Se a gestão desligar impressão automática antes do aceite, o preparo inicia após o
+aceite, sem impressão: é uma opção explícita, fora do padrão solicitado. Desligar a
+opção depois do aceite não libera uma comanda que já estava pendente.
 
-## Fila da Epson
+## Protocolo da estação
 
-- `POST /api/administracao/unidades/{unidade}/impressao/reservar/`: `{estacao: UUID}`.
-  Resposta 200 com `id`, `reserva` e `pedido`; 204 quando não há comanda. Uma estação
-  por unidade, reservada por dois minutos e renovada a cada consulta. Concorrente: 409.
-- `POST /api/administracao/unidades/{unidade}/impressao/{id}/enviar/`:
-  `{estacao: UUID, reserva: UUID}`. Consome a autorização uma vez e registra o evento
-  `impressao_solicitada`. Repetição, outra estação, reserva vencida ou pedido que deixou
-  o preparo: 409. A consulta e o envio são transacionais e usam travas no PostgreSQL.
-- Reserva abandonada pode ser recuperada. Comanda com autorização já consumida não é
-  reenviada automaticamente após recarregar ou reiniciar o serviço. Falha ambígua exige
-  conferir papel/spooler antes da reimpressão manual, pois o navegador não comprova
-  saída física. Polling vazio não gera registros administrativos de alteração.
+Prefixo: `/api/administracao/unidades/{unidade}`. Todos os comandos exigem sessão e CSRF.
 
-Migrações: `unidades/0005_unidade_aceite_automatico_and_more` e
-`pedidos/0005_comandaimpressao_estacaoimpressao`. Não criam comandas retroativas.
-Na cozinha, usar `/administracao/bh/cozinha` em Chrome dedicado com `--kiosk-printing`,
-driver Epson e destino de 80 mm. Ver [runbook do frontend](../../belocafe-frontend/docs/IMPRESSAO.md).
+1. `POST .../impressao/reservar/`, `{estacao: UUID}`: 200 com `id`, `reserva` e snapshot
+   do pedido aceito; 204 sem comanda. Uma estação por unidade, com reserva renovável
+   de dois minutos. Outra estação recebe 409. Reserva não consumida pode ser recuperada.
+2. `POST .../impressao/{id}/enviar/`, `{estacao, reserva}`: consome a autorização uma
+   vez e registra `impressao_solicitada`. O pedido continua confirmado. Reserva
+   inválida/vencida, envio repetido ou pedido que não aguarda impressão recebem 409.
+3. A estação chama `window.print()` automaticamente, no perfil Chrome silencioso.
+4. Depois de o comando retornar, `POST .../impressao/{id}/registrar-disparo/`,
+   `{estacao, reserva}`, grava `disparada_em`, `impressao_disparada` e `preparo_iniciado`.
+   Só então o estado muda para `em_preparo`. Repetir esse registro é seguro, inclusive
+   após a reserva vencer ou o pedido ficar pronto. Não regride estado nem imprime novamente.
 
-TDD: a suíte inicial manteve os 395 testes existentes e falhou nos 12 comportamentos
-novos. Cobertura posterior inclui os dois modos, configuração atualizada no pagamento,
-concorrência real entre estações, idempotência, CSRF/permissões, expiração e auditoria.
+Travas PostgreSQL protegem autorização, pedido e registro. Um recibo com outra estação
+ou reserva não libera preparo. Pedido cancelado antes do registro continua cancelado.
+O navegador conserva somente os identificadores de registros pendentes em sessionStorage;
+se a conexão cair depois de print, repete o registro, sem repetir a impressão.
+
+Se a autorização foi consumida mas o disparo não ocorreu, a gestão confere Epson e
+spooler e usa `POST .../pedidos/{id}/reenviar-comanda/`. Só é permitido após vencer a
+reserva de dois minutos, com impressão automática ativa e pedido ainda aguardando.
+Invalida a reserva anterior, registra `impressao_reagendada` e recoloca a comanda na
+fila. Não libera preparo por si só. Atendente não pode rearmar esse envio.
+
+O registro confirma **disparo**, não saída física do papel. Chrome comum pode exibir
+diálogo; para nenhuma interação por pedido, preparar uma vez driver Epson, bobina de
+80 mm e perfil `--kiosk-printing`. Ver [instalação e recuperação](../../belocafe-frontend/docs/IMPRESSAO.md).
+
+Migrações: unidades/0005 e pedidos/0005–0006. Não criam comandas retroativas. A correção
+teve testes vermelhos de sequência, aceite manual e recuperação antes do código.
