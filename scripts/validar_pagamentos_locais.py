@@ -36,7 +36,7 @@ from pagamentos.tarefas import (
     expirar_pagamentos_pendentes,
     processar_evento_pagamento,
 )
-from pedidos.models import Pedido, SequenciaPedido
+from pedidos.models import ComandaImpressao, EstacaoImpressao, Pedido, SequenciaPedido
 from pedidos.servicos import transicionar_pedido
 from unidades.models import Unidade, VinculoUsuarioUnidade
 
@@ -126,11 +126,11 @@ try:
     status, acompanhamento = requisitar(
         "/api/pedidos/" + criacao["codigo_publico"] + "/"
     )
-    assert acompanhamento["estado"] == "confirmado", acompanhamento
+    assert acompanhamento["estado"] == "em_preparo", acompanhamento
     assert pagamento.pedido.eventos.filter(tipo="pagamento_confirmado").count() == 1
     print("HTTP_CHECKOUT_WEBHOOK_DUPLICADO_WORKER_CONFIRMACAO=OK", flush=True)
 
-    for estado in ("em_preparo", "pronto", "concluido"):
+    for estado in ("pronto", "concluido"):
         transicionar_pedido(
             pedido_id=pagamento.pedido_id,
             unidade=unidade,
@@ -195,6 +195,8 @@ finally:
         for identificador in identificadores:
             TarefaMorta.objects.filter(payload__args__0=identificador).delete()
         Pagamento.objetos.por_unidade(unidade).delete()
+        ComandaImpressao.objetos.por_unidade(unidade).delete()
+        EstacaoImpressao.objetos.por_unidade(unidade).delete()
         Pedido.objetos.por_unidade(unidade).delete()
         CobrancaFalsa.objects.filter(identificador_gateway__in=identificadores).delete()
         Produto.objetos.por_unidade(unidade).delete()

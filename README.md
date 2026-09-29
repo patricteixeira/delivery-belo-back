@@ -351,6 +351,7 @@ dos contêineres da aplicação. Operação e testes de privilégios estão em
 | [`docs/API-CARDAPIO-ADMINISTRATIVO.md`](docs/API-CARDAPIO-ADMINISTRATIVO.md) | leitura integral e CRUD do cardápio no painel |
 | [`docs/DOMINIO-PEDIDOS.md`](docs/DOMINIO-PEDIDOS.md) | serviço transacional e invariantes dos pedidos |
 | [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md) | contrato Pix local, conciliação, webhook, tarefas e bloqueio de produção |
+| [`docs/PRODUCAO-AUTOMATICA.md`](docs/PRODUCAO-AUTOMATICA.md) | preparo automático, aceite manual configurável e fila durável da cozinha |
 | [`docs/DESENVOLVIMENTO.md`](docs/DESENVOLVIMENTO.md) | fluxo local, TDD, migrações e qualidade |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | desenho original recebido; contém fases futuras |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | requisitos de segurança e itens futuros |
