@@ -1,0 +1,234 @@
+import json
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+from django.conf import settings
+from django.test import Client
+from django.utils import timezone
+
+from pagamentos.servicos import aprovar_pagamento
+from pedidos.models import EstadoPedido
+from pedidos.servicos import transicionar_pedido
+from tests.test_api_pedidos_administrativos import _criar_operador
+from tests.test_pagamentos import criar_pagamento, criar_pedido_simples, criar_unidade
+from unidades.models import PapelUsuarioUnidade
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def operacao():
+    unidade = criar_unidade("bh")
+    usuario = _criar_operador(unidade, papel=PapelUsuarioUnidade.ADMIN_GERAL)
+    cliente = Client(enforce_csrf_checks=True)
+    cliente.force_login(usuario)
+    cliente.get("/api/autenticacao/csrf/")
+    return unidade, usuario, cliente
+
+
+def requisitar(cliente, metodo, caminho, dados):
+    return getattr(cliente, metodo)(
+        caminho,
+        data=json.dumps(dados),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=cliente.cookies[settings.CSRF_COOKIE_NAME].value,
+    )
+
+
+def configurar(cliente, **alteracoes):
+    return requisitar(
+        cliente,
+        "patch",
+        "/api/administracao/unidades/bh/configuracao-producao/",
+        alteracoes,
+    )
+
+
+def pagar(unidade):
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_pagamento(unidade, pedido)
+    aprovar_pagamento(pagamento.id)
+    pedido.refresh_from_db()
+    return pedido, pagamento
+
+
+def reservar(cliente, estacao):
+    return requisitar(
+        cliente,
+        "post",
+        "/api/administracao/unidades/bh/impressao/reservar/",
+        {"estacao": str(estacao)},
+    )
+
+
+def enviar(cliente, reserva, estacao):
+    return requisitar(
+        cliente,
+        "post",
+        f"/api/administracao/unidades/bh/impressao/{reserva['id']}/enviar/",
+        {"estacao": str(estacao), "reserva": reserva["reserva"]},
+    )
+
+
+def test_pagamento_aprovado_vai_direto_ao_preparo_sem_operador(operacao):
+    unidade, _, _ = operacao
+    pedido, pagamento = pagar(unidade)
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert list(pedido.eventos.values_list("tipo", flat=True)) == [
+        "pagamento_confirmado",
+        "aceite_automatico",
+    ]
+    assert pedido.eventos.get(tipo="aceite_automatico").ator is None
+    aprovar_pagamento(pagamento.id)
+    assert pedido.eventos.count() == 2
+
+
+def test_padrao_automatico_persistido_e_aceite_manual_configuravel(operacao):
+    unidade, usuario, cliente = operacao
+    rota = "/api/administracao/unidades/bh/configuracao-producao/"
+    assert cliente.get(rota).json() == {
+        "aceite_automatico": True,
+        "impressao_automatica": True,
+    }
+    assert configurar(cliente, aceite_automatico=False).status_code == 200
+    unidade.refresh_from_db()
+    assert unidade.aceite_automatico is False
+    pedido, _ = pagar(unidade)
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert reservar(cliente, uuid4()).status_code == 204
+    transicionar_pedido(
+        pedido_id=pedido.id,
+        unidade=unidade,
+        para_estado=EstadoPedido.EM_PREPARO,
+        ator=usuario,
+    )
+    assert reservar(cliente, uuid4()).json()["pedido"]["id"] == pedido.id
+
+
+def test_configuracao_reconsultada_na_confirmacao_e_nao_no_checkout(operacao):
+    unidade, _, cliente = operacao
+    pedido = criar_pedido_simples(unidade)
+    pagamento = criar_pagamento(unidade, pedido)
+    assert configurar(cliente, aceite_automatico=False).status_code == 200
+    aprovar_pagamento(pagamento.id)
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+
+
+def test_pedido_sem_pagamento_nao_tem_comanda(operacao):
+    unidade, _, cliente = operacao
+    criar_pedido_simples(unidade)
+    assert reservar(cliente, uuid4()).status_code == 204
+
+
+def test_comanda_reservada_nao_e_entregue_a_outra_estacao(operacao):
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    resposta = reservar(cliente, estacao)
+    assert resposta.status_code == 200
+    reserva = resposta.json()
+    assert reserva["pedido"]["id"] == pedido.id
+    assert reserva["pedido"]["estado"] == EstadoPedido.EM_PREPARO
+    assert reservar(cliente, uuid4()).status_code == 409
+    assert reservar(cliente, estacao).json()["reserva"] == reserva["reserva"]
+    assert enviar(cliente, reserva, uuid4()).status_code == 409
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    assert enviar(cliente, reserva, estacao).status_code == 409
+    assert reservar(cliente, estacao).status_code == 204
+
+
+def test_repeticao_do_webhook_nao_enfileira_outra_via(operacao):
+    unidade, _, cliente = operacao
+    _, pagamento = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    aprovar_pagamento(pagamento.id)
+    assert reservar(cliente, estacao).status_code == 204
+
+
+def test_reserva_abandonada_e_recuperavel_sem_reenviar_comanda_enviada(operacao):
+    unidade, _, cliente = operacao
+    pagar(unidade)
+    instante = timezone.now()
+    from unittest.mock import patch
+
+    with patch("pedidos.servicos_impressao.timezone.now", return_value=instante):
+        primeira = reservar(cliente, uuid4())
+    assert primeira.status_code == 200
+    estacao = uuid4()
+    with patch(
+        "pedidos.servicos_impressao.timezone.now",
+        return_value=instante + timedelta(minutes=3),
+    ):
+        recuperada = reservar(cliente, estacao)
+        assert recuperada.status_code == 200
+        assert recuperada.json()["reserva"] != primeira.json()["reserva"]
+        assert enviar(cliente, recuperada.json(), estacao).status_code == 200
+    with patch(
+        "pedidos.servicos_impressao.timezone.now",
+        return_value=instante + timedelta(minutes=6),
+    ):
+        assert reservar(cliente, uuid4()).status_code == 204
+
+
+def test_desligar_impressao_nao_bloqueia_o_preparo(operacao):
+    unidade, _, cliente = operacao
+    assert configurar(cliente, impressao_automatica=False).status_code == 200
+    pedido, _ = pagar(unidade)
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert reservar(cliente, uuid4()).status_code == 204
+
+
+def test_atendente_le_configuracao_mas_nao_pode_alterar(operacao):
+    unidade, _, _ = operacao
+    cliente = Client()
+    cliente.force_login(_criar_operador(unidade))
+    rota = "/api/administracao/unidades/bh/configuracao-producao/"
+    assert cliente.get(rota).status_code == 200
+    assert (
+        cliente.patch(
+            rota, data={"aceite_automatico": False}, content_type="application/json"
+        ).status_code
+        == 403
+    )
+
+
+def test_configuracao_producao_tem_auditoria(operacao):
+    _, usuario, cliente = operacao
+    assert configurar(cliente, aceite_automatico=False).status_code == 200
+    from auditoria.models import EventoAuditoria
+
+    evento = EventoAuditoria.objetos.por_unidade("bh").get(
+        recurso="configuracao-producao"
+    )
+    assert evento.usuario == usuario
+    assert evento.antes["aceite_automatico"] is True
+    assert evento.depois["aceite_automatico"] is False
+
+
+def test_impressao_exige_csrf_sessao_e_unidade_correta(operacao):
+    unidade, _, cliente = operacao
+    pagar(unidade)
+    rota = "/api/administracao/unidades/bh/impressao/reservar/"
+    assert Client().post(rota).status_code == 401
+    assert (
+        cliente.post(
+            rota, data={"estacao": str(uuid4())}, content_type="application/json"
+        ).status_code
+        == 403
+    )
+    assert (
+        requisitar(
+            cliente, "post", rota.replace("/bh/", "/sp/"), {"estacao": str(uuid4())}
+        ).status_code
+        == 404
+    )
+
+
+def test_valores_invalidos_nao_mudam_o_padrao(operacao):
+    _, _, cliente = operacao
+    assert configurar(cliente, aceite_automatico="invalido").status_code == 400
+    assert reservar(cliente, "invalido").status_code == 400
