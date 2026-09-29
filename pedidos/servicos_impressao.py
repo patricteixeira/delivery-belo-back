@@ -14,7 +14,12 @@ from .models import (
     EventoPedido,
     Pedido,
 )
-from .servicos import _alterar_estado_e_registrar_evento, consultar_pedido_historico
+from .servicos import (
+    PAPEIS_QUE_CANCELAM,
+    _alterar_estado_e_registrar_evento,
+    _validar_permissao_operacional,
+    consultar_pedido_historico,
+)
 
 PRAZO_RESERVA = timedelta(minutes=2)
 
@@ -157,3 +162,59 @@ def registrar_disparo_comanda(*, unidade, comanda_id, estacao, reserva, ator):
         ator=None,
         tipo_evento="preparo_iniciado",
     )
+
+
+@transaction.atomic
+def reenviar_comanda(*, unidade, pedido_id, ator):
+    """Recuperação deliberada pela gestão após conferir papel e spooler."""
+    _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
+    pedido = (
+        Pedido.objetos.por_unidade(unidade)
+        .select_for_update()
+        .filter(pk=pedido_id)
+        .first()
+    )
+    comanda = (
+        ComandaImpressao.objetos.por_unidade(unidade)
+        .select_for_update()
+        .filter(pedido_id=pedido_id)
+        .first()
+    )
+    unidade.refresh_from_db(fields=["impressao_automatica"])
+    if (
+        pedido is None
+        or pedido.estado != EstadoPedido.CONFIRMADO
+        or not pedido.aceito_em
+        or comanda is None
+        or comanda.disparada_em
+        or not comanda.enviada_em
+        or not unidade.impressao_automatica
+    ):
+        raise ImpressaoIndisponivel(
+            "Este pedido não possui envio interrompido para recuperar."
+        )
+    if comanda.reservada_ate > timezone.now():
+        raise ImpressaoIndisponivel(
+            "A estação ainda pode estar imprimindo. Aguarde dois minutos e confira a Epson antes de reenviar."
+        )
+    comanda.reserva = None
+    comanda.estacao = None
+    comanda.reservada_ate = None
+    comanda.enviada_em = None
+    comanda.save(
+        update_fields=[
+            "reserva",
+            "estacao",
+            "reservada_ate",
+            "enviada_em",
+            "atualizado_em",
+        ]
+    )
+    EventoPedido.objects.create(
+        pedido=pedido,
+        ator=ator,
+        tipo="impressao_reagendada",
+        de_estado=pedido.estado,
+        para_estado=pedido.estado,
+    )
+    return pedido

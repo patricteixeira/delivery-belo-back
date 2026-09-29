@@ -9,11 +9,16 @@ from .visoes import (
 )
 from .visoes_impressao import (
     EnvioImpressaoView,
+    ReenvioComandaView,
     RegistroDisparoImpressaoView,
     ReservaImpressaoView,
 )
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/reenviar-comanda/",
+        ReenvioComandaView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/aceitar/",
         AceitePedidoAdministrativoView.as_view(),
