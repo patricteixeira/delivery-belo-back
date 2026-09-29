@@ -38,6 +38,11 @@ from pagamentos.tarefas import (
 )
 from pedidos.models import ComandaImpressao, EstacaoImpressao, Pedido, SequenciaPedido
 from pedidos.servicos import transicionar_pedido
+from pedidos.servicos_impressao import (
+    autorizar_envio_comanda,
+    registrar_disparo_comanda,
+    reservar_comanda,
+)
 from unidades.models import Unidade, VinculoUsuarioUnidade
 
 if not settings.PERMITIR_GATEWAY_PIX_FALSO:
@@ -126,7 +131,23 @@ try:
     status, acompanhamento = requisitar(
         "/api/pedidos/" + criacao["codigo_publico"] + "/"
     )
-    assert acompanhamento["estado"] == "em_preparo", acompanhamento
+    assert acompanhamento["estado"] == "confirmado", acompanhamento
+    estacao = uuid.uuid4()
+    comanda, _ = reservar_comanda(unidade=unidade, estacao=estacao)
+    comando = {
+        "unidade": unidade,
+        "comanda_id": comanda.id,
+        "estacao": estacao,
+        "reserva": comanda.reserva,
+        "ator": ator,
+    }
+    autorizar_envio_comanda(**comando)
+    pagamento.pedido.refresh_from_db()
+    assert pagamento.pedido.estado == "confirmado"
+    registrar_disparo_comanda(**comando)
+    pagamento.pedido.refresh_from_db()
+    assert pagamento.pedido.estado == "em_preparo"
+    print("SEQUENCIA_ACEITE_IMPRESSAO_SIMULADA_PREPARO=OK", flush=True)
     assert pagamento.pedido.eventos.filter(tipo="pagamento_confirmado").count() == 1
     print("HTTP_CHECKOUT_WEBHOOK_DUPLICADO_WORKER_CONFIRMACAO=OK", flush=True)
 

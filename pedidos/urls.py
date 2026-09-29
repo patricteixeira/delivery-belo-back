@@ -1,14 +1,32 @@
 from django.urls import path
 
 from .visoes import (
+    AceitePedidoAdministrativoView,
     DetalhePedidoHistoricoView,
     EstadoPedidoAdministrativoView,
     FilaPedidosAdministrativaView,
     HistoricoPedidosAdministrativoView,
 )
-from .visoes_impressao import EnvioImpressaoView, ReservaImpressaoView
+from .visoes_impressao import (
+    EnvioImpressaoView,
+    ReenvioComandaView,
+    RegistroDisparoImpressaoView,
+    ReservaImpressaoView,
+)
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/reenviar-comanda/",
+        ReenvioComandaView.as_view(),
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/aceitar/",
+        AceitePedidoAdministrativoView.as_view(),
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/impressao/<int:comanda_id>/registrar-disparo/",
+        RegistroDisparoImpressaoView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/impressao/reservar/",
         ReservaImpressaoView.as_view(),

@@ -56,6 +56,8 @@ class AuditoriaAdministrativaMiddleware:
             }[request.method]
             if partes[-1] == "link-cliente":
                 acao = "emissao_link"
+            elif partes[-1] in ("aceitar", "reenviar-comanda"):
+                acao = "alteracao"
             elif partes[-1] == "foto":
                 acao = (
                     "remocao_foto" if request.method == "DELETE" else "alteracao_foto"

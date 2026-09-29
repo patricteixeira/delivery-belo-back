@@ -41,7 +41,7 @@ def test_evento_reconsulta_gateway_e_confirma_uma_vez(pagamento):
     pagamento.refresh_from_db()
     pagamento.pedido.refresh_from_db()
     assert pagamento.estado == EstadoPagamento.APROVADO
-    assert pagamento.pedido.estado == EstadoPedido.EM_PREPARO
+    assert pagamento.pedido.estado == EstadoPedido.CONFIRMADO
     assert EventoPedido.objects.filter(tipo="pagamento_confirmado").count() == 1
 
 
@@ -92,7 +92,7 @@ def test_expiracao_consulta_gateway_antes_de_cancelar_pago(pagamento):
     expirar_pagamentos_pendentes.apply().get()
 
     pagamento.pedido.refresh_from_db()
-    assert pagamento.pedido.estado == EstadoPedido.EM_PREPARO
+    assert pagamento.pedido.estado == EstadoPedido.CONFIRMADO
     assert not EventoPedido.objects.filter(tipo="pagamento_expirado").exists()
 
 

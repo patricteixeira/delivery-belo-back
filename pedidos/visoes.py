@@ -26,6 +26,7 @@ from .servicos import (
     PeriodoHistoricoInvalido,
     PermissaoOperacionalNegada,
     TransicaoPedidoInvalida,
+    aceitar_pedido,
     alterar_estado_pedido,
     consultar_fila_pedidos,
     consultar_historico_pedidos,
@@ -36,6 +37,24 @@ from .servicos import (
 class BaseAdministrativaPedidoView(APIView):
     authentication_classes = (AutenticacaoSessao,)
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+
+
+@method_decorator(never_cache, name="dispatch")
+class AceitePedidoAdministrativoView(BaseAdministrativaPedidoView):
+    def post(self, request, pedido_id, **_kwargs):
+        try:
+            pedido = aceitar_pedido(
+                pedido_id=pedido_id,
+                unidade=request.unidade_administrativa,
+                ator=request.user,
+            )
+        except PedidoOperacionalNaoEncontrado as erro:
+            raise NotFound from erro
+        except PermissaoOperacionalNegada as erro:
+            raise PermissionDenied from erro
+        except TransicaoPedidoInvalida as erro:
+            raise TransicaoPedidoInvalidaApi from erro
+        return Response(PedidoAdministrativoSerializer(pedido).data)
 
 
 @method_decorator(never_cache, name="dispatch")
