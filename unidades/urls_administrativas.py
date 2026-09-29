@@ -2,10 +2,15 @@ from django.urls import path
 
 from .visoes import (
     ConfiguracaoEntregaAdministrativaView,
+    ConfiguracaoProducaoView,
     PerfilPublicoAdministrativoView,
 )
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/configuracao-producao/",
+        ConfiguracaoProducaoView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/configuracao-entrega/",
         ConfiguracaoEntregaAdministrativaView.as_view(),

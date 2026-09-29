@@ -1,7 +1,7 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -14,6 +14,7 @@ from .models import Unidade
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     ConfiguracaoEntregaAdministrativaSerializer,
+    ConfiguracaoProducaoSerializer,
     InformacoesPublicasUnidadeSerializer,
     PerfilPublicoAdministrativoSerializer,
     UnidadePublicaResumoSerializer,
@@ -22,11 +23,37 @@ from .servicos import (
     PAPEIS_GESTAO_UNIDADE,
     ConfiguracaoEntregaInvalida,
     PerfilPublicoInvalido,
+    PermissaoUnidadeNegada,
     RecursoPublicoNaoEncontrado,
     alterar_configuracao_entrega,
+    alterar_configuracao_producao,
     alterar_perfil_publico,
     obter_unidade_publica,
 )
+
+
+@method_decorator(never_cache, name="dispatch")
+class ConfiguracaoProducaoView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+
+    def get(self, request, **_kwargs):
+        return Response(
+            ConfiguracaoProducaoSerializer(request.unidade_administrativa).data
+        )
+
+    def patch(self, request, **_kwargs):
+        entrada = ConfiguracaoProducaoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            unidade = alterar_configuracao_producao(
+                unidade=request.unidade_administrativa,
+                ator=request.user,
+                alteracoes=entrada.validated_data,
+            )
+        except PermissaoUnidadeNegada as erro:
+            raise PermissionDenied from erro
+        return Response(ConfiguracaoProducaoSerializer(unidade).data)
 
 
 @api_view(["GET"])

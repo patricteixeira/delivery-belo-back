@@ -92,6 +92,11 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
     )
 
 
+class ConfiguracaoProducaoSerializer(serializers.Serializer):
+    aceite_automatico = serializers.BooleanField(required=False)
+    impressao_automatica = serializers.BooleanField(required=False)
+
+
 class HorarioFuncionamentoAdministrativoSerializer(serializers.Serializer):
     dia_semana = serializers.IntegerField(min_value=0, max_value=6)
     abre = serializers.CharField()

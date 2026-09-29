@@ -298,3 +298,18 @@ def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> 
         return horario["abre"] <= hora_corrente < horario["fecha"]
 
     return False
+
+
+@transaction.atomic
+def alterar_configuracao_producao(*, unidade, ator, alteracoes):
+    obter_unidade_administrativa(
+        slug_unidade=unidade.slug, ator=ator, papeis_permitidos=PAPEIS_GESTAO_UNIDADE
+    )
+    unidade = Unidade.objects.select_for_update().get(pk=unidade.pk)
+    for campo in ("aceite_automatico", "impressao_automatica"):
+        if campo in alteracoes:
+            setattr(unidade, campo, alteracoes[campo])
+    unidade.save(
+        update_fields=["aceite_automatico", "impressao_automatica", "atualizado_em"]
+    )
+    return unidade

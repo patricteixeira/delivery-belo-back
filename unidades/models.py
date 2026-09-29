@@ -31,6 +31,8 @@ class Unidade(models.Model):
     )
     aceita_retirada = models.BooleanField(default=True)
     aceita_entrega = models.BooleanField(default=True)
+    aceite_automatico = models.BooleanField(default=True)
+    impressao_automatica = models.BooleanField(default=True)
     modo_frete = models.CharField(
         max_length=20,
         choices=ModoFrete.choices,

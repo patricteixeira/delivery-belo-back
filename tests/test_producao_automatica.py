@@ -197,11 +197,11 @@ def test_atendente_le_configuracao_mas_nao_pode_alterar(operacao):
 
 
 def test_configuracao_producao_tem_auditoria(operacao):
-    _, usuario, cliente = operacao
+    unidade, usuario, cliente = operacao
     assert configurar(cliente, aceite_automatico=False).status_code == 200
     from auditoria.models import EventoAuditoria
 
-    evento = EventoAuditoria.objetos.por_unidade("bh").get(
+    evento = EventoAuditoria.objetos.por_unidade(unidade).get(
         recurso="configuracao-producao"
     )
     assert evento.usuario == usuario

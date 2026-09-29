@@ -390,6 +390,15 @@ def confirmar_pagamento(
             "valor_pago": str(valor_pago),
         },
     )
+    # A configuração vigente é consultada na confirmação, inclusive no worker.
+    unidade.refresh_from_db(fields=["aceite_automatico", "impressao_automatica"])
+    if unidade.aceite_automatico:
+        _alterar_estado_e_registrar_evento(
+            pedido=pedido,
+            para_estado=EstadoPedido.EM_PREPARO,
+            ator=None,
+            tipo_evento="aceite_automatico",
+        )
     return pedido
 
 
@@ -697,3 +706,7 @@ def _alterar_estado_e_registrar_evento(
         ator=ator,
         detalhes=detalhes or {},
     )
+    if para_estado == EstadoPedido.EM_PREPARO:
+        from .servicos_impressao import enfileirar_comanda
+
+        enfileirar_comanda(pedido)

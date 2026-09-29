@@ -34,7 +34,7 @@ def _dados(registro):
 
 
 def fotografar_recurso(unidade, recurso, recurso_id):
-    if recurso in ("configuracao-entrega", "perfil-publico"):
+    if recurso in ("configuracao-entrega", "perfil-publico", "configuracao-producao"):
         unidade.refresh_from_db()
         return _dados(unidade)
     modelo = MODELOS.get(recurso)
