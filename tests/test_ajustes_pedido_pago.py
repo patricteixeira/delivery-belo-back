@@ -176,3 +176,62 @@ def test_falha_pix_nao_declara_devolucao_realizada_e_repete_mesma_chave(
     assert (
         gateway.devolver_pix.call_args_list[0] == gateway.devolver_pix.call_args_list[1]
     )
+
+
+def test_troca_apos_primeira_comanda_imprime_correcao_sem_reiniciar_preparo(contexto):
+    from contas.models import Usuario
+    from pedidos.servicos_impressao import (
+        autorizar_envio_comanda,
+        registrar_disparo_comanda,
+        reservar_comanda,
+    )
+
+    unidade, pedido, _, _, _, cliente, _ = contexto
+    estacao = uuid4()
+    comanda, _ = reservar_comanda(unidade=unidade, estacao=estacao)
+    argumentos = {
+        "unidade": unidade,
+        "estacao": estacao,
+        "comanda_id": comanda.id,
+        "reserva": comanda.reserva,
+        "ator": Usuario.objects.get(pk=cliente.session["_auth_user_id"]),
+    }
+    autorizar_envio_comanda(**argumentos)
+    registrar_disparo_comanda(**argumentos)
+    assert ajustar(contexto).status_code == 200
+    correcao, atualizado = reservar_comanda(unidade=unidade, estacao=estacao)
+    assert correcao.revisao == 2
+    assert atualizado.estado == "em_preparo"
+    assert atualizado.itens.get(pk=contexto[2][0].id).nome_snapshot == "Espresso"
+    argumentos.update(comanda_id=correcao.id, reserva=correcao.reserva)
+    autorizar_envio_comanda(**argumentos)
+    registrar_disparo_comanda(**argumentos)
+    pedido.refresh_from_db()
+    assert pedido.estado == "em_preparo"
+    assert pedido.eventos.filter(tipo="preparo_iniciado").count() == 1
+
+
+def test_devolver_todos_os_itens_cancela_pedido_e_devolve_saldo_total(contexto):
+    assert ajustar(contexto, tipo="devolucao", produto_id=None).status_code == 200
+    unidade, pedido, itens, _, _, cliente, token = contexto
+    entrada = {
+        "tipo": "devolucao",
+        "contato_confirmado": True,
+        "motivo": "Cliente preferiu devolução",
+        "chave": str(uuid4()),
+    }
+    resposta = _requisicao_json(
+        cliente,
+        "post",
+        f"/api/administracao/unidades/bh/pedidos/{pedido.id}/itens/{itens[1].id}/ajustar/",
+        entrada,
+        token,
+    )
+    assert resposta.status_code == 200
+    pedido.refresh_from_db()
+    assert pedido.estado == "cancelado"
+    from pagamentos.models import DevolucaoPix
+
+    assert (
+        sum(d.valor for d in DevolucaoPix.objetos.por_unidade(unidade)) == pedido.total
+    )
