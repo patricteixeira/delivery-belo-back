@@ -112,8 +112,12 @@ def _semear_unidade(unidade: Unidade, descricao: dict[str, Any]) -> ResumoSemead
             unidade=unidade,
             nome=nome,
             ordem=dados["ordem"],
+            ativo=dados.get("ativo", True),
         ),
-        campos=lambda dados: {"ordem": dados["ordem"], "ativo": True},
+        campos=lambda dados: {
+            "ordem": dados["ordem"],
+            "ativo": dados.get("ativo", True),
+        },
     )
     resumo.categorias_criadas += criadas
     resumo.categorias_atualizadas += atualizadas

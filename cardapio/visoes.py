@@ -13,13 +13,18 @@ from config.excecoes import RecursoEmUsoApi
 from config.respostas import responder_recurso_nao_encontrado
 from contas.autenticacao import AutenticacaoSessao
 from unidades.permissoes import AcessoUnidadeAdministrativa
-from unidades.servicos import PAPEIS_GESTAO_UNIDADE, RecursoPublicoNaoEncontrado
+from unidades.servicos import (
+    PAPEIS_GESTAO_UNIDADE,
+    PAPEIS_OPERACIONAIS_UNIDADE,
+    RecursoPublicoNaoEncontrado,
+)
 
 from .serializadores import (
     AdicionalAdministrativoSerializer,
     CategoriaAdministrativaSerializer,
     CategoriaNoCardapioAdministrativoSerializer,
     CategoriaPublicaSerializer,
+    DisponibilidadeProdutoSerializer,
     FotoProdutoSerializer,
     GrupoAdicionalAdministrativoSerializer,
     ProdutoAdministrativoSerializer,
@@ -131,6 +136,24 @@ class CardapioAdministrativoView(BaseCardapioAdministrativoView):
                 ).data,
             }
         )
+
+
+class DisponibilidadeCardapioView(CardapioAdministrativoView):
+    papeis_unidade_permitidos = PAPEIS_OPERACIONAIS_UNIDADE
+
+
+class DisponibilidadeProdutoView(BaseCardapioAdministrativoView):
+    papeis_unidade_permitidos = PAPEIS_OPERACIONAIS_UNIDADE
+
+    def patch(self, request, recurso_id, **_kwargs):
+        entrada = DisponibilidadeProdutoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        produto = self._executar(
+            alterar_produto_administrativo,
+            recurso_id=recurso_id,
+            dados=dict(entrada.validated_data),
+        )
+        return Response(ProdutoAdministrativoSerializer(produto).data)
 
 
 class ColecaoCardapioAdministrativaView(BaseCardapioAdministrativoView):

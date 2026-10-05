@@ -264,6 +264,9 @@ def transicionar_pedido(
             f"A transição de {de_estado} para {para_estado} não é permitida."
         )
 
+    if para_estado == EstadoPedido.PRONTO:
+        _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
+
     if para_estado == EstadoPedido.EM_PREPARO:
         unidade.refresh_from_db(fields=["impressao_automatica"])
         from .models import ComandaImpressao
