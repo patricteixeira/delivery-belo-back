@@ -35,6 +35,7 @@ class EstacaoImpressao(ModeloComEscopoDeUnidade):
 
 
 class ComandaImpressao(ModeloComEscopoDeUnidade):
+    revisao = models.PositiveIntegerField(default=1)
     pedido = models.OneToOneField(
         "Pedido", on_delete=models.PROTECT, related_name="comanda_automatica"
     )
@@ -211,6 +212,30 @@ class AdicionalItemPedido(models.Model):
 
     def __str__(self) -> str:
         return self.nome_snapshot
+
+
+class AjusteItemPedido(ModeloComEscopoDeUnidade):
+    pedido = models.ForeignKey(
+        Pedido, on_delete=models.PROTECT, related_name="ajustes_itens"
+    )
+    item = models.ForeignKey(
+        ItemPedido, on_delete=models.PROTECT, related_name="ajustes"
+    )
+    ator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    chave = models.UUIDField()
+    tipo = models.CharField(
+        max_length=16, choices=[("troca", "Troca"), ("devolucao", "Devolução")]
+    )
+    motivo = models.TextField()
+    entrada = models.JSONField()
+    substituto_snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["unidade", "chave"], name="ajuste_chave_por_unidade"
+            )
+        ]
 
 
 class EventoPedido(models.Model):

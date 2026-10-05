@@ -98,3 +98,5 @@ O frontend possui aceite reproduzível contra este Django em
 a atualização dos indicadores depois de `solicitar_estorno`. Limpa os registros no
 fim. Não valida um provedor externo, conciliação bancária, despesas, lucro, taxas
 do provedor, repasses, estornos parciais ou uma operação em produção.
+
+[Atualização 05/10/2026: devolucoes_parciais e faturamento após Pix confirmado](AJUSTES-PEDIDOS-PAGOS.md).

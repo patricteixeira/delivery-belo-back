@@ -8,6 +8,17 @@ from .servicos import (
     consultar_cobrancas_para_verificacao,
     estornar_com_ator,
 )
+from .servicos_devolucoes import executar_devolucao_pix, recuperar_devolucoes_pendentes
+
+
+@shared_task(base=TarefaComRegistroDeFalha)
+def executar_devolucao(devolucao_id: int) -> None:
+    executar_devolucao_pix(devolucao_id)
+
+
+@shared_task(base=TarefaComRegistroDeFalha)
+def verificar_devolucoes() -> None:
+    recuperar_devolucoes_pendentes()
 
 
 @shared_task(base=TarefaComRegistroDeFalha)

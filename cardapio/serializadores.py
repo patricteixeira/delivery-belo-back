@@ -6,6 +6,17 @@ from .models import Adicional, Categoria, GrupoAdicional, Produto
 from .servicos import preco_minimo_publico
 
 
+class DisponibilidadeProdutoSerializer(serializers.Serializer):
+    disponivel = serializers.BooleanField()
+
+    def to_internal_value(self, data):
+        if set(data) != {"disponivel"}:
+            raise serializers.ValidationError(
+                {"disponivel": ["Informe somente a disponibilidade."]}
+            )
+        return super().to_internal_value(data)
+
+
 class FotoProdutoSerializer(serializers.Serializer):
     foto = serializers.FileField()
     chave_foto_atual = serializers.CharField(allow_blank=True, max_length=240)

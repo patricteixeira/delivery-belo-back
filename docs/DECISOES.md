@@ -225,3 +225,7 @@ uma variante da leitura por token que também confere o slug da unidade. Mantém
 contrato anterior, o anonimato, a projeção sem dados pessoais e a ausência de cache.
 A consulta continua disponível para pedidos existentes mesmo com a casa fechada.
 Contrato: [ACOMPANHAMENTO-PUBLICO.md](ACOMPANHAMENTO-PUBLICO.md).
+
+## Cozinha e ajuste de item pago — 05/10/2026
+
+Pronto exige gestão; atendimento bloqueia/libera disponibilidade. Gestão pode trocar linha pelo mesmo valor ou autorizar devolução Pix com acordo registrado, sem alterar compra original. Essa devolução específica amplia a permissão da gerência em BH, sem liberar financeiro ou estorno irrestrito. [Contrato e limites do provedor](AJUSTES-PEDIDOS-PAGOS.md).

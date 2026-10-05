@@ -44,6 +44,12 @@ def fotografar_recurso(unidade, recurso, recurso_id):
     if registro is None:
         return None
     dados = _dados(registro)
+    if modelo is Pedido:
+        from pedidos.serializadores import ItemPedidoAdministrativoSerializer
+
+        dados["itens"] = ItemPedidoAdministrativoSerializer(
+            registro.itens.order_by("id"), many=True
+        ).data
     if modelo is Produto:
         dados["grupos_adicionais"] = [
             fotografar_recurso(unidade, "grupos-adicionais", codigo)

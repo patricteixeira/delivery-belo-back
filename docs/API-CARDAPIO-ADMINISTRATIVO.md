@@ -122,3 +122,5 @@ anulável.
 
 O cardápio público continua filtrando categorias inativas, produtos inativos ou
 indisponíveis, adicionais indisponíveis e grupos obrigatórios inviáveis.
+
+[Atualização 05/10/2026: disponibilidade pela cozinha e categorias ocultas de BH](AJUSTES-PEDIDOS-PAGOS.md).

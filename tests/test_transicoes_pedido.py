@@ -60,12 +60,13 @@ def _criar_operador(
 
 
 @pytest.mark.django_db
-def test_atendente_avanca_fluxo_operacional_e_cada_transicao_gera_evento() -> None:
+def test_atendente_opera_e_gerencia_dispara_pronto_com_autoria() -> None:
     unidade = Unidade.objects.create(
         nome="Belô Café BH", slug="bh", impressao_automatica=False
     )
     pedido = _criar_pedido(unidade, EstadoPedido.CONFIRMADO)
     atendente = _criar_operador(unidade, papel=PapelUsuarioUnidade.ATENDENTE)
+    gerente = _criar_operador(unidade, papel=PapelUsuarioUnidade.GERENTE_UNIDADE)
 
     em_preparo = transicionar_pedido(
         pedido_id=pedido.id,
@@ -77,7 +78,7 @@ def test_atendente_avanca_fluxo_operacional_e_cada_transicao_gera_evento() -> No
         pedido_id=pedido.id,
         unidade=unidade,
         para_estado=EstadoPedido.PRONTO,
-        ator=atendente,
+        ator=gerente,
     )
     concluido = transicionar_pedido(
         pedido_id=pedido.id,
@@ -105,7 +106,7 @@ def test_atendente_avanca_fluxo_operacional_e_cada_transicao_gera_evento() -> No
         EstadoPedido.PRONTO,
         EstadoPedido.CONCLUIDO,
     ]
-    assert all(evento.ator == atendente for evento in eventos)
+    assert [evento.ator for evento in eventos] == [atendente, gerente, atendente]
 
 
 @pytest.mark.django_db

@@ -46,6 +46,9 @@ class CobrancaCriada:
 
 
 class GatewayPix(Protocol):
+    def devolver_pix(
+        self, identificador_gateway: str, valor: Decimal, *, chave_idempotencia: str
+    ) -> str: ...
     def criar_cobranca(
         self,
         *,
@@ -75,6 +78,12 @@ class GatewayPixFalso:
     `aprovar` e `expirar` existem só aqui: são o controle remoto que substitui a
     pessoa pagando de verdade.
     """
+
+    def devolver_pix(
+        self, identificador_gateway: str, valor: Decimal, *, chave_idempotencia: str
+    ) -> str:
+        self._obter(identificador_gateway)
+        return f"falso-devolucao-{chave_idempotencia}"
 
     def criar_cobranca(
         self,

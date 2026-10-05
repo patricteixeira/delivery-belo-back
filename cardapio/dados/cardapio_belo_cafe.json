@@ -24,6 +24,7 @@
       "categorias": [
         {
           "nome": "Entrada",
+          "ativo": false,
           "ordem": 1,
           "produtos": [
             {
@@ -56,6 +57,7 @@
         },
         {
           "nome": "PRATOS",
+          "ativo": false,
           "ordem": 2,
           "produtos": [
             {
@@ -111,6 +113,7 @@
         },
         {
           "nome": "SOBREMESA",
+          "ativo": false,
           "ordem": 3,
           "produtos": [
             {
@@ -1705,6 +1708,7 @@
         },
         {
           "nome": "Drinks clássicos",
+          "ativo": false,
           "ordem": 17,
           "produtos": [
             {

@@ -35,7 +35,12 @@ from unidades.servicos import (
 )
 
 from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
-from .models import EstadoPagamento, MetodoPagamento, Pagamento
+from .models import (
+    DevolucaoPix,
+    EstadoPagamento,
+    MetodoPagamento,
+    Pagamento,
+)
 
 ESTADOS_VIVOS = frozenset({EstadoPagamento.PENDENTE, EstadoPagamento.APROVADO})
 
@@ -209,15 +214,28 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
     if pagamento.estado == EstadoPagamento.ESTORNADO:
         return pagamento
     _garantir_transicao(pagamento.estado, EstadoPagamento.ESTORNADO)
+    if (
+        DevolucaoPix.objetos.por_unidade(pagamento.unidade_id)
+        .filter(pagamento=pagamento, estado="pendente")
+        .exists()
+    ):
+        raise TransicaoPagamentoInvalida(
+            "Aguarde a confirmação das devoluções Pix pendentes "
+            "antes do estorno integral."
+        )
     antes = {
         "estado": pagamento.estado,
         "valor": str(pagamento.valor),
         "pedido_id": pagamento.pedido_id,
     }
-    obter_gateway().solicitar_estorno(pagamento.identificador_gateway, pagamento.valor)
+    saldo = pagamento.valor - pagamento.valor_devolvido
+    obter_gateway().solicitar_estorno(pagamento.identificador_gateway, saldo)
+    pagamento.valor_devolvido = pagamento.valor
     pagamento.estado = EstadoPagamento.ESTORNADO
     pagamento.estornado_em = timezone.now()
-    pagamento.save(update_fields=["estado", "estornado_em", "atualizado_em"])
+    pagamento.save(
+        update_fields=["estado", "estornado_em", "valor_devolvido", "atualizado_em"]
+    )
     if pagamento.unidade.slug == "bh":
         registrar_evento(
             unidade=pagamento.unidade,
@@ -245,7 +263,7 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
         ator=ator,
         detalhes={
             "referencia_pagamento": pagamento.identificador_gateway,
-            "valor": str(pagamento.valor),
+            "valor": str(saldo),
         },
     )
     return pagamento
