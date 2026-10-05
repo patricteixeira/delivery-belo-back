@@ -20,6 +20,7 @@ CAMPOS_MONETARIOS = (
     "descontos",
     "taxas_entrega",
     "valor_estornado",
+    "devolucoes_parciais",
 )
 
 
@@ -57,6 +58,7 @@ def _agregacoes():
         "subtotal_itens": Sum("pedido__subtotal", filter=aprovados, default=ZERO),
         "descontos": Sum("pedido__desconto", filter=aprovados, default=ZERO),
         "taxas_entrega": Sum("pedido__taxa_entrega", filter=aprovados, default=ZERO),
+        "devolucoes_parciais": Sum("valor_devolvido", filter=aprovados, default=ZERO),
         "valor_estornado": Sum("valor", filter=estornados, default=ZERO)
         + Sum("valor_devolvido", filter=aprovados, default=ZERO),
         "pedidos_estornados": Count("id", filter=estornados),

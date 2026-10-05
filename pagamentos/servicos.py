@@ -35,7 +35,13 @@ from unidades.servicos import (
 )
 
 from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
-from .models import EstadoPagamento, MetodoPagamento, Pagamento
+from .models import (
+    DevolucaoPix,
+    EstadoDevolucao,
+    EstadoPagamento,
+    MetodoPagamento,
+    Pagamento,
+)
 
 ESTADOS_VIVOS = frozenset({EstadoPagamento.PENDENTE, EstadoPagamento.APROVADO})
 
@@ -209,6 +215,15 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
     if pagamento.estado == EstadoPagamento.ESTORNADO:
         return pagamento
     _garantir_transicao(pagamento.estado, EstadoPagamento.ESTORNADO)
+    if (
+        DevolucaoPix.objetos.por_unidade(pagamento.unidade_id)
+        .filter(pagamento=pagamento, estado=EstadoDevolucao.PENDENTE)
+        .exists()
+    ):
+        raise TransicaoPagamentoInvalida(
+            "Aguarde a confirmação das devoluções Pix pendentes "
+            "antes do estorno integral."
+        )
     antes = {
         "estado": pagamento.estado,
         "valor": str(pagamento.valor),
