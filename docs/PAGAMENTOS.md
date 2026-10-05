@@ -189,3 +189,5 @@ mostrou quatro tarefas registradas e nenhum retry pendente.
 Esses resultados demonstram comportamento automatizado e execução local do gateway
 falso. Não representam homologação de pagamentos reais, aceite humano do site ou
 implantação externa.
+
+[Atualização 05/10/2026: devolução Pix por item, idempotência e confirmação pelo provedor](AJUSTES-PEDIDOS-PAGOS.md).

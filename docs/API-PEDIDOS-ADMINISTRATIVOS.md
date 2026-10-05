@@ -201,3 +201,5 @@ O status HTTP é `409` e nenhum estado ou evento é alterado.
 | `409` | `TRANSICAO_INVALIDA` | salto, repetição, confirmação manual ou cancelamento dependente de estorno |
 
 Todos os erros seguem o envelope `{"erro": {"codigo": "...", "mensagem": "..."}}`.
+
+[Atualização 05/10/2026: ajustes pagos, restrição de pronto e comanda corrigida](AJUSTES-PEDIDOS-PAGOS.md).
