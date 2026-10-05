@@ -10,7 +10,7 @@ class DisponibilidadeProdutoSerializer(serializers.Serializer):
     disponivel = serializers.BooleanField()
 
     def to_internal_value(self, data):
-        if set(data) != {"disponivel"}:
+        if not isinstance(data, dict) or set(data) != {"disponivel"}:
             raise serializers.ValidationError(
                 {"disponivel": ["Informe somente a disponibilidade."]}
             )
