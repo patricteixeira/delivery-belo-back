@@ -214,10 +214,14 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
         "valor": str(pagamento.valor),
         "pedido_id": pagamento.pedido_id,
     }
-    obter_gateway().solicitar_estorno(pagamento.identificador_gateway, pagamento.valor)
+    saldo = pagamento.valor - pagamento.valor_devolvido
+    obter_gateway().solicitar_estorno(pagamento.identificador_gateway, saldo)
+    pagamento.valor_devolvido = pagamento.valor
     pagamento.estado = EstadoPagamento.ESTORNADO
     pagamento.estornado_em = timezone.now()
-    pagamento.save(update_fields=["estado", "estornado_em", "atualizado_em"])
+    pagamento.save(
+        update_fields=["estado", "estornado_em", "valor_devolvido", "atualizado_em"]
+    )
     if pagamento.unidade.slug == "bh":
         registrar_evento(
             unidade=pagamento.unidade,
@@ -245,7 +249,7 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
         ator=ator,
         detalhes={
             "referencia_pagamento": pagamento.identificador_gateway,
-            "valor": str(pagamento.valor),
+            "valor": str(saldo),
         },
     )
     return pagamento

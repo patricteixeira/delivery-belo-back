@@ -266,6 +266,21 @@ def transicionar_pedido(
 
     if para_estado == EstadoPedido.PRONTO:
         _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
+    if para_estado in (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO):
+        from .models import ComandaImpressao
+
+        if (
+            ComandaImpressao.objetos.por_unidade(unidade)
+            .filter(
+                pedido=pedido,
+                revisao__gt=1,
+                disparada_em__isnull=True,
+            )
+            .exists()
+        ):
+            raise TransicaoPedidoInvalida(
+                "Aguarde o disparo da comanda corrigida antes de finalizar o preparo ou entregar."
+            )
 
     if para_estado == EstadoPedido.EM_PREPARO:
         unidade.refresh_from_db(fields=["impressao_automatica"])
