@@ -279,7 +279,8 @@ def transicionar_pedido(
             .exists()
         ):
             raise TransicaoPedidoInvalida(
-                "Aguarde o disparo da comanda corrigida antes de finalizar o preparo ou entregar."
+                "Aguarde o disparo da comanda corrigida antes de "
+                "finalizar o preparo ou entregar."
             )
 
     if para_estado == EstadoPedido.EM_PREPARO:
