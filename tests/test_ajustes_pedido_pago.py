@@ -147,6 +147,12 @@ def test_devolucao_parcial_pix_e_idempotente_e_revisa_financeiro(contexto, monke
     resumo = consultar_financeiro(unidade=unidade, inicio=dia, fim=dia)["resumo"]
     assert resumo["faturamento_confirmado"] == "8.50"
     assert resumo["valor_estornado"] == "8.50"
+    assert resumo["devolucoes_parciais"] == "8.50"
+    assert Decimal(resumo["subtotal_itens"]) - Decimal(resumo["descontos"]) + Decimal(
+        resumo["taxas_entrega"]
+    ) - Decimal(resumo["devolucoes_parciais"]) == Decimal(
+        resumo["faturamento_confirmado"]
+    )
     pedido.refresh_from_db()
     assert pedido.total == Decimal("17.00")
 
@@ -263,3 +269,17 @@ def test_estorno_integral_apos_devolucao_parcial_pede_apenas_saldo(
     gateway.solicitar_estorno.assert_called_once_with(
         contexto[3].identificador_gateway, Decimal("8.50")
     )
+
+
+def test_estorno_integral_aguarda_devolucao_parcial_pendente(contexto, monkeypatch):
+    assert ajustar(contexto, tipo="devolucao", produto_id=None).status_code == 200
+    from pagamentos.servicos import TransicaoPagamentoInvalida, solicitar_estorno
+
+    gateway = Mock()
+    monkeypatch.setattr("pagamentos.servicos.obter_gateway", lambda: gateway)
+    ator = _criar_operador(contexto[0], "admin_geral")
+    with pytest.raises(TransicaoPagamentoInvalida):
+        solicitar_estorno(contexto[3].id, ator=ator)
+    gateway.solicitar_estorno.assert_not_called()
+    contexto[3].refresh_from_db()
+    assert contexto[3].valor_devolvido == Decimal("0.00")
