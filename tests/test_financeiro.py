@@ -97,6 +97,7 @@ def test_cinco_vendas_conferem_com_calculo_manual_e_estorno_posterior(contexto):
         "descontos": "5.00",
         "taxas_entrega": "8.00",
         "valor_estornado": "30.00",
+        "devolucoes_parciais": "0.00",
         "pedidos_estornados": 1,
     }
     assert dados["dias"][0]["faturamento_confirmado"] == "73.00"

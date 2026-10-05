@@ -37,7 +37,6 @@ from unidades.servicos import (
 from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
 from .models import (
     DevolucaoPix,
-    EstadoDevolucao,
     EstadoPagamento,
     MetodoPagamento,
     Pagamento,
@@ -217,7 +216,7 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
     _garantir_transicao(pagamento.estado, EstadoPagamento.ESTORNADO)
     if (
         DevolucaoPix.objetos.por_unidade(pagamento.unidade_id)
-        .filter(pagamento=pagamento, estado=EstadoDevolucao.PENDENTE)
+        .filter(pagamento=pagamento, estado="pendente")
         .exists()
     ):
         raise TransicaoPagamentoInvalida(
