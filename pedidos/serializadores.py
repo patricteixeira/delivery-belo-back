@@ -1,8 +1,17 @@
+from django.conf import settings
 from rest_framework import serializers
 
+from pagamentos.models import DevolucaoPix
 from unidades.models import Unidade
 
-from .models import AdicionalItemPedido, EstadoPedido, EventoPedido, ItemPedido, Pedido
+from .models import (
+    AdicionalItemPedido,
+    AjusteItemPedido,
+    EstadoPedido,
+    EventoPedido,
+    ItemPedido,
+    Pedido,
+)
 
 ESTADOS_ACEITOS_NO_FILTRO_DA_FILA = (
     EstadoPedido.CRIADO,
@@ -61,6 +70,34 @@ class AdicionalItemPedidoSerializer(serializers.ModelSerializer):
 
 
 class ItemPedidoAdministrativoSerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        dados = super().to_representation(instance)
+        ajustes = getattr(instance, "ajustes_da_unidade", None)
+        ajuste = (
+            ajustes[-1]
+            if ajustes
+            else AjusteItemPedido.objetos.por_unidade(instance.pedido.unidade_id)
+            .filter(item=instance)
+            .order_by("id")
+            .last()
+        )
+        if ajuste:
+            dados.update(ajuste.substituto_snapshot)
+            devolucao = (
+                DevolucaoPix.objetos.por_unidade(ajuste.unidade_id)
+                .filter(ajuste=ajuste)
+                .first()
+            )
+            dados["ajuste"] = {
+                "tipo": ajuste.tipo,
+                "nome_original": instance.nome_snapshot,
+                "motivo": ajuste.motivo,
+                "devolucao_estado": devolucao.estado if devolucao else None,
+                "valor_devolucao": str(devolucao.valor) if devolucao else "0.00",
+                "dados_simulados": settings.GATEWAY_PIX == "falso",
+            }
+        return dados
+
     nome = serializers.CharField(source="nome_snapshot", read_only=True)
     preco_unitario = serializers.DecimalField(
         source="preco_unitario_snapshot",
@@ -83,6 +120,30 @@ class ItemPedidoAdministrativoSerializer(serializers.ModelSerializer):
 
 
 class PedidoAdministrativoSerializer(serializers.ModelSerializer):
+    revisao_comanda = serializers.SerializerMethodField()
+    impressao_pendente = serializers.SerializerMethodField()
+    devolucoes = serializers.SerializerMethodField()
+
+    def get_revisao_comanda(self, pedido):
+        return getattr(getattr(pedido, "comanda_automatica", None), "revisao", 1)
+
+    def get_impressao_pendente(self, pedido):
+        comanda = getattr(pedido, "comanda_automatica", None)
+        return bool(comanda and comanda.disparada_em is None)
+
+    def get_devolucoes(self, pedido):
+        return [
+            {
+                "id": devolucao.id,
+                "valor": str(devolucao.valor),
+                "estado": devolucao.estado,
+                "dados_simulados": settings.GATEWAY_PIX == "falso",
+            }
+            for devolucao in DevolucaoPix.objetos.por_unidade(pedido.unidade_id)
+            .filter(pedido=pedido)
+            .order_by("id")
+        ]
+
     cliente = ClientePedidoSerializer(source="*", read_only=True)
     valores = ValoresPedidoSerializer(source="*", read_only=True)
     itens = ItemPedidoAdministrativoSerializer(many=True, read_only=True)
@@ -94,6 +155,9 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
             "numero",
             "estado",
             "aceito_em",
+            "revisao_comanda",
+            "impressao_pendente",
+            "devolucoes",
             "tipo_entrega",
             "cliente",
             "endereco",
@@ -160,4 +224,15 @@ class AlteracaoEstadoPedidoSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         default="",
+    )
+
+
+class AjusteItemPedidoSerializer(serializers.Serializer):
+    tipo = serializers.ChoiceField(choices=("troca", "devolucao"))
+    chave = serializers.UUIDField()
+    motivo = serializers.CharField(max_length=2000)
+    contato_confirmado = serializers.BooleanField()
+    produto_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    adicionais_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), default=list, max_length=100
     )

@@ -34,6 +34,40 @@ def enfileirar_comanda(pedido):
     )
 
 
+def _comandas_aptas():
+    return Q(pedido__estado=EstadoPedido.CONFIRMADO) | Q(
+        revisao__gt=1,
+        pedido__estado__in=(
+            EstadoPedido.EM_PREPARO,
+            EstadoPedido.PRONTO,
+            EstadoPedido.CANCELADO,
+        ),
+    )
+
+
+def enfileirar_correcao_comanda(pedido):
+    pedido.unidade.refresh_from_db(fields=["impressao_automatica"])
+    if not pedido.unidade.impressao_automatica or not pedido.aceito_em:
+        return
+    enfileirar_comanda(pedido)
+    comanda = (
+        ComandaImpressao.objetos.por_unidade(pedido.unidade_id)
+        .select_for_update()
+        .get(pedido=pedido)
+    )
+    comanda.revisao += 1
+    comanda.reserva = comanda.estacao = comanda.reservada_ate = None
+    comanda.enviada_em = comanda.disparada_em = None
+    comanda.save()
+    EventoPedido.objects.create(
+        pedido=pedido,
+        tipo="comanda_corrigida",
+        de_estado=pedido.estado,
+        para_estado=pedido.estado,
+        detalhes={"revisao": comanda.revisao},
+    )
+
+
 def _ocupar_estacao(unidade, identificador):
     agora = timezone.now()
     EstacaoImpressao.objetos.por_unidade(unidade).get_or_create(
@@ -63,9 +97,9 @@ def reservar_comanda(*, unidade, estacao):
     comanda = (
         ComandaImpressao.objetos.por_unidade(unidade)
         .select_for_update(of=("self",))
+        .filter(_comandas_aptas())
         .filter(
             enviada_em__isnull=True,
-            pedido__estado=EstadoPedido.CONFIRMADO,
             pedido__aceito_em__isnull=False,
         )
         .filter(
@@ -94,17 +128,26 @@ def reservar_comanda(*, unidade, estacao):
 def autorizar_envio_comanda(*, unidade, comanda_id, estacao, reserva, ator):
     unidade.refresh_from_db(fields=["impressao_automatica"])
     _ocupar_estacao(unidade, estacao)
+    pedido_id = (
+        ComandaImpressao.objetos.por_unidade(unidade)
+        .filter(pk=comanda_id)
+        .values_list("pedido_id", flat=True)
+        .first()
+    )
+    if pedido_id is None:
+        raise ImpressaoIndisponivel("Comanda não disponível nesta unidade.")
+    Pedido.objetos.por_unidade(unidade).select_for_update().get(pk=pedido_id)
     comanda = (
         ComandaImpressao.objetos.por_unidade(unidade)
         .select_for_update(of=("self",))
         .select_related("pedido")
+        .filter(_comandas_aptas())
         .filter(
             pk=comanda_id,
             estacao=estacao,
             reserva=reserva,
             reservada_ate__gt=timezone.now(),
             enviada_em__isnull=True,
-            pedido__estado=EstadoPedido.CONFIRMADO,
             pedido__aceito_em__isnull=False,
         )
         .first()
@@ -145,7 +188,17 @@ def registrar_disparo_comanda(*, unidade, comanda_id, estacao, reserva, ator):
         raise ImpressaoIndisponivel("O disparo não corresponde à comanda autorizada.")
     if comanda.disparada_em:
         return
-    if pedido.estado != EstadoPedido.CONFIRMADO or not pedido.aceito_em:
+    estados = (
+        (EstadoPedido.CONFIRMADO,)
+        if comanda.revisao == 1
+        else (
+            EstadoPedido.CONFIRMADO,
+            EstadoPedido.EM_PREPARO,
+            EstadoPedido.PRONTO,
+            EstadoPedido.CANCELADO,
+        )
+    )
+    if pedido.estado not in estados or not pedido.aceito_em:
         raise ImpressaoIndisponivel("O pedido não aguarda esta impressão.")
     comanda.disparada_em = timezone.now()
     comanda.save(update_fields=["disparada_em", "atualizado_em"])
@@ -156,12 +209,13 @@ def registrar_disparo_comanda(*, unidade, comanda_id, estacao, reserva, ator):
         de_estado=pedido.estado,
         para_estado=pedido.estado,
     )
-    _alterar_estado_e_registrar_evento(
-        pedido=pedido,
-        para_estado=EstadoPedido.EM_PREPARO,
-        ator=None,
-        tipo_evento="preparo_iniciado",
-    )
+    if pedido.estado == EstadoPedido.CONFIRMADO:
+        _alterar_estado_e_registrar_evento(
+            pedido=pedido,
+            para_estado=EstadoPedido.EM_PREPARO,
+            ator=None,
+            tipo_evento="preparo_iniciado",
+        )
 
 
 @transaction.atomic
@@ -183,7 +237,13 @@ def reenviar_comanda(*, unidade, pedido_id, ator):
     unidade.refresh_from_db(fields=["impressao_automatica"])
     if (
         pedido is None
-        or pedido.estado != EstadoPedido.CONFIRMADO
+        or pedido.estado
+        not in (
+            EstadoPedido.CONFIRMADO,
+            EstadoPedido.EM_PREPARO,
+            EstadoPedido.PRONTO,
+            EstadoPedido.CANCELADO,
+        )
         or not pedido.aceito_em
         or comanda is None
         or comanda.disparada_em
@@ -193,6 +253,8 @@ def reenviar_comanda(*, unidade, pedido_id, ator):
         raise ImpressaoIndisponivel(
             "Este pedido não possui envio interrompido para recuperar."
         )
+    if comanda.revisao == 1 and pedido.estado != EstadoPedido.CONFIRMADO:
+        raise ImpressaoIndisponivel("Este pedido não aguarda a primeira comanda.")
     if comanda.reservada_ate > timezone.now():
         raise ImpressaoIndisponivel(
             "A estação ainda pode estar imprimindo. Aguarde dois minutos "

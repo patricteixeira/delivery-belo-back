@@ -11,7 +11,9 @@ class DisponibilidadeProdutoSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if set(data) != {"disponivel"}:
-            raise serializers.ValidationError("Informe somente a disponibilidade.")
+            raise serializers.ValidationError(
+                {"disponivel": ["Informe somente a disponibilidade."]}
+            )
         return super().to_internal_value(data)
 
 

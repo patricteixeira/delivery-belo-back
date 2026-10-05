@@ -1,8 +1,9 @@
 from decimal import Decimal
+from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 from unidades.escopo import ModeloComEscopoDeUnidade
 
@@ -45,6 +46,9 @@ class Pagamento(ModeloComEscopoDeUnidade):
         default=MetodoPagamento.PIX,
     )
     valor = models.DecimalField(max_digits=8, decimal_places=2)
+    valor_devolvido = models.DecimalField(
+        max_digits=8, decimal_places=2, default=Decimal("0.00")
+    )
     identificador_gateway = models.CharField(max_length=120, unique=True)
     codigo_copia_e_cola = models.TextField(blank=True, default="")
     expira_em = models.DateTimeField()
@@ -59,6 +63,11 @@ class Pagamento(ModeloComEscopoDeUnidade):
             models.CheckConstraint(
                 condition=Q(valor__gte=Decimal("0.00")),
                 name="pagamento_valor_nao_negativo",
+            ),
+            models.CheckConstraint(
+                condition=Q(valor_devolvido__gte=0)
+                & Q(valor_devolvido__lte=F("valor")),
+                name="pagamento_devolucao_limitada",
             ),
         ]
         indexes = [
@@ -86,6 +95,36 @@ class Pagamento(ModeloComEscopoDeUnidade):
         )
         if se_outra_unidade:
             raise ValidationError({"pedido": "O pedido pertence a outra unidade."})
+
+
+class DevolucaoPix(ModeloComEscopoDeUnidade):
+    pedido = models.ForeignKey(
+        "pedidos.Pedido", on_delete=models.PROTECT, related_name="devolucoes_pix"
+    )
+    pagamento = models.ForeignKey(
+        Pagamento, on_delete=models.PROTECT, related_name="devolucoes_pix"
+    )
+    ajuste = models.OneToOneField(
+        "pedidos.AjusteItemPedido",
+        on_delete=models.PROTECT,
+        related_name="devolucao_pix",
+    )
+    chave = models.UUIDField(default=uuid4, unique=True, editable=False)
+    valor = models.DecimalField(max_digits=8, decimal_places=2)
+    estado = models.CharField(
+        max_length=16,
+        default="pendente",
+        choices=[("pendente", "Pendente"), ("concluida", "Concluída")],
+    )
+    referencia_gateway = models.CharField(max_length=160, blank=True)
+    concluida_em = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(valor__gt=0), name="devolucao_pix_valor_positivo"
+            )
+        ]
 
 
 class CobrancaFalsa(models.Model):

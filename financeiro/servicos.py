@@ -50,12 +50,15 @@ def _agregacoes():
     aprovados = Q(estado=EstadoPagamento.APROVADO)
     estornados = Q(estado=EstadoPagamento.ESTORNADO)
     return {
-        "faturamento_confirmado": Sum("valor", filter=aprovados, default=ZERO),
+        "faturamento_confirmado": Sum(
+            F("valor") - F("valor_devolvido"), filter=aprovados, default=ZERO
+        ),
         "pedidos_validos": Count("id", filter=aprovados),
         "subtotal_itens": Sum("pedido__subtotal", filter=aprovados, default=ZERO),
         "descontos": Sum("pedido__desconto", filter=aprovados, default=ZERO),
         "taxas_entrega": Sum("pedido__taxa_entrega", filter=aprovados, default=ZERO),
-        "valor_estornado": Sum("valor", filter=estornados, default=ZERO),
+        "valor_estornado": Sum("valor", filter=estornados, default=ZERO)
+        + Sum("valor_devolvido", filter=aprovados, default=ZERO),
         "pedidos_estornados": Count("id", filter=estornados),
     }
 

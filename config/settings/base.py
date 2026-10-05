@@ -81,6 +81,10 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
 CELERY_BEAT_SCHEDULE = {
+    "verificar-devolucoes": {
+        "task": "pagamentos.tarefas.verificar_devolucoes",
+        "schedule": 300.0,
+    },
     "expirar-pagamentos": {
         "task": "pagamentos.tarefas.expirar_pagamentos_pendentes",
         "schedule": 60.0,

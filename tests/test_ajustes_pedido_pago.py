@@ -124,9 +124,8 @@ def test_devolucao_parcial_pix_e_idempotente_e_revisa_financeiro(contexto, monke
     resposta = ajustar(contexto, tipo="devolucao", produto_id=None)
     assert resposta.status_code == 200
     assert resposta.json()["itens"][0]["ajuste"]["tipo"] == "devolucao"
-    from pagamentos.servicos_devolucoes import executar_devolucao_pix
-
     from pagamentos.models import DevolucaoPix
+    from pagamentos.servicos_devolucoes import executar_devolucao_pix
 
     unidade, pedido, _, pagamento, _, _, _ = contexto
     devolucao = DevolucaoPix.objetos.por_unidade(unidade).get()
@@ -156,9 +155,8 @@ def test_falha_pix_nao_declara_devolucao_realizada_e_repete_mesma_chave(
     contexto, monkeypatch
 ):
     assert ajustar(contexto, tipo="devolucao", produto_id=None).status_code == 200
-    from pagamentos.servicos_devolucoes import executar_devolucao_pix
-
     from pagamentos.models import DevolucaoPix
+    from pagamentos.servicos_devolucoes import executar_devolucao_pix
 
     devolucao = DevolucaoPix.objetos.por_unidade(contexto[0]).get()
     gateway = Mock()
@@ -202,6 +200,15 @@ def test_troca_apos_primeira_comanda_imprime_correcao_sem_reiniciar_preparo(cont
     correcao, atualizado = reservar_comanda(unidade=unidade, estacao=estacao)
     assert correcao.revisao == 2
     assert atualizado.estado == "em_preparo"
+    from pedidos.servicos import TransicaoPedidoInvalida, transicionar_pedido
+
+    with pytest.raises(TransicaoPedidoInvalida):
+        transicionar_pedido(
+            pedido_id=pedido.id,
+            unidade=unidade,
+            ator=argumentos["ator"],
+            para_estado="pronto",
+        )
     assert atualizado.itens.get(pk=contexto[2][0].id).nome_snapshot == "Espresso"
     argumentos.update(comanda_id=correcao.id, reserva=correcao.reserva)
     autorizar_envio_comanda(**argumentos)
@@ -234,4 +241,25 @@ def test_devolver_todos_os_itens_cancela_pedido_e_devolve_saldo_total(contexto):
 
     assert (
         sum(d.valor for d in DevolucaoPix.objetos.por_unidade(unidade)) == pedido.total
+    )
+
+
+def test_estorno_integral_apos_devolucao_parcial_pede_apenas_saldo(
+    contexto, monkeypatch
+):
+    assert ajustar(contexto, tipo="devolucao", produto_id=None).status_code == 200
+    from pagamentos.models import DevolucaoPix
+    from pagamentos.servicos import solicitar_estorno
+    from pagamentos.servicos_devolucoes import executar_devolucao_pix
+
+    devolucao = DevolucaoPix.objetos.por_unidade(contexto[0]).get()
+    gateway = Mock()
+    gateway.devolver_pix.return_value = "referencia-teste"
+    monkeypatch.setattr("pagamentos.servicos_devolucoes.obter_gateway", lambda: gateway)
+    monkeypatch.setattr("pagamentos.servicos.obter_gateway", lambda: gateway)
+    executar_devolucao_pix(devolucao.id)
+    ator = _criar_operador(contexto[0], "admin_geral")
+    solicitar_estorno(contexto[3].id, ator=ator)
+    gateway.solicitar_estorno.assert_called_once_with(
+        contexto[3].identificador_gateway, Decimal("8.50")
     )

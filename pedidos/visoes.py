@@ -10,6 +10,7 @@ from contas.autenticacao import AutenticacaoSessao
 
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
+    AjusteItemPedidoSerializer,
     AlteracaoEstadoPedidoSerializer,
     FiltroFilaPedidosSerializer,
     FiltroHistoricoPedidosSerializer,
@@ -20,11 +21,13 @@ from .serializadores import (
 )
 from .servicos import (
     CancelamentoAguardaPagamento,
+    ItemPedidoInvalido,
     MotivoCancelamentoObrigatorio,
     PaginaHistoricoInvalida,
     PedidoOperacionalNaoEncontrado,
     PeriodoHistoricoInvalido,
     PermissaoOperacionalNegada,
+    SelecaoAdicionaisInvalida,
     TransicaoPedidoInvalida,
     aceitar_pedido,
     alterar_estado_pedido,
@@ -32,11 +35,39 @@ from .servicos import (
     consultar_historico_pedidos,
     consultar_pedido_historico,
 )
+from .servicos_ajustes import ajustar_item_pago
 
 
 class BaseAdministrativaPedidoView(APIView):
     authentication_classes = (AutenticacaoSessao,)
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+
+
+@method_decorator(never_cache, name="dispatch")
+class AjusteItemPedidoView(BaseAdministrativaPedidoView):
+    def post(self, request, pedido_id, item_id, **_kwargs):
+        entrada = AjusteItemPedidoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            ajustar_item_pago(
+                unidade=request.unidade_administrativa,
+                pedido_id=pedido_id,
+                item_id=item_id,
+                ator=request.user,
+                entrada=dict(entrada.validated_data),
+            )
+        except PedidoOperacionalNaoEncontrado as erro:
+            raise NotFound from erro
+        except PermissaoOperacionalNegada as erro:
+            raise PermissionDenied from erro
+        except (ItemPedidoInvalido, SelecaoAdicionaisInvalida) as erro:
+            raise ValidationError({"item": [str(erro)]}) from erro
+        except TransicaoPedidoInvalida as erro:
+            raise TransicaoPedidoInvalidaApi from erro
+        pedido = consultar_pedido_historico(
+            unidade=request.unidade_administrativa, pedido_id=pedido_id
+        )
+        return Response(PedidoAdministrativoSerializer(pedido).data)
 
 
 @method_decorator(never_cache, name="dispatch")

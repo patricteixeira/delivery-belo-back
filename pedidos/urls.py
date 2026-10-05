@@ -2,6 +2,7 @@ from django.urls import path
 
 from .visoes import (
     AceitePedidoAdministrativoView,
+    AjusteItemPedidoView,
     DetalhePedidoHistoricoView,
     EstadoPedidoAdministrativoView,
     FilaPedidosAdministrativaView,
@@ -15,6 +16,10 @@ from .visoes_impressao import (
 )
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/itens/<int:item_id>/ajustar/",
+        AjusteItemPedidoView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/reenviar-comanda/",
         ReenvioComandaView.as_view(),
