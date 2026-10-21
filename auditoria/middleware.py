@@ -22,6 +22,8 @@ class AuditoriaAdministrativaMiddleware:
             or not request.path.startswith(prefixo)
             or not request.user.is_authenticated
             or request.path.startswith(f"{prefixo}impressao/")
+            # Mensagens fictícias de teste, não alterações administrativas.
+            or request.path.startswith(f"{prefixo}whatsapp-simulado/")
         ):
             return self.get_response(request)
         with transaction.atomic():

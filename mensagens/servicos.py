@@ -468,3 +468,55 @@ def gerar_codigo_vinculo(
     numero = re.sub(r"\D", "", pedido.unidade.numero_whatsapp)
     texto = f"Quero acompanhar o pedido {pedido.numero} · código {codigo}"
     return {"url": f"https://wa.me/{numero}?text={quote(texto)}"}
+
+
+def simular_mensagem_cliente(*, unidade: Unidade, numero: str, texto: str) -> None:
+    """Mensagem de um cliente fictício, pelo mesmo caminho do webhook."""
+    registrar_mensagem_recebida(
+        unidade=unidade,
+        entrada=MensagemEntrada(
+            identificador=f"simulado-{secrets.token_hex(16)}",
+            numero_cliente=normalizar_numero_whatsapp(numero),
+            texto=texto,
+            recebida_em=timezone.now(),
+        ),
+    )
+
+
+def consultar_conversa_simulada(*, unidade: Unidade, numero: str) -> list[dict]:
+    from .canal import obter_texto_enviado_falso
+
+    contato = (
+        Contato.objetos.por_unidade(unidade)
+        .filter(numero_e164=normalizar_numero_whatsapp(numero))
+        .first()
+    )
+    if contato is None:
+        return []
+    mensagens = [
+        (recebida.recebida_em, 0, recebida.id, "cliente", recebida.texto, None)
+        for recebida in MensagemRecebida.objetos.por_unidade(unidade).filter(
+            contato=contato
+        )
+    ] + [
+        (
+            enviada.criado_em,
+            1,
+            enviada.id,
+            "bot",
+            obter_texto_enviado_falso(enviada.identificador_externo) or enviada.texto,
+            enviada.estado,
+        )
+        for enviada in MensagemEnviada.objetos.por_unidade(unidade).filter(
+            contato=contato
+        )
+    ]
+    return [
+        {
+            "direcao": direcao,
+            "texto": texto,
+            "momento": momento.isoformat(),
+            "estado": estado,
+        }
+        for momento, _ordem, _id, direcao, texto, estado in sorted(mensagens)
+    ]
