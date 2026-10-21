@@ -1,9 +1,10 @@
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from mensagens.canal import serializar_entrada
+from mensagens.canal import CanalWhatsappFalso, serializar_entrada
 from mensagens.models import MensagemEnviada, MensagemRecebida, TipoMensagem
 from mensagens.servicos import registrar_mensagem_recebida
 from mensagens.tarefas import processar_mensagem_recebida
@@ -126,3 +127,21 @@ def test_tarefa_processa_entrada_serializada(bh_whatsapp):
     )
 
     assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+
+
+def test_saudacao_nao_guarda_o_codigo_do_link_no_banco(bh_whatsapp, monkeypatch):
+    enviados: list[str] = []
+    original = CanalWhatsappFalso.enviar_texto
+
+    def espiar(canal, numero_e164, texto):
+        enviados.append(texto)
+        return original(canal, numero_e164, texto)
+
+    monkeypatch.setattr(CanalWhatsappFalso, "enviar_texto", espiar)
+
+    _receber(bh_whatsapp)
+
+    [saudacao] = _enviadas(bh_whatsapp)
+    codigo = re.search(r"#cliente=([A-Za-z0-9_-]{43})", enviados[0]).group(1)
+    assert codigo not in saudacao.texto
+    assert "https://belo.teste/bh/identificar#cliente=…" in saudacao.texto

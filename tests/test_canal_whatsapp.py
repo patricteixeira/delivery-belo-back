@@ -8,6 +8,7 @@ from mensagens.canal import (
     CanalWhatsappFalso,
     CanalWhatsappIndisponivel,
     obter_canal,
+    obter_texto_enviado_falso,
 )
 from mensagens.models import Contato
 
@@ -83,3 +84,12 @@ def test_contato_e_unico_por_unidade_e_numero(bh_whatsapp, relogio):
             numero_e164="+5531999990001",
             primeiro_contato_em=relogio.agora,
         )
+
+
+def test_canal_falso_guarda_o_texto_real_por_um_dia(relogio):
+    canal = obter_canal()
+
+    identificador = canal.enviar_texto("+5531999990001", "link #cliente=segredo")
+
+    assert obter_texto_enviado_falso(identificador) == "link #cliente=segredo"
+    assert obter_texto_enviado_falso("falso-inexistente") is None

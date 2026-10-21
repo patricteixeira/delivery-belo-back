@@ -49,8 +49,12 @@ def enviar_mensagem(
     chave: str,
     pedido: Pedido | None = None,
     momento: datetime | None = None,
+    texto_registrado: str | None = None,
 ) -> MensagemEnviada:
     """Envia uma vez por chave; fora da janela registra e não envia.
+
+    `texto_registrado` é o que fica no banco quando o texto enviado carrega um
+    segredo (o código do link pessoal, que o banco só guarda como hash).
 
     O contato fica bloqueado durante o envio para que duas tarefas com a mesma
     chave (um retry do Celery, por exemplo) não mandem a mensagem duas vezes.
@@ -71,7 +75,7 @@ def enviar_mensagem(
         "contato": contato,
         "pedido": pedido,
         "tipo": tipo,
-        "texto": texto,
+        "texto": texto if texto_registrado is None else texto_registrado,
         "chave": chave,
     }
     janela_aberta = (
@@ -169,23 +173,30 @@ def _saudar(unidade: Unidade, contato: Contato, entrada: MensagemEntrada) -> Non
     momento = entrada.recebida_em
     local = _horario_local(unidade, momento)
     saudacao = textos.saudacao_do_horario(local)
-    link = settings.ORIGEM_SITE_PUBLICO + emitir_link_bot(contato=contato)
+    caminho = emitir_link_bot(contato=contato)
+    link = settings.ORIGEM_SITE_PUBLICO + caminho
+    # O código do link só existe no texto enviado; o banco guarda o hash dele.
+    link_mascarado = f"{settings.ORIGEM_SITE_PUBLICO}{caminho.split('#')[0]}#cliente=…"
     if calcular_aberto_agora(unidade, momento):
         tipo = TipoMensagem.SAUDACAO
-        texto = textos.texto_saudacao_aberta(saudacao, link)
+
+        def escrever(endereco: str) -> str:
+            return textos.texto_saudacao_aberta(saudacao, endereco)
     else:
         tipo = TipoMensagem.SAUDACAO_FECHADA
         abertura = calcular_proxima_abertura(unidade, momento)
-        texto = textos.texto_saudacao_fechada(
-            saudacao,
-            local,
-            _horario_local(unidade, abertura) if abertura else None,
-            link,
-        )
+        abertura_local = _horario_local(unidade, abertura) if abertura else None
+
+        def escrever(endereco: str) -> str:
+            return textos.texto_saudacao_fechada(
+                saudacao, local, abertura_local, endereco
+            )
+
     enviar_mensagem(
         contato=contato,
         tipo=tipo,
-        texto=texto,
+        texto=escrever(link),
+        texto_registrado=escrever(link_mascarado),
         chave=f"saudacao:{entrada.identificador}",
         momento=momento,
     )

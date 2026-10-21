@@ -13,6 +13,7 @@ from typing import Protocol
 from uuid import uuid4
 
 from django.conf import settings
+from django.core.cache import cache
 
 
 @dataclass(frozen=True)
@@ -54,11 +55,24 @@ def _assinatura_valida(corpo: bytes, assinatura: str) -> bool:
     return hmac.compare_digest(assinatura, f"sha256={esperada}")
 
 
+# O banco guarda o texto com o código do link mascarado. Para o simulador mostrar
+# o link clicável, o canal falso mantém o texto real só em cache, por um dia.
+DURACAO_TEXTO_FALSO_SEGUNDOS = 24 * 60 * 60
+
+
+def obter_texto_enviado_falso(identificador: str) -> str | None:
+    return cache.get(f"whatsapp-falso:{identificador}")
+
+
 class CanalWhatsappFalso:
     """Desenvolvimento, teste e homologação: nada sai do servidor."""
 
     def enviar_texto(self, numero_e164: str, texto: str) -> str:
-        return f"falso-{uuid4().hex}"
+        identificador = f"falso-{uuid4().hex}"
+        cache.set(
+            f"whatsapp-falso:{identificador}", texto, DURACAO_TEXTO_FALSO_SEGUNDOS
+        )
+        return identificador
 
     def verificar_assinatura(self, corpo: bytes, assinatura: str) -> bool:
         return _assinatura_valida(corpo, assinatura)
