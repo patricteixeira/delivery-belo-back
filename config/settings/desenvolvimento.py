@@ -24,6 +24,9 @@ GATEWAY_PIX = env("GATEWAY_PIX", default="falso")  # noqa: F405
 SEGREDO_WEBHOOK_PAGAMENTOS = env(  # noqa: F405
     "SEGREDO_WEBHOOK_PAGAMENTOS", default=""
 )
+# O bot conversa pelo simulador até o número ser vinculado à Meta.
+PERMITIR_CANAL_WHATSAPP_FALSO = True
+CANAL_WHATSAPP = env("CANAL_WHATSAPP", default="falso")  # noqa: F405
 
 try:
     validar_segredo("SECRET_KEY", SECRET_KEY)  # noqa: F405

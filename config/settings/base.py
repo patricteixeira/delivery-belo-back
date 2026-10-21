@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "pagamentos.apps.PagamentosConfig",
     "clientes.apps.ClientesConfig",
     "auditoria.apps.AuditoriaConfig",
+    "mensagens.apps.MensagensConfig",
 ]
 
 MIDDLEWARE = [
@@ -102,6 +103,15 @@ PERMITIR_GATEWAY_PIX_FALSO = False
 AMBIENTE_HOMOLOGACAO = False
 PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)
 SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS", default="")
+
+# Canal do bot de WhatsApp. Vazio desliga o bot; o falso nunca sai do servidor e
+# só vale fora de produção.
+CANAL_WHATSAPP = env("CANAL_WHATSAPP", default="")
+PERMITIR_CANAL_WHATSAPP_FALSO = False
+SEGREDO_WEBHOOK_WHATSAPP = env("SEGREDO_WEBHOOK_WHATSAPP", default="")
+TOKEN_VERIFICACAO_WHATSAPP = env("TOKEN_VERIFICACAO_WHATSAPP", default="")
+# Origem do site público usada nos links que o bot envia.
+ORIGEM_SITE_PUBLICO = env("ORIGEM_SITE_PUBLICO", default="http://localhost:3000")
 
 AUTH_USER_MODEL = "contas.Usuario"
 

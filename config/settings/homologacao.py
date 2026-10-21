@@ -17,6 +17,15 @@ if GATEWAY_PIX != "falso":
 PERMITIR_GATEWAY_PIX_FALSO = True
 AMBIENTE_HOMOLOGACAO = True
 
+# O número ainda não está vinculado à Meta: o bot conversa pelo simulador.
+CANAL_WHATSAPP = env("CANAL_WHATSAPP", default="falso")
+if CANAL_WHATSAPP != "falso":
+    raise ImproperlyConfigured("Homologação exige CANAL_WHATSAPP=falso.")
+PERMITIR_CANAL_WHATSAPP_FALSO = True
+ORIGEM_SITE_PUBLICO = env(
+    "ORIGEM_SITE_PUBLICO", default=f"https://{env('DOMINIO', default='')}"
+)
+
 SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS")
 if len(SEGREDO_WEBHOOK_PAGAMENTOS) < 32:
     raise ImproperlyConfigured(
