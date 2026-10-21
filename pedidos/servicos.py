@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -63,6 +63,9 @@ ESTADOS_DEPENDENTES_DE_ESTORNO = frozenset(
         EstadoPedido.CONCLUIDO,
     }
 )
+# Pronto (retirada) e saída avisam o cliente; o aviso espera este prazo para que um
+# toque errado possa ser desfeito antes de chegar ao WhatsApp.
+JANELA_DESFAZER = timedelta(seconds=10)
 ESTADOS_FILA_OPERACIONAL = frozenset(
     {
         EstadoPedido.CONFIRMADO,
@@ -309,6 +312,48 @@ def transicionar_pedido(
         para_estado=para_estado,
         ator=ator,
         tipo_evento="estado_alterado",
+    )
+    return pedido
+
+
+def obter_transicao_desfazivel(
+    pedido: Pedido, momento: datetime | None = None
+) -> EventoPedido | None:
+    evento = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
+    if evento is None or pedido.estado != evento.para_estado:
+        return None
+    avisa_cliente = evento.para_estado == EstadoPedido.SAIU_PARA_ENTREGA or (
+        evento.para_estado == EstadoPedido.PRONTO
+        and pedido.tipo_entrega == TipoEntrega.RETIRADA
+    )
+    if not avisa_cliente:
+        return None
+    if (momento or timezone.now()) - evento.criado_em >= JANELA_DESFAZER:
+        return None
+    return evento
+
+
+@transaction.atomic
+def desfazer_transicao(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    evento_id: int,
+    ator: Usuario,
+) -> Pedido:
+    pedido = _bloquear_pedido(pedido_id, unidade)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    evento = obter_transicao_desfazivel(pedido)
+    if evento is None or evento.id != evento_id:
+        raise TransicaoPedidoInvalida(
+            "O prazo para desfazer terminou ou o pedido já mudou."
+        )
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=evento.de_estado,
+        ator=ator,
+        tipo_evento="transicao_desfeita",
+        detalhes={"evento_desfeito": evento.id},
     )
     return pedido
 
@@ -782,11 +827,11 @@ def _alterar_estado_e_registrar_evento(
     ator: Usuario | None,
     tipo_evento: str,
     detalhes: dict | None = None,
-) -> None:
+) -> EventoPedido:
     de_estado = pedido.estado
     pedido.estado = para_estado
     pedido.save(update_fields=["estado", "atualizado_em"])
-    EventoPedido.objects.create(
+    return EventoPedido.objects.create(
         pedido=pedido,
         tipo=tipo_evento,
         de_estado=de_estado,

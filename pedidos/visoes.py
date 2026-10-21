@@ -12,6 +12,7 @@ from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     AjusteItemPedidoSerializer,
     AlteracaoEstadoPedidoSerializer,
+    DesfazerTransicaoSerializer,
     FiltroFilaPedidosSerializer,
     FiltroHistoricoPedidosSerializer,
     PedidoAdministrativoSerializer,
@@ -34,6 +35,7 @@ from .servicos import (
     consultar_fila_pedidos,
     consultar_historico_pedidos,
     consultar_pedido_historico,
+    desfazer_transicao,
 )
 from .servicos_ajustes import ajustar_item_pago
 
@@ -177,4 +179,25 @@ class EstadoPedidoAdministrativoView(BaseAdministrativaPedidoView):
         except (CancelamentoAguardaPagamento, TransicaoPedidoInvalida) as erro:
             raise TransicaoPedidoInvalidaApi from erro
 
+        return Response(PedidoAdministrativoSerializer(pedido).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class DesfazerTransicaoView(BaseAdministrativaPedidoView):
+    def post(self, request, pedido_id: int, **_kwargs) -> Response:
+        entrada = DesfazerTransicaoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            pedido = desfazer_transicao(
+                pedido_id=pedido_id,
+                unidade=request.unidade_administrativa,
+                evento_id=entrada.validated_data["evento_id"],
+                ator=request.user,
+            )
+        except PedidoOperacionalNaoEncontrado as erro:
+            raise NotFound from erro
+        except PermissaoOperacionalNegada as erro:
+            raise PermissionDenied from erro
+        except TransicaoPedidoInvalida as erro:
+            raise TransicaoPedidoInvalidaApi from erro
         return Response(PedidoAdministrativoSerializer(pedido).data)
