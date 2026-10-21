@@ -1,11 +1,66 @@
+import hmac
+import logging
+
+from django.conf import settings
+from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from kombu.exceptions import OperationalError
+from rest_framework.parsers import JSONParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from clientes.visoes import LimiteDeCliente
 from pedidos.visoes_publicas import BasePedidoPublicoView
 
+from .canal import CanalWhatsappIndisponivel, obter_canal
 from .servicos import PedidoJaVinculado, gerar_codigo_vinculo
+from .tarefas import processar_webhook_whatsapp
+
+registro = logging.getLogger(__name__)
+
+
+def _erro(codigo: str, mensagem: str, status: int) -> Response:
+    return Response({"erro": {"codigo": codigo, "mensagem": mensagem}}, status=status)
+
+
+class WebhookWhatsappView(APIView):
+    """Responde na hora e enfileira; não toca no banco de domínio."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+    parser_classes = (JSONParser,)
+
+    def get(self, request) -> HttpResponse:
+        # Verificação feita uma vez pela Meta ao cadastrar o webhook.
+        token = settings.TOKEN_VERIFICACAO_WHATSAPP
+        recebido = request.query_params.get("hub.verify_token", "")
+        if (
+            request.query_params.get("hub.mode") != "subscribe"
+            or not token
+            or not hmac.compare_digest(recebido, token)
+        ):
+            return HttpResponse(status=403)
+        return HttpResponse(
+            request.query_params.get("hub.challenge", ""), content_type="text/plain"
+        )
+
+    def post(self, request) -> Response:
+        try:
+            canal = obter_canal()
+        except CanalWhatsappIndisponivel:
+            return _erro("BOT_DESLIGADO", "O bot de WhatsApp está desligado.", 503)
+        assinatura = request.headers.get("X-Hub-Signature-256", "")
+        if not canal.verificar_assinatura(request.body, assinatura):
+            registro.warning("Webhook do WhatsApp recusado: assinatura inválida.")
+            return _erro("ASSINATURA_INVALIDA", "Assinatura inválida.", 401)
+        try:
+            processar_webhook_whatsapp.delay(request.data)
+        except (OperationalError, ConnectionError):
+            registro.error("Webhook do WhatsApp não pôde ser enfileirado.")
+            return _erro("FILA_INDISPONIVEL", "Tente novamente.", 503)
+        return Response({"recebido": True})
 
 
 @method_decorator(csrf_protect, name="dispatch")

@@ -12,7 +12,7 @@ from clientes.visoes import (
     EntradaClienteView,
     LinkClienteAdministrativoView,
 )
-from mensagens.visoes import VinculoWhatsappView
+from mensagens.visoes import VinculoWhatsappView, WebhookWhatsappView
 from pagamentos.visoes import WebhookPagamentoView
 from pedidos.visoes_publicas import AcompanhamentoPublicoView, SimulacaoPagamentoView
 from unidades.visoes import (
@@ -61,6 +61,11 @@ urlpatterns = [
         "api/webhooks/pagamentos/",
         WebhookPagamentoView.as_view(),
         name="webhook-pagamentos",
+    ),
+    path(
+        "api/webhooks/whatsapp/",
+        WebhookWhatsappView.as_view(),
+        name="webhook-whatsapp",
     ),
     path("api/autenticacao/", include("contas.urls")),
     path("api/pedidos/", include("pedidos.urls_publicas")),

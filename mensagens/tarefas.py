@@ -4,6 +4,7 @@ from execucao.tarefas import TarefaComRegistroDeFalha
 from unidades.models import Unidade
 
 from .canal import desserializar_entrada
+from .meta import interpretar_webhook_meta
 from .servicos import (
     enviar_aviso_estado,
     enviar_mensagens_pagamento,
@@ -27,3 +28,16 @@ def tarefa_enviar_mensagens_pagamento(pedido_id: int) -> None:
 @shared_task(base=TarefaComRegistroDeFalha)
 def tarefa_enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
     enviar_aviso_estado(pedido_id, evento_id)
+
+
+@shared_task(base=TarefaComRegistroDeFalha)
+def processar_webhook_whatsapp(carga: dict) -> None:
+    for entrada in interpretar_webhook_meta(carga):
+        # O número de negócio da Meta resolve a unidade; desconhecido é ignorado.
+        unidade = (
+            Unidade.objects.exclude(identificador_whatsapp="")
+            .filter(identificador_whatsapp=entrada.identificador_numero_negocio)
+            .first()
+        )
+        if unidade is not None:
+            registrar_mensagem_recebida(unidade=unidade, entrada=entrada)
