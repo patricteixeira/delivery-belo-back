@@ -92,6 +92,7 @@ def test_acompanhamento_por_token_nao_expoe_dados_pessoais(carrinho):
         "total",
         "tempo_estimado_min",
         "pagamento",
+        "whatsapp_vinculado",
     }
     assert "no-store" in resposta["Cache-Control"]
     assert "Maria" not in resposta.content.decode()

@@ -36,6 +36,10 @@ class PagamentoPublicoSerializer(serializers.Serializer):
 
 class PedidoPublicoSerializer(serializers.ModelSerializer):
     pagamento = PagamentoPublicoSerializer(source="pagamento_atual", read_only=True)
+    whatsapp_vinculado = serializers.SerializerMethodField()
+
+    def get_whatsapp_vinculado(self, pedido) -> bool:
+        return pedido.contato_whatsapp_id is not None
 
     class Meta:
         model = Pedido
@@ -49,4 +53,5 @@ class PedidoPublicoSerializer(serializers.ModelSerializer):
             "total",
             "tempo_estimado_min",
             "pagamento",
+            "whatsapp_vinculado",
         )

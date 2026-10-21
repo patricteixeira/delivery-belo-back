@@ -12,6 +12,7 @@ from clientes.visoes import (
     EntradaClienteView,
     LinkClienteAdministrativoView,
 )
+from mensagens.visoes import VinculoWhatsappView
 from pagamentos.visoes import WebhookPagamentoView
 from pedidos.visoes_publicas import AcompanhamentoPublicoView, SimulacaoPagamentoView
 from unidades.visoes import (
@@ -38,6 +39,11 @@ urlpatterns = [
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/simular-pagamento/",
         SimulacaoPagamentoView.as_view(),
         name="simulacao-pagamento-homologacao",
+    ),
+    path(
+        "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/whatsapp/",
+        VinculoWhatsappView.as_view(),
+        name="vinculo-whatsapp",
     ),
     path(
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/",

@@ -1,5 +1,9 @@
+import hashlib
+import re
+import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -9,11 +13,16 @@ from django.utils import timezone
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
-from unidades.servicos import calcular_aberto_agora, calcular_proxima_abertura
+from unidades.servicos import (
+    RecursoPublicoNaoEncontrado,
+    calcular_aberto_agora,
+    calcular_proxima_abertura,
+)
 
 from . import textos
 from .canal import MensagemEntrada, obter_canal
 from .models import (
+    CodigoVinculo,
     Contato,
     EstadoEnvio,
     MensagemEnviada,
@@ -27,6 +36,16 @@ JANELA_ATENDIMENTO = timedelta(hours=24)
 # Sem nenhuma mensagem — do cliente, do bot ou da equipe — por este tempo, a próxima
 # mensagem abre uma conversa nova e recebe saudação.
 INTERVALO_CONVERSA_NOVA = timedelta(hours=6)
+# Código do botão "Receber no WhatsApp": curto para caber na mensagem pronta, sem
+# letras que se confundem (I, O, 0, 1).
+ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TAMANHO_CODIGO = 8
+DURACAO_CODIGO_VINCULO = timedelta(hours=24)
+PADRAO_CODIGO = re.compile(r"c[óo]digo\s+([A-Za-z0-9]{8})\b", re.IGNORECASE)
+
+
+class PedidoJaVinculado(Exception):
+    pass
 
 
 def obter_ou_criar_contato(
@@ -157,10 +176,59 @@ def _registrar_uma_vez(
     return True
 
 
+def _resumo_codigo(codigo: str) -> str:
+    return hashlib.sha256(codigo.upper().encode()).hexdigest()
+
+
 def _tratar_codigo_de_vinculo(
     unidade: Unidade, contato: Contato, entrada: MensagemEntrada
 ) -> bool:
-    return False
+    """Liga o pedido ao número que mandou o código do botão "Receber no WhatsApp".
+
+    Quem manda o código acompanha um pedido: responde com uma mensagem só, sem
+    saudação nem aviso de casa fechada.
+    """
+    achado = PADRAO_CODIGO.search(entrada.texto)
+    if achado is None:
+        return False
+    momento = entrada.recebida_em
+    vinculo = (
+        CodigoVinculo.objetos.por_unidade(unidade)
+        .select_for_update(of=("self",))
+        .select_related("pedido")
+        .filter(
+            resumo_codigo=_resumo_codigo(achado.group(1)),
+            usado_em__isnull=True,
+            expira_em__gt=momento,
+        )
+        .first()
+    )
+    if vinculo is None or vinculo.pedido.contato_whatsapp_id is not None:
+        enviar_mensagem(
+            contato=contato,
+            tipo=TipoMensagem.CODIGO_INVALIDO,
+            texto=textos.texto_codigo_invalido(),
+            chave=f"codigo_invalido:{entrada.identificador}",
+            momento=momento,
+        )
+        return True
+    vinculo.usado_em = momento
+    vinculo.save(update_fields=["usado_em", "atualizado_em"])
+    pedido = vinculo.pedido
+    pedido.contato_whatsapp = contato
+    pedido.save(update_fields=["contato_whatsapp", "atualizado_em"])
+    if _pagamento_aprovado(pedido) is not None:
+        enviar_mensagens_pagamento(pedido.id)
+    else:
+        enviar_mensagem(
+            contato=contato,
+            tipo=TipoMensagem.VINCULO_PENDENTE,
+            texto=textos.texto_vinculo_pendente(pedido.numero),
+            chave=f"vinculo:{entrada.identificador}",
+            pedido=pedido,
+            momento=momento,
+        )
+    return True
 
 
 def _horario_local(unidade: Unidade, momento: datetime) -> datetime:
@@ -344,3 +412,46 @@ def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
         chave=f"estado:{evento_id}",
         pedido=pedido,
     )
+
+
+@transaction.atomic
+def gerar_codigo_vinculo(*, slug_unidade: str, codigo_publico: str) -> dict:
+    """Código de uso único para o cliente que veio direto pelo site.
+
+    Nada é enviado ao telefone digitado: o cliente manda o código do próprio
+    WhatsApp, e é essa mensagem que prova o número e abre a janela de 24 h.
+    """
+    if slug_unidade != "bh":
+        raise RecursoPublicoNaoEncontrado("Pedido não encontrado.")
+    # Exceção explícita ao escopo, como no acompanhamento: o código público
+    # resolve a unidade no servidor.
+    pedido = (
+        Pedido.objetos.sem_escopo()
+        .select_for_update(of=("self",))
+        .select_related("unidade")
+        .filter(unidade__slug=slug_unidade, codigo_publico=codigo_publico)
+        .first()
+    )
+    if pedido is None:
+        raise RecursoPublicoNaoEncontrado("Pedido não encontrado.")
+    if pedido.contato_whatsapp_id is not None or pedido.estado in (
+        EstadoPedido.CONCLUIDO,
+        EstadoPedido.CANCELADO,
+    ):
+        raise PedidoJaVinculado("Este pedido já não recebe um novo vínculo.")
+    codigo = "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(TAMANHO_CODIGO))
+    CodigoVinculo.objetos.por_unidade(pedido.unidade).create(
+        unidade=pedido.unidade,
+        pedido=pedido,
+        resumo_codigo=_resumo_codigo(codigo),
+        expira_em=timezone.now() + DURACAO_CODIGO_VINCULO,
+    )
+    if settings.CANAL_WHATSAPP == "falso":
+        # Sem número vinculado à Meta, o botão abre o simulador da homologação.
+        return {
+            "url": f"/administracao/{slug_unidade}/simulador-whatsapp"
+            f"#codigo={codigo}&pedido={quote(pedido.numero)}"
+        }
+    numero = re.sub(r"\D", "", pedido.unidade.numero_whatsapp)
+    texto = f"Quero acompanhar o pedido {pedido.numero} · código {codigo}"
+    return {"url": f"https://wa.me/{numero}?text={quote(texto)}"}

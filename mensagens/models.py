@@ -73,3 +73,14 @@ class MensagemEnviada(ModeloComEscopoDeUnidade):
     # Idempotência: a mesma chave nunca envia duas vezes, mesmo com retry.
     chave = models.CharField(max_length=160, unique=True)
     identificador_externo = models.CharField(max_length=128, blank=True, default="")
+
+
+class CodigoVinculo(ModeloComEscopoDeUnidade):
+    """Código curto do botão "Receber no WhatsApp"; o banco guarda só o hash."""
+
+    pedido = models.ForeignKey(
+        "pedidos.Pedido", on_delete=models.CASCADE, related_name="+"
+    )
+    resumo_codigo = models.CharField(max_length=64, unique=True)
+    expira_em = models.DateTimeField()
+    usado_em = models.DateTimeField(null=True, blank=True)

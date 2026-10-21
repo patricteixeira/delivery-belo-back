@@ -1,0 +1,177 @@
+import re
+from urllib.parse import unquote
+
+import pytest
+from rest_framework.test import APIClient
+
+from mensagens import canal
+from mensagens.models import MensagemEnviada, TipoMensagem
+from mensagens.servicos import registrar_mensagem_recebida
+from pedidos.models import Pedido
+from tests.apoio_whatsapp import entrada
+from tests.test_mensagens_pedido_whatsapp import _comprar, _pagar
+
+pytestmark = pytest.mark.django_db
+pytest_plugins = ["tests.apoio_whatsapp"]
+URL_SIMULADOR = re.compile(
+    r"^/administracao/bh/simulador-whatsapp#codigo=([A-Z0-9]{8})&pedido=BH-\d{3}$"
+)
+
+
+@pytest.fixture
+def unidade(bh_whatsapp, settings):
+    settings.AMBIENTE_HOMOLOGACAO = True
+    return bh_whatsapp
+
+
+def _gerar(pedido: Pedido, cliente: APIClient | None = None):
+    return (cliente or APIClient()).post(
+        f"/api/unidades/bh/pedidos/{pedido.codigo_publico}/whatsapp/"
+    )
+
+
+def _codigo(pedido: Pedido) -> str:
+    resposta = _gerar(pedido)
+    assert resposta.status_code == 201, resposta.json()
+    return URL_SIMULADOR.match(resposta.json()["url"]).group(1)
+
+
+def _mandar_codigo(unidade, pedido, codigo, numero="+5531999990001"):
+    registrar_mensagem_recebida(
+        unidade=unidade,
+        entrada=entrada(
+            numero=numero,
+            texto=f"Quero acompanhar o pedido {pedido.numero} · código {codigo}",
+        ),
+    )
+
+
+def _tipos(unidade, numero=None) -> list[str]:
+    mensagens = MensagemEnviada.objetos.por_unidade(unidade).order_by("id")
+    if numero:
+        mensagens = mensagens.filter(contato__numero_e164=numero)
+    return [mensagem.tipo for mensagem in mensagens]
+
+
+def test_botao_gera_link_para_o_simulador_com_canal_falso(unidade):
+    pedido = _comprar(unidade)
+
+    resposta = _gerar(pedido)
+
+    assert resposta.status_code == 201
+    assert "no-store" in resposta["Cache-Control"]
+    assert URL_SIMULADOR.match(resposta.json()["url"])
+
+
+def test_botao_exige_csrf(unidade):
+    pedido = _comprar(unidade)
+
+    assert _gerar(pedido, APIClient(enforce_csrf_checks=True)).status_code == 403
+
+
+def test_botao_gera_link_wa_me_com_canal_real(unidade, settings, monkeypatch):
+    class CanalDeTeste(canal.CanalWhatsappFalso):
+        pass
+
+    monkeypatch.setitem(canal.CANAIS, "teste", CanalDeTeste)
+    settings.CANAL_WHATSAPP = "teste"
+    pedido = _comprar(unidade)
+
+    url = _gerar(pedido).json()["url"]
+
+    assert url.startswith("https://wa.me/5531990971329?text=")
+    assert re.fullmatch(
+        rf"Quero acompanhar o pedido {pedido.numero} · código [A-Z0-9]{{8}}",
+        unquote(url.split("?text=")[1]),
+    )
+
+
+def test_codigo_valido_liga_pedido_pago_e_envia_comprovante(
+    unidade, django_capture_on_commit_callbacks
+):
+    pedido = _comprar(unidade)
+    _pagar(pedido, django_capture_on_commit_callbacks)
+    codigo = _codigo(pedido)
+
+    _mandar_codigo(unidade, pedido, codigo)
+
+    pedido.refresh_from_db()
+    assert pedido.contato_whatsapp.numero_e164 == "+5531999990001"
+    assert _tipos(unidade) == [
+        TipoMensagem.PAGAMENTO_CONFIRMADO,
+        TipoMensagem.RESUMO_PEDIDO,
+    ]
+
+
+def test_codigo_de_pedido_ainda_nao_pago_avisa_que_vai_avisar(
+    unidade, django_capture_on_commit_callbacks
+):
+    pedido = _comprar(unidade)
+    _mandar_codigo(unidade, pedido, _codigo(pedido))
+
+    _pagar(pedido, django_capture_on_commit_callbacks)
+
+    mensagens = list(MensagemEnviada.objetos.por_unidade(unidade).order_by("id"))
+    assert [m.tipo for m in mensagens] == [
+        TipoMensagem.VINCULO_PENDENTE,
+        TipoMensagem.PAGAMENTO_CONFIRMADO,
+        TipoMensagem.RESUMO_PEDIDO,
+    ]
+    assert mensagens[0].texto == (
+        f"Pedido {pedido.numero} ligado a este número.\n"
+        "Assim que o pagamento for confirmado, aviso por aqui.\n"
+        "— equipe Belô BH."
+    )
+
+
+def test_codigo_vencido_responde_que_nao_vale(unidade, relogio):
+    pedido = _comprar(unidade)
+    codigo = _codigo(pedido)
+    relogio.avancar(hours=24, minutes=1)
+
+    _mandar_codigo(unidade, pedido, codigo)
+
+    assert _tipos(unidade) == [TipoMensagem.CODIGO_INVALIDO]
+    pedido.refresh_from_db()
+    assert pedido.contato_whatsapp is None
+
+
+def test_codigo_usado_por_outro_numero_nao_religa(unidade):
+    pedido = _comprar(unidade)
+    codigo = _codigo(pedido)
+    _mandar_codigo(unidade, pedido, codigo, numero="+5531999990001")
+
+    _mandar_codigo(unidade, pedido, codigo, numero="+5531988887777")
+
+    pedido.refresh_from_db()
+    assert pedido.contato_whatsapp.numero_e164 == "+5531999990001"
+    assert _tipos(unidade, "+5531988887777") == [TipoMensagem.CODIGO_INVALIDO]
+
+
+def test_acompanhamento_informa_whatsapp_vinculado(unidade):
+    pedido = _comprar(unidade)
+    rota = f"/api/unidades/bh/pedidos/{pedido.codigo_publico}/"
+    assert APIClient().get(rota).json()["whatsapp_vinculado"] is False
+
+    _mandar_codigo(unidade, pedido, _codigo(pedido))
+
+    assert APIClient().get(rota).json()["whatsapp_vinculado"] is True
+
+
+def test_pedido_ja_vinculado_nao_gera_codigo(unidade):
+    pedido = _comprar(unidade)
+    _mandar_codigo(unidade, pedido, _codigo(pedido))
+
+    resposta = _gerar(pedido)
+
+    assert resposta.status_code == 409
+
+
+def test_rota_de_sp_responde_404(unidade):
+    pedido = _comprar(unidade)
+
+    resposta = APIClient().post(
+        f"/api/unidades/sp/pedidos/{pedido.codigo_publico}/whatsapp/"
+    )
+
+    assert resposta.status_code == 404
