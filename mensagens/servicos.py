@@ -48,6 +48,10 @@ class PedidoJaVinculado(Exception):
     pass
 
 
+class VinculoForaDoAparelho(PermissionError):
+    pass
+
+
 def obter_ou_criar_contato(
     *, unidade: Unidade, numero: str, momento: datetime
 ) -> Contato:
@@ -415,14 +419,21 @@ def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
 
 
 @transaction.atomic
-def gerar_codigo_vinculo(*, slug_unidade: str, codigo_publico: str) -> dict:
+def gerar_codigo_vinculo(
+    *, slug_unidade: str, codigo_publico: str, pedidos_do_aparelho: list[str]
+) -> dict:
     """Código de uso único para o cliente que veio direto pelo site.
 
     Nada é enviado ao telefone digitado: o cliente manda o código do próprio
-    WhatsApp, e é essa mensagem que prova o número e abre a janela de 24 h.
+    WhatsApp, e é essa mensagem que prova o número e abre a janela de 24 h. Só o
+    aparelho da compra pede o código, e cada código novo revoga o anterior.
     """
     if slug_unidade != "bh":
         raise RecursoPublicoNaoEncontrado("Pedido não encontrado.")
+    if codigo_publico not in pedidos_do_aparelho:
+        raise VinculoForaDoAparelho(
+            "Peça o código no aparelho em que o pedido foi feito."
+        )
     # Exceção explícita ao escopo, como no acompanhamento: o código público
     # resolve a unidade no servidor.
     pedido = (
@@ -440,7 +451,9 @@ def gerar_codigo_vinculo(*, slug_unidade: str, codigo_publico: str) -> dict:
     ):
         raise PedidoJaVinculado("Este pedido já não recebe um novo vínculo.")
     codigo = "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(TAMANHO_CODIGO))
-    CodigoVinculo.objetos.por_unidade(pedido.unidade).create(
+    codigos = CodigoVinculo.objetos.por_unidade(pedido.unidade)
+    codigos.filter(pedido=pedido, usado_em__isnull=True).delete()
+    codigos.create(
         unidade=pedido.unidade,
         pedido=pedido,
         resumo_codigo=_resumo_codigo(codigo),

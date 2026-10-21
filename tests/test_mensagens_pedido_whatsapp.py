@@ -42,7 +42,9 @@ def ambiente(bh_whatsapp, relogio, settings):
     return bh_whatsapp, contato, atendente
 
 
-def _comprar(unidade, contato=None, tipo_entrega="retirada") -> Pedido:
+def _comprar(
+    unidade, contato=None, tipo_entrega="retirada", cliente: APIClient | None = None
+) -> Pedido:
     produto = Produto.objetos.por_unidade(unidade).get()
     dados = {
         "slug_unidade": "bh",
@@ -54,7 +56,7 @@ def _comprar(unidade, contato=None, tipo_entrega="retirada") -> Pedido:
     }
     if tipo_entrega == "entrega":
         dados["endereco"] = ENDERECO_BH
-    resposta = APIClient().post("/api/pedidos/", dados, format="json")
+    resposta = (cliente or APIClient()).post("/api/pedidos/", dados, format="json")
     assert resposta.status_code == 201, resposta.json()
     pedido = Pedido.objetos.por_unidade(unidade).get(
         codigo_publico=resposta.json()["codigo_publico"]

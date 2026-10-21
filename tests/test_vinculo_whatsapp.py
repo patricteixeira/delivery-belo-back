@@ -24,8 +24,16 @@ def unidade(bh_whatsapp, settings):
     return bh_whatsapp
 
 
+def _comprar_aqui(unidade, aparelho: APIClient | None = None) -> Pedido:
+    """Compra num aparelho e guarda o aparelho no pedido para pedir o código."""
+    aparelho = aparelho or APIClient()
+    pedido = _comprar(unidade, cliente=aparelho)
+    pedido.aparelho = aparelho
+    return pedido
+
+
 def _gerar(pedido: Pedido, cliente: APIClient | None = None):
-    return (cliente or APIClient()).post(
+    return (cliente or pedido.aparelho).post(
         f"/api/unidades/bh/pedidos/{pedido.codigo_publico}/whatsapp/"
     )
 
@@ -54,7 +62,7 @@ def _tipos(unidade, numero=None) -> list[str]:
 
 
 def test_botao_gera_link_para_o_simulador_com_canal_falso(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
 
     resposta = _gerar(pedido)
 
@@ -64,9 +72,31 @@ def test_botao_gera_link_para_o_simulador_com_canal_falso(unidade):
 
 
 def test_botao_exige_csrf(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade, APIClient(enforce_csrf_checks=True))
 
-    assert _gerar(pedido, APIClient(enforce_csrf_checks=True)).status_code == 403
+    assert _gerar(pedido).status_code == 403
+
+
+def test_botao_exige_o_aparelho_da_compra(unidade):
+    pedido = _comprar_aqui(unidade)
+
+    resposta = _gerar(pedido, APIClient())
+
+    assert resposta.status_code == 403
+    assert resposta.json()["erro"]["codigo"] == "SEM_PERMISSAO"
+
+
+def test_codigo_novo_revoga_o_anterior(unidade):
+    pedido = _comprar_aqui(unidade)
+    primeiro = _codigo(pedido)
+    segundo = _codigo(pedido)
+
+    _mandar_codigo(unidade, pedido, primeiro, numero="+5531988887777")
+    _mandar_codigo(unidade, pedido, segundo)
+
+    pedido.refresh_from_db()
+    assert pedido.contato_whatsapp.numero_e164 == "+5531999990001"
+    assert _tipos(unidade, "+5531988887777") == [TipoMensagem.CODIGO_INVALIDO]
 
 
 def test_botao_gera_link_wa_me_com_canal_real(unidade, settings, monkeypatch):
@@ -75,7 +105,7 @@ def test_botao_gera_link_wa_me_com_canal_real(unidade, settings, monkeypatch):
 
     monkeypatch.setitem(canal.CANAIS, "teste", CanalDeTeste)
     settings.CANAL_WHATSAPP = "teste"
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
 
     url = _gerar(pedido).json()["url"]
 
@@ -89,7 +119,7 @@ def test_botao_gera_link_wa_me_com_canal_real(unidade, settings, monkeypatch):
 def test_codigo_valido_liga_pedido_pago_e_envia_comprovante(
     unidade, django_capture_on_commit_callbacks
 ):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     _pagar(pedido, django_capture_on_commit_callbacks)
     codigo = _codigo(pedido)
 
@@ -106,7 +136,7 @@ def test_codigo_valido_liga_pedido_pago_e_envia_comprovante(
 def test_codigo_de_pedido_ainda_nao_pago_avisa_que_vai_avisar(
     unidade, django_capture_on_commit_callbacks
 ):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     _mandar_codigo(unidade, pedido, _codigo(pedido))
 
     _pagar(pedido, django_capture_on_commit_callbacks)
@@ -125,7 +155,7 @@ def test_codigo_de_pedido_ainda_nao_pago_avisa_que_vai_avisar(
 
 
 def test_codigo_vencido_responde_que_nao_vale(unidade, relogio):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     codigo = _codigo(pedido)
     relogio.avancar(hours=24, minutes=1)
 
@@ -137,7 +167,7 @@ def test_codigo_vencido_responde_que_nao_vale(unidade, relogio):
 
 
 def test_codigo_usado_por_outro_numero_nao_religa(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     codigo = _codigo(pedido)
     _mandar_codigo(unidade, pedido, codigo, numero="+5531999990001")
 
@@ -149,7 +179,7 @@ def test_codigo_usado_por_outro_numero_nao_religa(unidade):
 
 
 def test_acompanhamento_informa_whatsapp_vinculado(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     rota = f"/api/unidades/bh/pedidos/{pedido.codigo_publico}/"
     assert APIClient().get(rota).json()["whatsapp_vinculado"] is False
 
@@ -159,7 +189,7 @@ def test_acompanhamento_informa_whatsapp_vinculado(unidade):
 
 
 def test_pedido_ja_vinculado_nao_gera_codigo(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
     _mandar_codigo(unidade, pedido, _codigo(pedido))
 
     resposta = _gerar(pedido)
@@ -168,7 +198,7 @@ def test_pedido_ja_vinculado_nao_gera_codigo(unidade):
 
 
 def test_rota_de_sp_responde_404(unidade):
-    pedido = _comprar(unidade)
+    pedido = _comprar_aqui(unidade)
 
     resposta = APIClient().post(
         f"/api/unidades/sp/pedidos/{pedido.codigo_publico}/whatsapp/"

@@ -15,7 +15,12 @@ from clientes.visoes import LimiteDeCliente
 from pedidos.visoes_publicas import BasePedidoPublicoView
 
 from .canal import CanalWhatsappIndisponivel, obter_canal
-from .servicos import PedidoJaVinculado, gerar_codigo_vinculo
+from .cookies import ler_pedidos_do_aparelho
+from .servicos import (
+    PedidoJaVinculado,
+    VinculoForaDoAparelho,
+    gerar_codigo_vinculo,
+)
 from .tarefas import processar_webhook_whatsapp
 
 registro = logging.getLogger(__name__)
@@ -70,13 +75,14 @@ class VinculoWhatsappView(BasePedidoPublicoView):
     def post(self, request, slug_unidade, codigo_publico):
         try:
             resultado = gerar_codigo_vinculo(
-                slug_unidade=slug_unidade, codigo_publico=codigo_publico
+                slug_unidade=slug_unidade,
+                codigo_publico=codigo_publico,
+                pedidos_do_aparelho=ler_pedidos_do_aparelho(request),
             )
+        except VinculoForaDoAparelho as erro:
+            return _erro("SEM_PERMISSAO", str(erro), 403)
         except PedidoJaVinculado as erro:
-            return Response(
-                {"erro": {"codigo": "TRANSICAO_INVALIDA", "mensagem": str(erro)}},
-                status=409,
-            )
+            return _erro("TRANSICAO_INVALIDA", str(erro), 409)
         resposta = Response(resultado, status=201)
         resposta["Cache-Control"] = "private, no-store"
         return resposta
