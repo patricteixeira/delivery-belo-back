@@ -40,7 +40,7 @@ JANELA_ATENDIMENTO = timedelta(hours=24)
 INTERVALO_CONVERSA_NOVA = timedelta(hours=6)
 # Código do botão "Receber no WhatsApp": curto para caber na mensagem pronta, sem
 # letras que se confundem (I, O, 0, 1).
-ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # pragma: allowlist secret
 TAMANHO_CODIGO = 8
 DURACAO_CODIGO_VINCULO = timedelta(hours=24)
 PADRAO_CODIGO = re.compile(r"c[óo]digo\s+([A-Za-z0-9]{8})\b", re.IGNORECASE)
