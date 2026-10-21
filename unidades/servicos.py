@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -298,6 +298,29 @@ def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> 
         return horario["abre"] <= hora_corrente < horario["fecha"]
 
     return False
+
+
+def calcular_proxima_abertura(
+    unidade: Unidade, momento: datetime | None = None
+) -> datetime | None:
+    """Primeira abertura estritamente depois de `momento`, no fuso da unidade.
+
+    Serve para dizer ao cliente quando a casa volta a receber pedidos. Expediente
+    vazio não tem próxima abertura.
+    """
+    fuso = ZoneInfo(unidade.fuso_horario)
+    agora = (momento or timezone.now()).astimezone(fuso)
+    # Hoje e os sete dias seguintes cobrem qualquer expediente semanal.
+    for deslocamento in range(8):
+        dia = agora.date() + timedelta(days=deslocamento)
+        for horario in unidade.horarios_funcionamento or []:
+            if horario.get("dia_semana") != dia.weekday():
+                continue
+            hora, minuto = (int(parte) for parte in horario["abre"].split(":"))
+            abertura = datetime(dia.year, dia.month, dia.day, hora, minuto, tzinfo=fuso)
+            if abertura > agora:
+                return abertura
+    return None
 
 
 @transaction.atomic

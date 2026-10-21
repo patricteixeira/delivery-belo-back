@@ -1,7 +1,8 @@
 """Correção do perfil público das casas a partir de um arquivo de dados versionado.
 
-`dados/casas_belo_cafe.json` guarda nome e endereço como estão publicados. Expediente
-não entra aqui: ele é operação da casa e vive no painel (D-019).
+`dados/casas_belo_cafe.json` guarda nome e endereço como estão publicados e o número
+do bot de pedidos de cada casa. Expediente não entra aqui: ele é operação da casa e
+vive no painel (D-019).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ class ResumoCasa:
     slug: str
     nome_alterado: bool = False
     endereco_alterado: bool = False
+    whatsapp_alterado: bool = False
 
     def descrever(self) -> str:
         mudancas = [
@@ -41,6 +43,7 @@ class ResumoCasa:
             for rotulo, mudou in (
                 ("nome", self.nome_alterado),
                 ("endereço", self.endereco_alterado),
+                ("WhatsApp", self.whatsapp_alterado),
             )
             if mudou
         ]
@@ -90,6 +93,12 @@ def _semear_casa(descricao: dict[str, Any]) -> ResumoCasa:
             alteracoes={"endereco": descricao["endereco"]},
         )
         resumo.endereco_alterado = unidade.endereco != endereco_anterior
+
+    numero_whatsapp = descricao.get("numero_whatsapp", "")
+    if unidade.numero_whatsapp != numero_whatsapp:
+        unidade.numero_whatsapp = numero_whatsapp
+        unidade.save(update_fields=("numero_whatsapp", "atualizado_em"))
+        resumo.whatsapp_alterado = True
 
     return resumo
 

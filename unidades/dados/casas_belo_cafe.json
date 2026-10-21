@@ -12,7 +12,8 @@
       "O cadastro publicado não traz CEP. Cada um foi resolvido pela faixa de numeração da via nos Correios, via ViaCEP: nº 1329 cai em 'de 971/972 ao fim' na Rua Sergipe (Savassi), e nº 881 é ímpar na Rua Padre João Manuel (Cerqueira César).",
       "O cadastro de SP traz o logradouro truncado em 'Rua Padre Joao'. Foi completado para 'Rua Padre João Manuel', a única via com esse nome em Cerqueira César — o bairro publicado confere.",
       "O bairro de SP é Cerqueira César, o distrito oficial dos Correios. A casa se chama Jardins porque é assim que a região é conhecida; as duas coisas convivem.",
-      "Expediente não vem daqui: continua sendo o que a casa mantém no painel."
+      "Expediente não vem daqui: continua sendo o que a casa mantém no painel.",
+      "O número do bot de pedidos de BH (+55 31 99097-1329) foi informado pelo responsável em 21/10/2026; é exclusivo dos pedidos e não substitui o de reservas publicado no site."
     ]
   },
   "casas": [
@@ -26,7 +27,8 @@
         "bairro": "Savassi",
         "cidade": "Belo Horizonte",
         "complemento": ""
-      }
+      },
+      "numero_whatsapp": "+5531990971329"
     },
     {
       "slug": "sp",
