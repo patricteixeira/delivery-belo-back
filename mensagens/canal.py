@@ -7,7 +7,7 @@ registra a intenção de enviar e nunca abre conexão.
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import uuid4
@@ -23,6 +23,17 @@ class MensagemEntrada:
     recebida_em: datetime
     eco: bool = False  # enviada pela equipe no aplicativo (coexistência)
     identificador_numero_negocio: str = ""  # phone_number_id da Meta
+
+
+def serializar_entrada(entrada: MensagemEntrada) -> dict:
+    """Forma que atravessa a fila do Celery (JSON)."""
+    return {**asdict(entrada), "recebida_em": entrada.recebida_em.isoformat()}
+
+
+def desserializar_entrada(dados: dict) -> MensagemEntrada:
+    return MensagemEntrada(
+        **{**dados, "recebida_em": datetime.fromisoformat(dados["recebida_em"])}
+    )
 
 
 class CanalWhatsapp(Protocol):

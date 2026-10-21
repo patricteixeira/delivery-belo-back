@@ -1,0 +1,128 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from mensagens.canal import serializar_entrada
+from mensagens.models import MensagemEnviada, MensagemRecebida, TipoMensagem
+from mensagens.servicos import registrar_mensagem_recebida
+from mensagens.tarefas import processar_mensagem_recebida
+from tests.apoio_whatsapp import entrada
+
+pytestmark = pytest.mark.django_db
+pytest_plugins = ["tests.apoio_whatsapp"]
+BH = ZoneInfo("America/Sao_Paulo")
+
+
+def _local(dia: int, hora: int, minuto: int = 0) -> datetime:
+    # 25/09/2026 é uma sexta-feira.
+    return datetime(2026, 9, dia, hora, minuto, tzinfo=BH)
+
+
+def _receber(unidade, texto="boa tarde", **opcoes) -> None:
+    registrar_mensagem_recebida(unidade=unidade, entrada=entrada(texto=texto, **opcoes))
+
+
+def _enviadas(unidade) -> list[MensagemEnviada]:
+    return list(MensagemEnviada.objetos.por_unidade(unidade).order_by("id"))
+
+
+def test_primeira_mensagem_recebe_saudacao_com_link(bh_whatsapp):
+    _receber(bh_whatsapp, "boa tarde! vcs entregam?")
+
+    [saudacao] = _enviadas(bh_whatsapp)
+    assert saudacao.tipo == TipoMensagem.SAUDACAO
+    assert saudacao.texto.startswith("Boa tarde. Que bom ter você por aqui.")
+    assert "https://belo.teste/bh/identificar#cliente=" in saudacao.texto
+    assert saudacao.contato.numero_e164 == "+5531999990001"
+
+
+def test_rajada_de_mensagens_recebe_uma_saudacao(bh_whatsapp, relogio):
+    for texto in ("oi", "bom dia", "vcs entregam?"):
+        _receber(bh_whatsapp, texto)
+        relogio.avancar(seconds=5)
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+
+
+def test_mensagem_repetida_nao_gera_segunda_resposta(bh_whatsapp):
+    _receber(bh_whatsapp, identificador="wamid.repetida")
+    _receber(bh_whatsapp, identificador="wamid.repetida")
+
+    assert len(_enviadas(bh_whatsapp)) == 1
+    assert MensagemRecebida.objetos.por_unidade(bh_whatsapp).count() == 1
+
+
+def test_conversa_volta_a_ser_nova_depois_de_seis_horas(bh_whatsapp, relogio):
+    _receber(bh_whatsapp)
+    relogio.agora = _local(25, 18, 1)
+    _receber(bh_whatsapp, "boa noite")
+
+    saudacoes = _enviadas(bh_whatsapp)
+    assert len(saudacoes) == 2
+    assert saudacoes[1].texto.startswith("Boa noite.")
+
+
+def test_casa_fechada_recebe_saudacao_fechada(bh_whatsapp, relogio):
+    relogio.agora = _local(25, 23, 30)
+
+    _receber(bh_whatsapp, "boa noite")
+
+    [saudacao] = _enviadas(bh_whatsapp)
+    assert saudacao.tipo == TipoMensagem.SAUDACAO_FECHADA
+    assert "volta a receber pedidos amanhã às 8h." in saudacao.texto
+    assert "/bh/identificar#cliente=" in saudacao.texto
+
+
+def test_casa_fechada_avisa_uma_vez_por_periodo(bh_whatsapp, relogio):
+    relogio.agora = _local(25, 21, 50)
+    _receber(bh_whatsapp, "oi")  # aberta: saudação
+    relogio.agora = _local(25, 23, 40)
+    _receber(bh_whatsapp, "esqueceram meu refrigerante")
+    relogio.agora = _local(25, 23, 50)
+    _receber(bh_whatsapp, "alguém aí?")
+    relogio.agora = _local(26, 21, 0)
+    _receber(bh_whatsapp, "oi de novo")  # nova conversa, aberta: saudação
+    relogio.agora = _local(26, 23, 30)
+    _receber(bh_whatsapp, "e agora?")
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [
+        TipoMensagem.SAUDACAO,
+        TipoMensagem.AVISO_FECHADO,
+        TipoMensagem.SAUDACAO,
+        TipoMensagem.AVISO_FECHADO,
+    ]
+    assert _enviadas(bh_whatsapp)[1].texto == (
+        "A casa está fechada agora. A equipe responde a partir de amanhã às 8h.\n"
+        "— equipe Belô BH."
+    )
+
+
+def test_casa_aberta_conversa_em_andamento_fica_para_a_equipe(bh_whatsapp, relogio):
+    _receber(bh_whatsapp)
+    relogio.avancar(minutes=1)
+    _receber(bh_whatsapp, "tem opção sem lactose?")
+
+    assert len(_enviadas(bh_whatsapp)) == 1
+
+
+def test_eco_da_equipe_impede_saudacao(bh_whatsapp, relogio):
+    _receber(bh_whatsapp, "Oi, aqui é a Ju do Belô.", eco=True)
+    relogio.avancar(minutes=5)
+    _receber(bh_whatsapp, "oi Ju")
+
+    assert _enviadas(bh_whatsapp) == []
+
+
+def test_mensagem_vazia_recebe_saudacao(bh_whatsapp):
+    _receber(bh_whatsapp, "")
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+
+
+def test_tarefa_processa_entrada_serializada(bh_whatsapp):
+    processar_mensagem_recebida.delay(
+        bh_whatsapp.id, serializar_entrada(entrada(texto="oi"))
+    )
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
