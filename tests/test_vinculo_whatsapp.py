@@ -2,11 +2,13 @@ import re
 from urllib.parse import unquote
 
 import pytest
+from celery.exceptions import Retry
 from rest_framework.test import APIClient
 
 from mensagens import canal
 from mensagens.models import MensagemEnviada, TipoMensagem
 from mensagens.servicos import registrar_mensagem_recebida
+from mensagens.tarefas import tarefa_enviar_mensagens_pagamento
 from pedidos.models import Pedido
 from tests.apoio_whatsapp import entrada
 from tests.test_mensagens_pedido_whatsapp import _comprar, _pagar
@@ -123,7 +125,8 @@ def test_codigo_valido_liga_pedido_pago_e_envia_comprovante(
     _pagar(pedido, django_capture_on_commit_callbacks)
     codigo = _codigo(pedido)
 
-    _mandar_codigo(unidade, pedido, codigo)
+    with django_capture_on_commit_callbacks(execute=True):
+        _mandar_codigo(unidade, pedido, codigo)
 
     pedido.refresh_from_db()
     assert pedido.contato_whatsapp.numero_e164 == "+5531999990001"
@@ -205,3 +208,41 @@ def test_rota_de_sp_responde_404(unidade):
     )
 
     assert resposta.status_code == 404
+
+
+class FalhaDoCanal(RuntimeError):
+    pass
+
+
+def test_falha_no_resumo_nao_desfaz_o_vinculo_nem_repete_o_comprovante(
+    unidade, monkeypatch, django_capture_on_commit_callbacks
+):
+    pedido = _comprar_aqui(unidade)
+    _pagar(pedido, django_capture_on_commit_callbacks)
+    codigo = _codigo(pedido)
+    enviados: list[str] = []
+    falhas = {"resumo": 1}
+    original = canal.CanalWhatsappFalso.enviar_texto
+
+    def instavel(instancia, numero_e164, texto):
+        if texto.startswith("*Seu pedido") and falhas["resumo"]:
+            falhas["resumo"] -= 1
+            raise FalhaDoCanal("canal fora do ar")
+        enviados.append(texto)
+        return original(instancia, numero_e164, texto)
+
+    monkeypatch.setattr(canal.CanalWhatsappFalso, "enviar_texto", instavel)
+
+    with django_capture_on_commit_callbacks() as pendentes:
+        _mandar_codigo(unidade, pedido, codigo)
+    [enviar_apos_commit] = pendentes
+    with pytest.raises(Retry):  # o Celery agenda nova tentativa
+        enviar_apos_commit()
+    tarefa_enviar_mensagens_pagamento(pedido.id)  # nova tentativa do Celery
+
+    pedido.refresh_from_db()
+    assert pedido.contato_whatsapp.numero_e164 == "+5531999990001"
+    assert [texto.split("\n")[0] for texto in enviados] == [
+        "*Pagamento confirmado.*",
+        f"*Seu pedido {pedido.numero}*",
+    ]

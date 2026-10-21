@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from auditoria.models import EventoAuditoria
+from mensagens.models import Contato
 from pedidos.models import EstadoPedido, EventoPedido, TipoEntrega
 from pedidos.servicos import (
     TransicaoPedidoInvalida,
@@ -152,3 +153,43 @@ def test_desfazer_fica_na_auditoria_como_alteracao(unidade, atendente):
     assert auditoria.acao == "alteracao"
     assert auditoria.recurso == "pedidos"
     assert auditoria.recurso_id == pedido.id
+
+
+def _avisa_cliente(atendente) -> bool:
+    cliente = _cliente_autenticado(atendente)
+    fila = cliente.get("/api/administracao/unidades/bh/pedidos/").json()
+    return fila["pedidos"][0]["transicao_desfazivel"]["avisa_cliente"]
+
+
+def _ligar_contato(pedido, ultima_mensagem):
+    contato = Contato.objetos.por_unidade(pedido.unidade).create(
+        unidade=pedido.unidade,
+        numero_e164="+5531999990001",
+        primeiro_contato_em=ultima_mensagem,
+        ultima_mensagem_cliente_em=ultima_mensagem,
+    )
+    pedido.contato_whatsapp = contato
+    pedido.save(update_fields=["contato_whatsapp"])
+
+
+def test_transicao_sem_whatsapp_nao_promete_aviso(unidade, atendente):
+    pedido = _criar_pedido(unidade, EstadoPedido.EM_PREPARO, TipoEntrega.RETIRADA)
+    _transicionar(pedido, EstadoPedido.PRONTO, atendente)
+
+    assert _avisa_cliente(atendente) is False
+
+
+def test_transicao_com_whatsapp_na_janela_avisa(unidade, atendente):
+    pedido = _criar_pedido(unidade, EstadoPedido.EM_PREPARO, TipoEntrega.RETIRADA)
+    _ligar_contato(pedido, datetime.now(UTC))
+    _transicionar(pedido, EstadoPedido.PRONTO, atendente)
+
+    assert _avisa_cliente(atendente) is True
+
+
+def test_transicao_com_whatsapp_fora_da_janela_nao_promete_aviso(unidade, atendente):
+    pedido = _criar_pedido(unidade, EstadoPedido.EM_PREPARO, TipoEntrega.RETIRADA)
+    _ligar_contato(pedido, datetime.now(UTC) - timedelta(hours=25))
+    _transicionar(pedido, EstadoPedido.PRONTO, atendente)
+
+    assert _avisa_cliente(atendente) is False

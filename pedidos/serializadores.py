@@ -131,11 +131,16 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
         evento = obter_transicao_desfazivel(pedido)
         if evento is None:
             return None
+        from mensagens.servicos import contato_recebe_avisos
+
         return {
             "evento_id": evento.id,
             "expira_em": serializers.DateTimeField().to_representation(
                 evento.criado_em + JANELA_DESFAZER
             ),
+            # Sem WhatsApp ligado ou fora da janela, o desfazer só corrige o toque:
+            # a tela não pode prometer um aviso que não vai sair.
+            "avisa_cliente": contato_recebe_avisos(pedido),
         }
 
     def get_revisao_comanda(self, pedido):

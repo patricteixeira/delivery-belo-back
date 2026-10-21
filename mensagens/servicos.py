@@ -3,6 +3,7 @@ import re
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -20,6 +21,7 @@ from unidades.servicos import (
 )
 
 from . import textos
+from .agendamento import agendar_mensagens_pagamento
 from .canal import MensagemEntrada, obter_canal
 from .models import (
     CodigoVinculo,
@@ -50,6 +52,16 @@ class PedidoJaVinculado(Exception):
 
 class VinculoForaDoAparelho(PermissionError):
     pass
+
+
+def contato_recebe_avisos(pedido: Pedido, momento: datetime | None = None) -> bool:
+    """Diz se um aviso deste pedido sairia agora: há número e a janela está aberta."""
+    contato = pedido.contato_whatsapp
+    if contato is None or contato.ultima_mensagem_cliente_em is None:
+        return False
+    return (momento or timezone.now()) - contato.ultima_mensagem_cliente_em < (
+        JANELA_ATENDIMENTO
+    )
 
 
 def obter_ou_criar_contato(
@@ -222,7 +234,11 @@ def _tratar_codigo_de_vinculo(
     pedido.contato_whatsapp = contato
     pedido.save(update_fields=["contato_whatsapp", "atualizado_em"])
     if _pagamento_aprovado(pedido) is not None:
-        enviar_mensagens_pagamento(pedido.id)
+        # Fora desta transação: uma falha no canal não desfaz o vínculo, e a nova
+        # tentativa da tarefa não repete o que já saiu.
+        transaction.on_commit(
+            partial(agendar_mensagens_pagamento, pedido.id), robust=True
+        )
     else:
         enviar_mensagem(
             contato=contato,
