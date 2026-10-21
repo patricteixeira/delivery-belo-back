@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from pedidos.models import Pedido
+from pagamentos.models import EstadoPagamento, Pagamento
+from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
 from unidades.servicos import calcular_aberto_agora, calcular_proxima_abertura
 
@@ -208,3 +210,126 @@ def _avisar_casa_fechada(unidade: Unidade, contato: Contato, momento: datetime) 
     )
     contato.aviso_fechado_em = momento
     contato.save(update_fields=["aviso_fechado_em", "atualizado_em"])
+
+
+def _pedido_com_contato(pedido_id: int) -> Pedido | None:
+    # A tarefa só recebe o id; a unidade sai do próprio pedido, e daí em diante
+    # tudo é consultado no escopo dela.
+    pedido = (
+        Pedido.objetos.sem_escopo()
+        .select_related("unidade", "contato_whatsapp")
+        .filter(pk=pedido_id)
+        .first()
+    )
+    if pedido is None or pedido.contato_whatsapp is None:
+        return None
+    return pedido
+
+
+def _pagamento_aprovado(pedido: Pedido) -> Pagamento | None:
+    return (
+        Pagamento.objetos.por_unidade(pedido.unidade)
+        .filter(pedido=pedido, estado=EstadoPagamento.APROVADO)
+        .order_by("-aprovado_em", "-id")
+        .first()
+    )
+
+
+def calcular_previsao(pedido: Pedido) -> datetime:
+    """Hora da aprovação do pagamento + tempo estimado, para cima em 5 minutos."""
+    pagamento = _pagamento_aprovado(pedido)
+    base = pagamento.aprovado_em if pagamento else timezone.now()
+    previsto = base + timedelta(minutes=pedido.tempo_estimado_min)
+    bloco = previsto.replace(
+        minute=previsto.minute - previsto.minute % 5, second=0, microsecond=0
+    )
+    return previsto if bloco == previsto else bloco + timedelta(minutes=5)
+
+
+def _linhas_do_resumo(pedido: Pedido) -> list[textos.LinhaResumo]:
+    linhas = []
+    for item in pedido.itens.prefetch_related("adicionais").order_by("id"):
+        adicionais = list(item.adicionais.order_by("id"))
+        unitario = item.preco_unitario_snapshot + sum(
+            (adicional.acrescimo_preco_snapshot for adicional in adicionais),
+            start=Decimal("0"),
+        )
+        linhas.append(
+            textos.LinhaResumo(
+                item.quantidade,
+                item.nome_snapshot,
+                unitario * item.quantidade,
+                tuple(adicional.nome_snapshot for adicional in adicionais),
+            )
+        )
+    return linhas
+
+
+def enviar_mensagens_pagamento(pedido_id: int) -> None:
+    pedido = _pedido_com_contato(pedido_id)
+    pagamento = _pagamento_aprovado(pedido) if pedido else None
+    if pedido is None or pagamento is None:
+        return
+    unidade = pedido.unidade
+    enviar_mensagem(
+        contato=pedido.contato_whatsapp,
+        tipo=TipoMensagem.PAGAMENTO_CONFIRMADO,
+        texto=textos.texto_pagamento_confirmado(
+            pagamento.valor,
+            _horario_local(unidade, pagamento.aprovado_em),
+            pagamento.identificador_gateway,
+            settings.AMBIENTE_HOMOLOGACAO,
+        ),
+        chave=f"pagamento:{pedido.id}",
+        pedido=pedido,
+    )
+    enviar_mensagem(
+        contato=pedido.contato_whatsapp,
+        tipo=TipoMensagem.RESUMO_PEDIDO,
+        texto=textos.texto_resumo_pedido(
+            pedido.numero,
+            _linhas_do_resumo(pedido),
+            pedido.tipo_entrega,
+            pedido.taxa_entrega,
+            _horario_local(unidade, calcular_previsao(pedido)),
+            f"{settings.ORIGEM_SITE_PUBLICO}/bh/pedido/{pedido.codigo_publico}",
+        ),
+        chave=f"resumo:{pedido.id}",
+        pedido=pedido,
+    )
+
+
+def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
+    """Avisa pronto (retirada) ou saída, se a transição ainda vale.
+
+    Roda depois do prazo de desfazer: transição desfeita ou superada não avisa.
+    """
+    pedido = _pedido_com_contato(pedido_id)
+    if pedido is None:
+        return
+    ultimo = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
+    if ultimo is None or ultimo.id != evento_id or pedido.estado != ultimo.para_estado:
+        return
+    unidade = pedido.unidade
+    if (
+        pedido.estado == EstadoPedido.PRONTO
+        and pedido.tipo_entrega == TipoEntrega.RETIRADA
+    ):
+        tipo = TipoMensagem.PRONTO_RETIRADA
+        texto = textos.texto_pronto_retirada(pedido.numero, unidade.endereco)
+    elif pedido.estado == EstadoPedido.SAIU_PARA_ENTREGA:
+        previsao = calcular_previsao(pedido)
+        tipo = TipoMensagem.SAIU_PARA_ENTREGA
+        texto = textos.texto_saiu_para_entrega(
+            pedido.numero,
+            _horario_local(unidade, previsao) if previsao > timezone.now() else None,
+        )
+    else:
+        return
+    enviar_mensagem(
+        contato=pedido.contato_whatsapp,
+        tipo=tipo,
+        texto=texto,
+        chave=f"estado:{evento_id}",
+        pedido=pedido,
+    )

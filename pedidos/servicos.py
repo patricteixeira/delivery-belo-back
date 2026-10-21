@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from django.core.paginator import EmptyPage, Page, Paginator
@@ -12,6 +13,10 @@ from django.utils import timezone
 from cardapio.models import Adicional, Produto
 from cardapio.servicos import obter_produto_publico
 from contas.models import Usuario
+from mensagens.agendamento import (
+    agendar_aviso_estado,
+    agendar_mensagens_pagamento,
+)
 from unidades.models import (
     ModoFrete,
     PapelUsuarioUnidade,
@@ -307,12 +312,17 @@ def transicionar_pedido(
                 "O preparo aguarda o disparo da impressão da comanda."
             )
 
-    _alterar_estado_e_registrar_evento(
+    evento = _alterar_estado_e_registrar_evento(
         pedido=pedido,
         para_estado=para_estado,
         ator=ator,
         tipo_evento="estado_alterado",
     )
+    if pedido.contato_whatsapp_id and obter_transicao_desfazivel(pedido) is not None:
+        # Pronto (retirada) e saída avisam o cliente depois do prazo de desfazer.
+        transaction.on_commit(
+            partial(agendar_aviso_estado, pedido.id, evento.id), robust=True
+        )
     return pedido
 
 
@@ -518,6 +528,10 @@ def confirmar_pagamento(
     unidade.refresh_from_db(fields=["aceite_automatico", "impressao_automatica"])
     if unidade.aceite_automatico:
         _registrar_aceite(pedido, unidade, None, "aceite_automatico")
+    if pedido.contato_whatsapp_id:
+        transaction.on_commit(
+            partial(agendar_mensagens_pagamento, pedido.id), robust=True
+        )
     return pedido
 
 
