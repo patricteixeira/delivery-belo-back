@@ -43,6 +43,8 @@ TRANSICOES_OPERACIONAIS = frozenset(
         (EstadoPedido.CONFIRMADO, EstadoPedido.EM_PREPARO),
         (EstadoPedido.EM_PREPARO, EstadoPedido.PRONTO),
         (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO),
+        (EstadoPedido.PRONTO, EstadoPedido.SAIU_PARA_ENTREGA),
+        (EstadoPedido.SAIU_PARA_ENTREGA, EstadoPedido.CONCLUIDO),
     }
 )
 PAPEIS_OPERACIONAIS = frozenset(PapelUsuarioUnidade.values)
@@ -57,6 +59,7 @@ ESTADOS_DEPENDENTES_DE_ESTORNO = frozenset(
         EstadoPedido.CONFIRMADO,
         EstadoPedido.EM_PREPARO,
         EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
         EstadoPedido.CONCLUIDO,
     }
 )
@@ -65,6 +68,7 @@ ESTADOS_FILA_OPERACIONAL = frozenset(
         EstadoPedido.CONFIRMADO,
         EstadoPedido.EM_PREPARO,
         EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
     }
 )
 
@@ -263,10 +267,13 @@ def transicionar_pedido(
         raise TransicaoPedidoInvalida(
             f"A transição de {de_estado} para {para_estado} não é permitida."
         )
+    _validar_rota_de_entrega(pedido, para_estado)
 
-    if para_estado == EstadoPedido.PRONTO:
-        _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
-    if para_estado in (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO):
+    if para_estado in (
+        EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
+        EstadoPedido.CONCLUIDO,
+    ):
         from .models import ComandaImpressao
 
         if (
@@ -734,6 +741,20 @@ def _bloquear_pedido(pedido_id: int, unidade: Unidade) -> Pedido:
         return Pedido.objetos.por_unidade(unidade).select_for_update().get(id=pedido_id)
     except Pedido.DoesNotExist as erro:
         raise PedidoOperacionalNaoEncontrado("Pedido não encontrado.") from erro
+
+
+def _validar_rota_de_entrega(pedido: Pedido, para_estado: str) -> None:
+    # A saída é o que avisa o cliente de entrega; pulá-la o deixaria sem notícia.
+    entrega = pedido.tipo_entrega == TipoEntrega.ENTREGA
+    if entrega and (pedido.estado, para_estado) == (
+        EstadoPedido.PRONTO,
+        EstadoPedido.CONCLUIDO,
+    ):
+        raise TransicaoPedidoInvalida(
+            "Pedido de entrega precisa passar por saiu para entrega."
+        )
+    if not entrega and para_estado == EstadoPedido.SAIU_PARA_ENTREGA:
+        raise TransicaoPedidoInvalida("Pedido de retirada não sai para entrega.")
 
 
 def _validar_permissao_operacional(

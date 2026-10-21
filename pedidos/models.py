@@ -18,6 +18,7 @@ class EstadoPedido(models.TextChoices):
     CONFIRMADO = "confirmado", "Confirmado"
     EM_PREPARO = "em_preparo", "Em preparo"
     PRONTO = "pronto", "Pronto"
+    SAIU_PARA_ENTREGA = "saiu_para_entrega", "Saiu para entrega"
     CONCLUIDO = "concluido", "Concluído"
     CANCELADO = "cancelado", "Cancelado"
 

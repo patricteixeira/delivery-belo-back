@@ -18,6 +18,7 @@ ESTADOS_ACEITOS_NO_FILTRO_DA_FILA = (
     EstadoPedido.CONFIRMADO,
     EstadoPedido.EM_PREPARO,
     EstadoPedido.PRONTO,
+    EstadoPedido.SAIU_PARA_ENTREGA,
 )
 
 
