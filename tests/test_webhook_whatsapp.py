@@ -172,3 +172,53 @@ def test_numero_de_negocio_desconhecido_e_ignorado(bh_whatsapp):
     processar_webhook_whatsapp(_mensagem())
 
     assert not Contato.objetos.por_unidade(bh_whatsapp).exists()
+
+
+def test_recebimento_e_registrado_sem_conteudo_privado(settings, monkeypatch, caplog):
+    monkeypatch.setattr(processar_webhook_whatsapp, "delay", lambda _carga: None)
+
+    with caplog.at_level("INFO", logger="mensagens.visoes"):
+        resposta = _postar(
+            _mensagem(corpo="conteudo-privado"), settings.SEGREDO_WEBHOOK_WHATSAPP
+        )
+
+    assert resposta.status_code == 200
+    assert "validado e enfileirado" in caplog.text
+    assert "conteudo-privado" not in caplog.text
+    assert settings.SEGREDO_WEBHOOK_WHATSAPP not in caplog.text
+
+
+def test_fila_fora_do_ar_responde_503_para_a_meta_tentar_de_novo(settings, monkeypatch):
+    from kombu.exceptions import OperationalError
+
+    def indisponivel(_carga):
+        raise OperationalError("fila indisponivel")
+
+    monkeypatch.setattr(processar_webhook_whatsapp, "delay", indisponivel)
+
+    resposta = _postar(_mensagem(), settings.SEGREDO_WEBHOOK_WHATSAPP)
+
+    assert resposta.status_code == 503
+    assert resposta.json()["erro"]["codigo"] == "FILA_INDISPONIVEL"
+
+
+def test_rejeicao_de_entrega_da_meta_e_visivel_sem_dados_privados(caplog):
+    carga = _carga(
+        "messages",
+        {
+            "statuses": [
+                {
+                    "id": "wamid.TESTE",
+                    "status": "failed",
+                    "recipient_id": "553199990001",
+                    "errors": [{"code": 131026, "title": "conteudo-privado"}],
+                }
+            ]
+        },
+    )
+
+    processar_webhook_whatsapp(carga)
+
+    assert "131026" in caplog.text
+    assert "conteudo-privado" not in caplog.text
+    assert "553199990001" not in caplog.text

@@ -93,3 +93,19 @@ def test_contato_criado_com_numero_normalizado(bh_whatsapp, relogio):
     assert contato.numero_e164 == "+5531990971329"
     assert mesmo.pk == contato.pk
     assert contato.primeiro_contato_em == relogio.agora
+
+
+def test_reentrega_antiga_nao_reabre_a_janela_real(contato, envios, relogio):
+    momento_original = relogio.agora
+    relogio.avancar(hours=25)
+
+    enviada = enviar_mensagem(
+        contato=contato,
+        tipo=TipoMensagem.SAUDACAO,
+        texto="Boa tarde.",
+        chave="evento-antigo",
+        momento=momento_original,
+    )
+
+    assert enviada.estado == EstadoEnvio.FORA_DA_JANELA
+    assert envios == []

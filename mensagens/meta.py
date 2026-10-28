@@ -6,10 +6,28 @@ leitura não interessam ao bot. Conferir os nomes dos campos de eco na documenta
 de coexistência da Meta quando o número for vinculado.
 """
 
+import logging
 from datetime import UTC, datetime
 
 from .canal import MensagemEntrada
 from .telefones import normalizar_numero_whatsapp
+
+registro = logging.getLogger(__name__)
+
+
+def registrar_status_meta(carga: dict) -> None:
+    """Diagnóstico de entrega sem registrar telefone, texto nem erro do provedor."""
+    for entrada in carga.get("entry", []):
+        for mudanca in entrada.get("changes", []):
+            for estado in mudanca.get("value", {}).get("statuses", []):
+                if estado.get("status") == "failed":
+                    for erro in estado.get("errors", []):
+                        codigo = erro.get("code")
+                        if isinstance(codigo, int):
+                            registro.warning(
+                                "WhatsApp não entregue pela Meta; código=%s.",
+                                codigo,
+                            )
 
 
 def _texto(mensagem: dict) -> str:
@@ -41,6 +59,7 @@ def interpretar_webhook_meta(carga: dict) -> list[MensagemEntrada]:
                     recebida_em=_momento(mensagem),
                     eco=eco,
                     identificador_numero_negocio=numero_negocio,
+                    identificador_destinatario=mensagem[campo_cliente],
                 )
                 for mensagem in lista
             )

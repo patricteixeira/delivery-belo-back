@@ -115,12 +115,13 @@ def enviar_mensagem(
     }
     janela_aberta = (
         contato.ultima_mensagem_cliente_em is not None
-        and momento - contato.ultima_mensagem_cliente_em < JANELA_ATENDIMENTO
+        and timezone.now() - contato.ultima_mensagem_cliente_em < JANELA_ATENDIMENTO
     )
     if not janela_aberta:
         return mensagens.create(**registro, estado=EstadoEnvio.FORA_DA_JANELA)
 
-    identificador = obter_canal().enviar_texto(contato.numero_e164, texto)
+    destinatario = contato.identificador_destinatario or contato.numero_e164
+    identificador = obter_canal().enviar_texto(destinatario, texto)
     contato.ultima_atividade_em = momento
     contato.save(update_fields=["ultima_atividade_em", "atualizado_em"])
     return mensagens.create(
@@ -152,11 +153,14 @@ def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -
         or momento - contato.ultima_atividade_em >= INTERVALO_CONVERSA_NOVA
     )
     contato.ultima_atividade_em = momento
+    if entrada.identificador_destinatario:
+        contato.identificador_destinatario = entrada.identificador_destinatario
     if not entrada.eco:
         contato.ultima_mensagem_cliente_em = momento
     contato.save(
         update_fields=[
             "ultima_atividade_em",
+            "identificador_destinatario",
             "ultima_mensagem_cliente_em",
             "atualizado_em",
         ]

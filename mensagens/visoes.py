@@ -72,6 +72,7 @@ class WebhookWhatsappView(APIView):
         except (OperationalError, ConnectionError):
             registro.error("Webhook do WhatsApp não pôde ser enfileirado.")
             return _erro("FILA_INDISPONIVEL", "Tente novamente.", 503)
+        registro.info("Webhook do WhatsApp validado e enfileirado.")
         return Response({"recebido": True})
 
 

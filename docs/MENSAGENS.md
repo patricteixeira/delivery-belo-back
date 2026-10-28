@@ -45,6 +45,9 @@ coexistência). Mensagens da equipe chegam como eco e contam como atividade.
 | `CANAL_WHATSAPP` | vazio (bot desligado); `falso` em desenvolvimento, teste e homologação | produção recusa `falso` |
 | `SEGREDO_WEBHOOK_WHATSAPP` | vazio | sem ele, nenhuma assinatura vale; obrigatório no canal real |
 | `TOKEN_VERIFICACAO_WHATSAPP` | vazio | verificação do webhook pela Meta |
+| `TOKEN_ACESSO_WHATSAPP` | vazio | autorização para enviar pela Cloud API; nunca registrar em logs |
+| `IDENTIFICADOR_NUMERO_WHATSAPP` | vazio | Phone Number ID usado para enviar; deve coincidir com o identificador da unidade de BH |
+| `VERSAO_API_WHATSAPP` | vazio | versão do exemplo da Meta, no formato `vXX.X`; configurada explicitamente |
 | `ORIGEM_SITE_PUBLICO` | `http://localhost:3000`; homologação usa `https://$DOMINIO` | links das mensagens |
 | `Unidade.numero_whatsapp` | `+5531990971329` em BH (`semear_unidades`) | botão `wa.me` |
 | `Unidade.identificador_whatsapp` | vazio | `phone_number_id` da Meta, resolve a unidade no webhook |
@@ -55,13 +58,41 @@ Painel de BH → **Simulador do WhatsApp** (gestão, homologação ou desenvolvi
 escreva como cliente e veja as respostas. O canal falso guarda o texto real em
 cache por um dia, para os links aparecerem clicáveis.
 
-## Falta para o vínculo real
+## Canal real — preparado em 28/10/2026
 
-1. Implementar o canal Cloud API (`mensagens/canal.py`) e registrá-lo em `CANAIS`.
-2. Confirmar na documentação da Meta os campos de eco da coexistência
-   (`smb_message_echoes` / `message_echoes`) usados em `mensagens/meta.py`.
-3. Liberar no Caddy da homologação o webhook, hoje atrás da senha de testes.
-4. Preencher `identificador_whatsapp` de BH e os segredos.
+`CANAL_WHATSAPP=meta` usa HTTPS para `graph.facebook.com`, com prazo de dez segundos,
+Bearer token no cabeçalho e sem seguir redirecionamentos. O identificador devolvido
+pela Meta comprova a aceitação do envio pela API, não a entrega no aparelho. Erros
+de entrega recebidos pelo webhook são registrados com o código da Meta, sem copiar
+telefone, texto ou mensagem de erro privada. Falhas transitórias seguem as novas
+tentativas do Celery. Um timeout depois de a Meta aceitar o envio pode deixar o
+resultado incerto; a chave local não garante envio único nesse caso externo.
+
+O contato mantém o `wa_id` original recebido da Meta para responder exatamente ao
+mesmo destinatário. O telefone normalizado permanece sendo usado no domínio. A
+janela de 24 h é conferida pelo horário atual, inclusive em reentregas antigas.
+Falhas ao agendar avisos ficam em `TarefaMorta` para reprocessamento manual.
+
+A homologação aceita o canal `meta` com credenciais completas e mantém
+`GATEWAY_PIX=falso`. O aplicativo recusa iniciar com configuração real incompleta.
+
+Antes da ativação:
+
+1. Preencher o arquivo privado de credenciais da operação e validar token, Phone
+   Number ID, WABA e a assinatura do aplicativo na conta WhatsApp.
+2. Publicar backend e frontend compatíveis com D-036/D-037, com backup e migrações.
+   A migração `mensagens/0003` adiciona o identificador original do destinatário.
+3. Preencher `Unidade.identificador_whatsapp` de BH com o mesmo Phone Number ID
+   configurado no adaptador; conferir o número de pedidos e a origem pública.
+4. Configurar o App Secret real em `SEGREDO_WEBHOOK_WHATSAPP`; preservar o token de
+   verificação que já foi cadastrado na Meta.
+5. Com o backend saudável, ativar `WEBHOOK_WHATSAPP_ATIVO=true` no `proxy.env` e
+   recriar somente o proxy. O padrão é `false`, com eventos retornando 503.
+6. Conferir a assinatura `messages` na Meta e enviar uma mensagem real do aparelho
+   do responsável. Acompanhar os registros de recebimento e processamento, a resposta
+   da API e a entrega no aparelho. Testes locais usam respostas simuladas da Meta.
+7. Validar os ecos da coexistência (`smb_message_echoes` / `message_echoes`) com a
+   equipe antes de considerar o atendimento humano no mesmo número homologado.
 
 `CLAUDE.md` ainda não descreve `mensagens/`: a reescrita dele está na PR
 delivery-belo-back#17; atualizar o mapa de módulos e o P4 depois do merge.

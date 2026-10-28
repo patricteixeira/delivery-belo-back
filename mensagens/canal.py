@@ -1,12 +1,14 @@
 """Fronteira com o WhatsApp.
 
-O domínio conversa com `CanalWhatsapp`; o SDK ou HTTP da Meta vai viver só na
-implementação real, que entra quando o número for vinculado. Até lá, o canal falso
+O domínio conversa com `CanalWhatsapp`. O canal Meta usa a Cloud API; o falso
 registra a intenção de enviar e nunca abre conexão.
 """
 
 import hashlib
 import hmac
+import http.client
+import json
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Protocol
@@ -24,6 +26,7 @@ class MensagemEntrada:
     recebida_em: datetime
     eco: bool = False  # enviada pela equipe no aplicativo (coexistência)
     identificador_numero_negocio: str = ""  # phone_number_id da Meta
+    identificador_destinatario: str = ""  # wa_id original, preservado para responder
 
 
 def serializar_entrada(entrada: MensagemEntrada) -> dict:
@@ -78,7 +81,89 @@ class CanalWhatsappFalso:
         return _assinatura_valida(corpo, assinatura)
 
 
-CANAIS: dict[str, type] = {"falso": CanalWhatsappFalso}
+class FalhaEnvioWhatsapp(RuntimeError):
+    """Falha segura para os registros e para a nova tentativa da tarefa."""
+
+
+class CanalWhatsappMeta:
+    """Cloud API com origem fixa, prazo de conexão e sem seguir redirecionamentos."""
+
+    def __init__(self):
+        self.token = settings.TOKEN_ACESSO_WHATSAPP
+        self.identificador_numero = settings.IDENTIFICADOR_NUMERO_WHATSAPP
+        self.versao = settings.VERSAO_API_WHATSAPP
+        if not re.fullmatch(r"[!-~]+", self.token):
+            raise CanalWhatsappIndisponivel(
+                "TOKEN_ACESSO_WHATSAPP ausente ou inválido."
+            )
+        if not re.fullmatch(r"[0-9]+", self.identificador_numero):
+            raise CanalWhatsappIndisponivel(
+                "IDENTIFICADOR_NUMERO_WHATSAPP deve ser numérico."
+            )
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+", self.versao):
+            raise CanalWhatsappIndisponivel(
+                "VERSAO_API_WHATSAPP deve ter o formato vXX.X."
+            )
+        if not settings.TOKEN_VERIFICACAO_WHATSAPP:
+            raise CanalWhatsappIndisponivel("TOKEN_VERIFICACAO_WHATSAPP é obrigatório.")
+
+    def verificar_assinatura(self, corpo: bytes, assinatura: str) -> bool:
+        return _assinatura_valida(corpo, assinatura)
+
+    def enviar_texto(self, numero_e164: str, texto: str) -> str:
+        corpo = json.dumps(
+            {
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": numero_e164.removeprefix("+"),
+                "type": "text",
+                "text": {"body": texto, "preview_url": False},
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        conexao = http.client.HTTPSConnection("graph.facebook.com", timeout=10)
+        try:
+            conexao.request(
+                "POST",
+                f"/{self.versao}/{self.identificador_numero}/messages",
+                body=corpo,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/json",
+                },
+            )
+            resposta = conexao.getresponse()
+            dados = resposta.read(65536)
+        except (OSError, http.client.HTTPException):
+            raise FalhaEnvioWhatsapp(
+                "Falha na conexão com a Meta; tente novamente."
+            ) from None
+        finally:
+            conexao.close()
+        try:
+            carga = json.loads(dados)
+        except (ValueError, UnicodeDecodeError):
+            carga = {}
+        if not 200 <= resposta.status < 300:
+            erro = carga.get("error", {}) if isinstance(carga, dict) else {}
+            codigo = erro.get("code") if isinstance(erro, dict) else None
+            codigo = codigo if isinstance(codigo, int) else "não informado"
+            # A mensagem do provedor pode repetir token, telefone ou texto privado.
+            raise FalhaEnvioWhatsapp(
+                f"A Meta recusou o envio: HTTP {resposta.status}, código {codigo}."
+            )
+        try:
+            identificador = carga["messages"][0]["id"]
+        except (KeyError, IndexError, TypeError):
+            identificador = None
+        if not isinstance(identificador, str) or not 1 <= len(identificador) <= 128:
+            raise FalhaEnvioWhatsapp(
+                "A Meta não devolveu um identificador de mensagem válido."
+            )
+        return identificador
+
+
+CANAIS: dict[str, type] = {"falso": CanalWhatsappFalso, "meta": CanalWhatsappMeta}
 
 
 def obter_canal() -> CanalWhatsapp:

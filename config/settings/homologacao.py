@@ -17,10 +17,10 @@ if GATEWAY_PIX != "falso":
 PERMITIR_GATEWAY_PIX_FALSO = True
 AMBIENTE_HOMOLOGACAO = True
 
-# O número ainda não está vinculado à Meta: o bot conversa pelo simulador.
+# O canal Meta permite testar mensagens reais mantendo o Pix simulado.
 CANAL_WHATSAPP = env("CANAL_WHATSAPP", default="falso")
-if CANAL_WHATSAPP != "falso":
-    raise ImproperlyConfigured("Homologação exige CANAL_WHATSAPP=falso.")
+if CANAL_WHATSAPP not in ("falso", "meta"):
+    raise ImproperlyConfigured("Homologação exige CANAL_WHATSAPP=falso ou meta.")
 PERMITIR_CANAL_WHATSAPP_FALSO = True
 ORIGEM_SITE_PUBLICO = env(
     "ORIGEM_SITE_PUBLICO", default=f"https://{env('DOMINIO', default='')}"

@@ -14,3 +14,17 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+
+# Somente marcos operacionais; mensagens, telefones e credenciais não entram no log.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"mensagens_console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "mensagens": {
+            "handlers": ["mensagens_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

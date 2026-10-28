@@ -10,6 +10,9 @@ class Contato(ModeloComEscopoDeUnidade):
     """
 
     numero_e164 = models.CharField(max_length=20)
+    # A API pode usar o celular brasileiro sem o nono dígito. A resposta usa
+    # exatamente o destinatário confirmado pela Meta, sem alterar o wa_id.
+    identificador_destinatario = models.CharField(max_length=20, blank=True, default="")
     primeiro_contato_em = models.DateTimeField()
     # Abre a janela de 24 h da Meta para mensagens livres.
     ultima_mensagem_cliente_em = models.DateTimeField(null=True, blank=True)
