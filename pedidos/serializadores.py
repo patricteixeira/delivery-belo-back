@@ -12,12 +12,14 @@ from .models import (
     ItemPedido,
     Pedido,
 )
+from .servicos import JANELA_DESFAZER, obter_transicao_desfazivel
 
 ESTADOS_ACEITOS_NO_FILTRO_DA_FILA = (
     EstadoPedido.CRIADO,
     EstadoPedido.CONFIRMADO,
     EstadoPedido.EM_PREPARO,
     EstadoPedido.PRONTO,
+    EstadoPedido.SAIU_PARA_ENTREGA,
 )
 
 
@@ -123,6 +125,23 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
     revisao_comanda = serializers.SerializerMethodField()
     impressao_pendente = serializers.SerializerMethodField()
     devolucoes = serializers.SerializerMethodField()
+    transicao_desfazivel = serializers.SerializerMethodField()
+
+    def get_transicao_desfazivel(self, pedido):
+        evento = obter_transicao_desfazivel(pedido)
+        if evento is None:
+            return None
+        from mensagens.servicos import contato_recebe_avisos
+
+        return {
+            "evento_id": evento.id,
+            "expira_em": serializers.DateTimeField().to_representation(
+                evento.criado_em + JANELA_DESFAZER
+            ),
+            # Sem WhatsApp ligado ou fora da janela, o desfazer só corrige o toque:
+            # a tela não pode prometer um aviso que não vai sair.
+            "avisa_cliente": contato_recebe_avisos(pedido),
+        }
 
     def get_revisao_comanda(self, pedido):
         return getattr(getattr(pedido, "comanda_automatica", None), "revisao", 1)
@@ -158,6 +177,7 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
             "revisao_comanda",
             "impressao_pendente",
             "devolucoes",
+            "transicao_desfazivel",
             "tipo_entrega",
             "cliente",
             "endereco",
@@ -225,6 +245,10 @@ class AlteracaoEstadoPedidoSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+
+
+class DesfazerTransicaoSerializer(serializers.Serializer):
+    evento_id = serializers.IntegerField(min_value=1)
 
 
 class AjusteItemPedidoSerializer(serializers.Serializer):

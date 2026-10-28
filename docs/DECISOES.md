@@ -229,3 +229,14 @@ Contrato: [ACOMPANHAMENTO-PUBLICO.md](ACOMPANHAMENTO-PUBLICO.md).
 ## Cozinha e ajuste de item pago — 05/10/2026
 
 Pronto exige gestão; atendimento bloqueia/libera disponibilidade. Gestão pode trocar linha pelo mesmo valor ou autorizar devolução Pix com acordo registrado, sem alterar compra original. Essa devolução específica amplia a permissão da gerência em BH, sem liberar financeiro ou estorno irrestrito. [Contrato e limites do provedor](AJUSTES-PEDIDOS-PAGOS.md).
+
+## Bot de WhatsApp, saída para entrega e pronto pela cozinha — 21/10/2026
+
+Acompanha D-036 e D-037 do workspace. O app `mensagens` atende o número +55 31
+99097-1329 de BH pela API oficial da Meta, com canal falso até o vínculo: saúda
+conversas novas com link pessoal, envia comprovante, resumo e previsão após o
+pagamento, avisa pronto (retirada) e saída, e deixa o resto para a equipe no mesmo
+chat. Sem templates nesta etapa: fora da janela de 24 h nada é enviado. O pedido
+de entrega passa por `saiu_para_entrega` antes de concluir; pronto e saída podem
+ser desfeitos por 10 s antes do aviso. "Pronto" deixa de ser exclusivo da gestão
+(revoga essa parte da seção anterior). Contrato e limites: [MENSAGENS.md](MENSAGENS.md).

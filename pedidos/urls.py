@@ -3,6 +3,7 @@ from django.urls import path
 from .visoes import (
     AceitePedidoAdministrativoView,
     AjusteItemPedidoView,
+    DesfazerTransicaoView,
     DetalhePedidoHistoricoView,
     EstadoPedidoAdministrativoView,
     FilaPedidosAdministrativaView,
@@ -59,5 +60,10 @@ urlpatterns = [
         "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/estado/",
         EstadoPedidoAdministrativoView.as_view(),
         name="estado-pedido-administrativo",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/desfazer-transicao/",
+        DesfazerTransicaoView.as_view(),
+        name="desfazer-transicao-pedido",
     ),
 ]

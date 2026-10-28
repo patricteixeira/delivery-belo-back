@@ -79,3 +79,31 @@ def test_homologacao_recusa_configuracao_insegura(variaveis, mensagem):
     resultado = executar_homologacao(**variaveis)
     assert resultado.returncode != 0
     assert mensagem in resultado.stderr
+
+
+def test_homologacao_permite_whatsapp_real_preservando_pagamento_simulado():
+    resultado = executar_homologacao(
+        CANAL_WHATSAPP="meta",
+        TOKEN_ACESSO_WHATSAPP="token-do-teste",  # pragma: allowlist secret
+        SEGREDO_WEBHOOK_WHATSAPP="segredo-do-teste",  # pragma: allowlist secret
+        TOKEN_VERIFICACAO_WHATSAPP="verificacao-teste",  # pragma: allowlist secret
+        IDENTIFICADOR_NUMERO_WHATSAPP="106540352242922",
+        VERSAO_API_WHATSAPP="v26.0",
+    )
+
+    assert resultado.returncode == 0, resultado.stderr
+    assert json.loads(resultado.stdout)["gateway"] == "GatewayPixFalso"
+
+
+def test_homologacao_recusa_ativar_meta_sem_token_de_acesso():
+    resultado = executar_homologacao(
+        CANAL_WHATSAPP="meta",
+        TOKEN_ACESSO_WHATSAPP="",
+        SEGREDO_WEBHOOK_WHATSAPP="segredo-do-teste",  # pragma: allowlist secret
+        TOKEN_VERIFICACAO_WHATSAPP="verificacao-teste",  # pragma: allowlist secret
+        IDENTIFICADOR_NUMERO_WHATSAPP="106540352242922",
+        VERSAO_API_WHATSAPP="v26.0",
+    )
+
+    assert resultado.returncode != 0
+    assert "TOKEN_ACESSO_WHATSAPP" in resultado.stderr

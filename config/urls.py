@@ -12,6 +12,11 @@ from clientes.visoes import (
     EntradaClienteView,
     LinkClienteAdministrativoView,
 )
+from mensagens.visoes import (
+    SimuladorWhatsappView,
+    VinculoWhatsappView,
+    WebhookWhatsappView,
+)
 from pagamentos.visoes import WebhookPagamentoView
 from pedidos.visoes_publicas import AcompanhamentoPublicoView, SimulacaoPagamentoView
 from unidades.visoes import (
@@ -26,6 +31,11 @@ urlpatterns = [
         "api/administracao/unidades/<slug:slug_unidade>/auditoria/",
         AuditoriaAdministrativaView.as_view(),
     ),
+    path(
+        "api/administracao/unidades/<slug:slug_unidade>/whatsapp-simulado/mensagens/",
+        SimuladorWhatsappView.as_view(),
+        name="simulador-whatsapp",
+    ),
     path("api/unidades/<slug:slug_unidade>/cliente/", ClienteLembradoView.as_view()),
     path(
         "api/unidades/<slug:slug_unidade>/cliente/entrar/", EntradaClienteView.as_view()
@@ -38,6 +48,11 @@ urlpatterns = [
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/simular-pagamento/",
         SimulacaoPagamentoView.as_view(),
         name="simulacao-pagamento-homologacao",
+    ),
+    path(
+        "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/whatsapp/",
+        VinculoWhatsappView.as_view(),
+        name="vinculo-whatsapp",
     ),
     path(
         "api/unidades/<slug:slug_unidade>/pedidos/<str:codigo_publico>/",
@@ -55,6 +70,11 @@ urlpatterns = [
         "api/webhooks/pagamentos/",
         WebhookPagamentoView.as_view(),
         name="webhook-pagamentos",
+    ),
+    path(
+        "api/webhooks/whatsapp/",
+        WebhookWhatsappView.as_view(),
+        name="webhook-whatsapp",
     ),
     path("api/autenticacao/", include("contas.urls")),
     path("api/pedidos/", include("pedidos.urls_publicas")),

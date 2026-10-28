@@ -139,6 +139,17 @@ def test_comando_preserva_a_designacao_das_casas() -> None:
     assert Unidade.objects.get(slug="sp").nome == "Belô Café Jardins"
 
 
+@pytest.mark.django_db
+def test_semeadura_grava_numero_whatsapp_de_bh() -> None:
+    Unidade.objects.create(nome="Belô Café Savassi", slug="bh")
+    Unidade.objects.create(nome="Belô Café Jardins", slug="sp")
+
+    call_command("semear_unidades")
+
+    assert Unidade.objects.get(slug="bh").numero_whatsapp == "+5531990971329"
+    assert Unidade.objects.get(slug="sp").numero_whatsapp == ""
+
+
 def test_casas_do_belo_cafe_descrevem_as_duas_unidades() -> None:
     casas = ler_casas_do_belo_cafe()
 

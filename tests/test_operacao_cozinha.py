@@ -3,7 +3,7 @@ import pytest
 from cardapio.models import Categoria
 from cardapio.semeadura import ler_cardapio_do_belo_cafe, semear_cardapio
 from pedidos.models import EstadoPedido
-from pedidos.servicos import PermissaoOperacionalNegada, transicionar_pedido
+from pedidos.servicos import transicionar_pedido
 from tests.test_api_cardapio_administrativo import (
     _cliente_autenticado,
     _criar_cardapio,
@@ -34,23 +34,6 @@ def test_semeadura_nao_republica_categorias_retiradas():
     bh = ler_cardapio_do_belo_cafe()["unidades"][0]
     semear_cardapio({"unidades": [bh]})
     assert not Categoria.objetos.por_unidade(unidade).get(nome="Entrada").ativo
-
-
-@pytest.mark.django_db
-def test_atendente_nao_pode_disparar_pronto_mesmo_chamando_servico():
-    unidade = Unidade.objects.create(slug="bh", nome="BH")
-    atendente = _criar_operador(unidade, PapelUsuarioUnidade.ATENDENTE)
-    pedido = _criar_pedido(unidade, EstadoPedido.EM_PREPARO)
-    with pytest.raises(PermissaoOperacionalNegada):
-        transicionar_pedido(
-            pedido_id=pedido.id,
-            unidade=unidade,
-            ator=atendente,
-            para_estado=EstadoPedido.PRONTO,
-        )
-    pedido.refresh_from_db()
-    assert pedido.estado == EstadoPedido.EM_PREPARO
-    assert not pedido.eventos.exists()
 
 
 @pytest.mark.django_db

@@ -18,6 +18,7 @@ class EstadoPedido(models.TextChoices):
     CONFIRMADO = "confirmado", "Confirmado"
     EM_PREPARO = "em_preparo", "Em preparo"
     PRONTO = "pronto", "Pronto"
+    SAIU_PARA_ENTREGA = "saiu_para_entrega", "Saiu para entrega"
     CONCLUIDO = "concluido", "Concluído"
     CANCELADO = "cancelado", "Cancelado"
 
@@ -89,6 +90,14 @@ class Pedido(ModeloComEscopoDeUnidade):
     total = models.DecimalField(max_digits=8, decimal_places=2)
     cupom_codigo_snapshot = models.CharField(max_length=80, blank=True, default="")
     tempo_estimado_min = models.PositiveSmallIntegerField()
+    # Número de WhatsApp verificado que recebe os avisos deste pedido, quando houver.
+    contato_whatsapp = models.ForeignKey(
+        "mensagens.Contato",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pedidos",
+    )
 
     class Meta:
         ordering = ["-criado_em"]

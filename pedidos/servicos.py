@@ -1,7 +1,8 @@
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from django.core.paginator import EmptyPage, Page, Paginator
@@ -12,6 +13,10 @@ from django.utils import timezone
 from cardapio.models import Adicional, Produto
 from cardapio.servicos import obter_produto_publico
 from contas.models import Usuario
+from mensagens.agendamento import (
+    agendar_aviso_estado,
+    agendar_mensagens_pagamento,
+)
 from unidades.models import (
     ModoFrete,
     PapelUsuarioUnidade,
@@ -43,6 +48,8 @@ TRANSICOES_OPERACIONAIS = frozenset(
         (EstadoPedido.CONFIRMADO, EstadoPedido.EM_PREPARO),
         (EstadoPedido.EM_PREPARO, EstadoPedido.PRONTO),
         (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO),
+        (EstadoPedido.PRONTO, EstadoPedido.SAIU_PARA_ENTREGA),
+        (EstadoPedido.SAIU_PARA_ENTREGA, EstadoPedido.CONCLUIDO),
     }
 )
 PAPEIS_OPERACIONAIS = frozenset(PapelUsuarioUnidade.values)
@@ -57,14 +64,19 @@ ESTADOS_DEPENDENTES_DE_ESTORNO = frozenset(
         EstadoPedido.CONFIRMADO,
         EstadoPedido.EM_PREPARO,
         EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
         EstadoPedido.CONCLUIDO,
     }
 )
+# Pronto (retirada) e saída avisam o cliente; o aviso espera este prazo para que um
+# toque errado possa ser desfeito antes de chegar ao WhatsApp.
+JANELA_DESFAZER = timedelta(seconds=10)
 ESTADOS_FILA_OPERACIONAL = frozenset(
     {
         EstadoPedido.CONFIRMADO,
         EstadoPedido.EM_PREPARO,
         EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
     }
 )
 
@@ -263,10 +275,13 @@ def transicionar_pedido(
         raise TransicaoPedidoInvalida(
             f"A transição de {de_estado} para {para_estado} não é permitida."
         )
+    _validar_rota_de_entrega(pedido, para_estado)
 
-    if para_estado == EstadoPedido.PRONTO:
-        _validar_permissao_operacional(ator, unidade, PAPEIS_QUE_CANCELAM)
-    if para_estado in (EstadoPedido.PRONTO, EstadoPedido.CONCLUIDO):
+    if para_estado in (
+        EstadoPedido.PRONTO,
+        EstadoPedido.SAIU_PARA_ENTREGA,
+        EstadoPedido.CONCLUIDO,
+    ):
         from .models import ComandaImpressao
 
         if (
@@ -297,11 +312,58 @@ def transicionar_pedido(
                 "O preparo aguarda o disparo da impressão da comanda."
             )
 
-    _alterar_estado_e_registrar_evento(
+    evento = _alterar_estado_e_registrar_evento(
         pedido=pedido,
         para_estado=para_estado,
         ator=ator,
         tipo_evento="estado_alterado",
+    )
+    if pedido.contato_whatsapp_id and obter_transicao_desfazivel(pedido) is not None:
+        # Pronto (retirada) e saída avisam o cliente depois do prazo de desfazer.
+        transaction.on_commit(
+            partial(agendar_aviso_estado, pedido.id, evento.id), robust=True
+        )
+    return pedido
+
+
+def obter_transicao_desfazivel(
+    pedido: Pedido, momento: datetime | None = None
+) -> EventoPedido | None:
+    evento = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
+    if evento is None or pedido.estado != evento.para_estado:
+        return None
+    avisa_cliente = evento.para_estado == EstadoPedido.SAIU_PARA_ENTREGA or (
+        evento.para_estado == EstadoPedido.PRONTO
+        and pedido.tipo_entrega == TipoEntrega.RETIRADA
+    )
+    if not avisa_cliente:
+        return None
+    if (momento or timezone.now()) - evento.criado_em >= JANELA_DESFAZER:
+        return None
+    return evento
+
+
+@transaction.atomic
+def desfazer_transicao(
+    *,
+    pedido_id: int,
+    unidade: Unidade,
+    evento_id: int,
+    ator: Usuario,
+) -> Pedido:
+    pedido = _bloquear_pedido(pedido_id, unidade)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    evento = obter_transicao_desfazivel(pedido)
+    if evento is None or evento.id != evento_id:
+        raise TransicaoPedidoInvalida(
+            "O prazo para desfazer terminou ou o pedido já mudou."
+        )
+    _alterar_estado_e_registrar_evento(
+        pedido=pedido,
+        para_estado=evento.de_estado,
+        ator=ator,
+        tipo_evento="transicao_desfeita",
+        detalhes={"evento_desfeito": evento.id},
     )
     return pedido
 
@@ -466,6 +528,10 @@ def confirmar_pagamento(
     unidade.refresh_from_db(fields=["aceite_automatico", "impressao_automatica"])
     if unidade.aceite_automatico:
         _registrar_aceite(pedido, unidade, None, "aceite_automatico")
+    if pedido.contato_whatsapp_id:
+        transaction.on_commit(
+            partial(agendar_mensagens_pagamento, pedido.id), robust=True
+        )
     return pedido
 
 
@@ -736,6 +802,20 @@ def _bloquear_pedido(pedido_id: int, unidade: Unidade) -> Pedido:
         raise PedidoOperacionalNaoEncontrado("Pedido não encontrado.") from erro
 
 
+def _validar_rota_de_entrega(pedido: Pedido, para_estado: str) -> None:
+    # A saída é o que avisa o cliente de entrega; pulá-la o deixaria sem notícia.
+    entrega = pedido.tipo_entrega == TipoEntrega.ENTREGA
+    if entrega and (pedido.estado, para_estado) == (
+        EstadoPedido.PRONTO,
+        EstadoPedido.CONCLUIDO,
+    ):
+        raise TransicaoPedidoInvalida(
+            "Pedido de entrega precisa passar por saiu para entrega."
+        )
+    if not entrega and para_estado == EstadoPedido.SAIU_PARA_ENTREGA:
+        raise TransicaoPedidoInvalida("Pedido de retirada não sai para entrega.")
+
+
 def _validar_permissao_operacional(
     ator: Usuario,
     unidade: Unidade,
@@ -761,11 +841,11 @@ def _alterar_estado_e_registrar_evento(
     ator: Usuario | None,
     tipo_evento: str,
     detalhes: dict | None = None,
-) -> None:
+) -> EventoPedido:
     de_estado = pedido.estado
     pedido.estado = para_estado
     pedido.save(update_fields=["estado", "atualizado_em"])
-    EventoPedido.objects.create(
+    return EventoPedido.objects.create(
         pedido=pedido,
         tipo=tipo_evento,
         de_estado=de_estado,

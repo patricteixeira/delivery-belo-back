@@ -24,3 +24,11 @@ PERMITIR_GATEWAY_PIX_FALSO = True
 SEGREDO_WEBHOOK_PAGAMENTOS = (
     "segredo-publico-exclusivo-da-suite-de-testes"  # pragma: allowlist secret
 )
+
+CANAL_WHATSAPP = "falso"
+PERMITIR_CANAL_WHATSAPP_FALSO = True
+SEGREDO_WEBHOOK_WHATSAPP = (
+    "segredo-whatsapp-exclusivo-da-suite-de-testes"  # pragma: allowlist secret
+)
+TOKEN_VERIFICACAO_WHATSAPP = "token-verificacao-da-suite"  # pragma: allowlist secret
+ORIGEM_SITE_PUBLICO = "https://belo.teste"

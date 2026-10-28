@@ -22,6 +22,8 @@ class AuditoriaAdministrativaMiddleware:
             or not request.path.startswith(prefixo)
             or not request.user.is_authenticated
             or request.path.startswith(f"{prefixo}impressao/")
+            # Mensagens fictícias de teste, não alterações administrativas.
+            or request.path.startswith(f"{prefixo}whatsapp-simulado/")
         ):
             return self.get_response(request)
         with transaction.atomic():
@@ -56,7 +58,7 @@ class AuditoriaAdministrativaMiddleware:
             }[request.method]
             if partes[-1] == "link-cliente":
                 acao = "emissao_link"
-            elif partes[-1] in ("aceitar", "reenviar-comanda"):
+            elif partes[-1] in ("aceitar", "reenviar-comanda", "desfazer-transicao"):
                 acao = "alteracao"
             elif partes[-1] == "foto":
                 acao = (

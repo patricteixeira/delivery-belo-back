@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from clientes.cookies import NOME_COOKIE, aplicar_cookie_cliente
 from clientes.servicos import finalizar_compra_com_cliente
+from mensagens.cookies import registrar_pedido_no_aparelho
 from pagamentos.gateway import GatewayPixIndisponivel
 from pagamentos.servicos import (
     PedidoNaoAceitaCobranca,
@@ -84,6 +85,9 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         )
         resposta = Response(PedidoPublicoSerializer(pedido).data, status=201)
         aplicar_cookie_cliente(resposta, codigo)
+        if pedido.unidade.slug == "bh":
+            # Só o aparelho da compra pode pedir o código "Receber no WhatsApp".
+            registrar_pedido_no_aparelho(resposta, request, pedido.codigo_publico)
         return resposta
 
 

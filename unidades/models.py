@@ -29,6 +29,8 @@ class Unidade(models.Model):
         blank=True,
         default="",
     )
+    # Número do bot de pedidos em E.164, usado no botão "Receber no WhatsApp".
+    numero_whatsapp = models.CharField(max_length=20, blank=True, default="")
     aceita_retirada = models.BooleanField(default=True)
     aceita_entrega = models.BooleanField(default=True)
     aceite_automatico = models.BooleanField(default=True)

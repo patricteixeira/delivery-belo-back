@@ -48,6 +48,7 @@ def test_consulta_anonima_reflete_estado_sem_expor_cliente(pedido_bh, estado):
         "total",
         "tempo_estimado_min",
         "pagamento",
+        "whatsapp_vinculado",
     }
     assert "Dado privado" not in resposta.content.decode()
     assert "31999999999" not in resposta.content.decode()
