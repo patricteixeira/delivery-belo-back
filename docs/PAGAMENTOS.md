@@ -1,9 +1,14 @@
 # Pagamentos — Fase 5
 
 Implementação local de 4 de setembro de 2026, na branch `m11/pagamentos-fase-5`.
-O único adaptador disponível é `GatewayPixFalso`. Não há cobrança real, integração no
-frontend ou publicação em produção. Este documento atualiza as referências históricas
+O único adaptador disponível é `GatewayPixFalso`. O checkout está integrado ao
+frontend e publicado na homologação BH; não há cobrança real ou operação comercial.
+Este documento atualiza as referências históricas
 que ainda descrevem todo o módulo como futuro.
+
+Em 02/11/2026, WhatsApp usa Meta e uma saudação real foi aceita. Isso não altera
+`GATEWAY_PIX=falso` nem comprova entrega real dos avisos de pagamento.
+[Contrato do bot](MENSAGENS.md).
 
 ## Domínio e conciliação
 

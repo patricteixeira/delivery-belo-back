@@ -9,12 +9,13 @@ desenho recebidos. A implementação existente é descrita em
 Cada unidade possui categorias, produtos, preços, disponibilidade e adicionais próprios.
 O modelo não usa `ProductUnit` nem catálogo compartilhado.
 
-## Pagamento Pix local e provedor real adiado
+## Pagamento Pix simulado e provedor real adiado
 
 O pagamento é exclusivamente online. Na Fase 5 local, há domínio Pix, adaptador falso,
 webhook assinado, conciliação, estorno no worker e API pública de checkout. Não existe
 pagamento na retirada, na entrega ou confirmação manual pelo painel. A escolha do
-provedor real, o frontend de checkout e a publicação permanecem posteriores.
+provedor real permanece pendente. O checkout do frontend foi integrado e publicado
+na homologação AWS de BH em incremento posterior, conforme [HOMOLOGACAO.md](HOMOLOGACAO.md).
 
 A configuração é verificada na inicialização. Produção não permite o gateway falso
 e não inicia sem um provedor real. Esta atualização acompanha a D-024 do workspace e
@@ -233,10 +234,18 @@ Pronto exige gestão; atendimento bloqueia/libera disponibilidade. Gestão pode 
 ## Bot de WhatsApp, saída para entrega e pronto pela cozinha — 21/10/2026
 
 Acompanha D-036 e D-037 do workspace. O app `mensagens` atende o número +55 31
-99097-1329 de BH pela API oficial da Meta, com canal falso até o vínculo: saúda
+99097-1329 de BH pela API oficial da Meta, inicialmente com canal falso: saúda
 conversas novas com link pessoal, envia comprovante, resumo e previsão após o
 pagamento, avisa pronto (retirada) e saída, e deixa o resto para a equipe no mesmo
 chat. Sem templates nesta etapa: fora da janela de 24 h nada é enviado. O pedido
 de entrega passa por `saiu_para_entrega` antes de concluir; pronto e saída podem
 ser desfeitos por 10 s antes do aviso. "Pronto" deixa de ser exclusivo da gestão
 (revoga essa parte da seção anterior). Contrato e limites: [MENSAGENS.md](MENSAGENS.md).
+
+### Atualização operacional — 02/11/2026
+
+Canal Meta ativo na homologação BH. A autorização efetiva do usuário do bot na
+conta de mensagens foi corrigida pela API sem trocar o token permanente. Uma
+mensagem real e a saudação recebida no aparelho foram confirmadas. A logo original
+foi aplicada ao perfil do número. Pix permanece falso; vínculo de compra, avisos
+reais e coexistência não são aceitos por esse teste. [Operação e evidências](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).

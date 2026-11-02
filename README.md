@@ -5,6 +5,14 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
+**02/11/2026 — homologação BH:** checkout integrado ao frontend com Pix falso;
+bot determinístico usando Meta, com uma mensagem real e sua saudação confirmadas
+no servidor e no WhatsApp do responsável. Autorização efetiva da conta de mensagens
+corrigida sem trocar o token permanente. A logo original foi aplicada ao perfil
+do número pela API. Avisos reais dos pedidos e coexistência ainda precisam de
+aceite. [Contrato do bot](docs/MENSAGENS.md), [ambiente](docs/HOMOLOGACAO.md) e
+[operação transversal](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
+
 Histórico paginado e detalhe de pedidos disponíveis por unidade, com filtro por
 criação, estado e número: [contrato e testes](docs/HISTORICO-PEDIDOS.md).
 
@@ -45,9 +53,9 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - lint, formatação, limite de complexidade ciclomática, testes automatizados,
   pre-commit, varredura de segredos e CI.
 
-Pagamentos Pix, conciliação, webhook, tarefas e checkout existem na Fase 5 local,
-com adaptador falso. Não há pagamento real, integração do checkout ao frontend ou
-confirmação manual. Produção não inicia até existir provedor real configurado.
+Pagamentos Pix, conciliação, webhook, tarefas e checkout estão integrados ao
+frontend na homologação, com adaptador falso. Não há pagamento real ou confirmação
+manual. Produção não inicia até existir provedor real configurado.
 Contrato e operação: [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md).
 
 O financeiro administrativo foi implementado em 6 de setembro de 2026: indicadores
@@ -59,8 +67,9 @@ com estornos separados. Contrato e limites: [`docs/FINANCEIRO.md`](docs/FINANCEI
 - Cada unidade possui seu próprio cardápio. Categorias, produtos, preços,
   disponibilidade e adicionais não são compartilhados.
 - Dados operacionais exigem unidade explícita na consulta.
-- Não existe cadastro de cliente final nesta fase da arquitetura; dados do comprador
-  pertencerão ao pedido.
+- Não existe conta de cliente final com login; dados da compra pertencem ao pedido.
+  `clientes` cuida do acesso recorrente pelo navegador e `mensagens.Contato` da
+  identidade recebida do WhatsApp, com vínculos explícitos e limitados.
 - Código e contratos próprios usam português brasileiro claro. Convenções impostas
   pelo ecossistema permanecem no formato original quando necessário.
 - Código de aplicação é desenvolvido com TDD: Red, Green, Refactor.

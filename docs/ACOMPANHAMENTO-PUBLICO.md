@@ -16,6 +16,12 @@ A resposta contém `codigo_publico`, `numero`, `estado`, `tipo_entrega`, `subtot
 preserva o contrato anterior descrito em [PAGAMENTOS.md](PAGAMENTOS.md). A tela nova
 consome apenas seu estado; não gera nem renova cobranças.
 
+**Atualização de 02/11/2026:** o contrato também expõe `whatsapp_vinculado`; a tela
+oferece vínculo autorizado pelo aparelho da compra. O estado `saiu_para_entrega`
+completa o fluxo de entrega, totalizando sete estados. A homologação oferece a
+confirmação simulada do Pix, sem cobrança real. O bot já respondeu uma saudação
+real; avisos de pedidos e vínculo ainda precisam de aceite. [Contrato](MENSAGENS.md).
+
 Nome, telefone, endereço, itens com observações privadas, ator e identificadores
 internos não são publicados. Quem possui o link pode consultar o pedido; os logs de
 produção devem ocultar esse código, inclusive no frontend e no proxy.
@@ -24,6 +30,6 @@ Fechar ou desativar a casa impede novos pedidos conforme as regras existentes, m
 não impede acompanhar um pedido já criado. O código não habilita publicação de SP:
 o frontend implementa a página somente para BH.
 
-Testes cobrem os seis estados, projeção pública, ausência de cache, isolamento entre
+Testes iniciais cobriram os seis estados então existentes, projeção pública, ausência de cache, isolamento entre
 unidades, casa desativada e rejeição de escrita. As regras de pagamento e criação não
 foram alteradas.

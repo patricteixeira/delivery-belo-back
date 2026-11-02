@@ -1,8 +1,8 @@
 # Domínio de pedidos
 
 Este documento descreve a camada transacional implementada em `pedidos`. Ela já é capaz
-de validar e persistir um pedido íntegro, mas ainda não está publicada como endpoint de
-checkout. Pagamento também não está modelado nem integrado.
+de validar e persistir um pedido íntegro e sustenta o checkout e acompanhamento
+publicados na homologação BH. Pagamento usa gateway falso; não há cobrança comercial.
 
 ## Fronteira desta entrega
 
@@ -21,14 +21,16 @@ O domínio atual implementa:
 - cancelamento de pedido ainda não confirmado, com motivo obrigatório;
 - histórico somente para consulta no Django Admin.
 
-Ainda não existem:
+Contratos posteriores completam a fronteira inicial descrita aqui:
 
-- rota HTTP de checkout ou acompanhamento;
-- cupom aplicado, embora o campo de snapshot já preserve a fronteira;
-- pagamento, gateway, Pix, webhook, estorno ou confirmação manual.
+- [pagamentos](PAGAMENTOS.md): Pix falso, conciliação, webhook, expiração e estorno;
+- [homologação](HOMOLOGACAO.md): checkout e confirmação simulada de BH;
+- [acompanhamento](ACOMPANHAMENTO-PUBLICO.md): consulta mínima por código opaco;
+- [mensagens](MENSAGENS.md): vínculo ao WhatsApp, saída para entrega e desfazer.
 
-Expor o checkout antes do pagamento online produziria pedidos que o cliente não poderia
-concluir. Por isso, nesta etapa, o serviço é uma fronteira interna testada.
+Cupom aplicado e provedor de pagamento real continuam pendentes. Não existe
+confirmação manual de pagamento. O aceite de uma saudação real em 02/11/2026
+não certifica os avisos de um pedido pela Meta.
 
 ## Serviço de criação
 

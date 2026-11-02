@@ -7,10 +7,12 @@ implementada.
 ## Visão geral
 
 O backend é uma aplicação Django modular. PostgreSQL armazena os dados transacionais e
-Redis é o broker do Celery para conciliação de pagamentos, expiração e estorno.
+Redis é o broker do Celery para conciliação de pagamentos, expiração, estorno e WhatsApp.
 O módulo `pagamentos` e o contrato público local estão detalhados em
 [`PAGAMENTOS.md`](PAGAMENTOS.md), incluindo a ordem dos bloqueios, a auditoria e
 os limites do adaptador falso. `execucao` registra tarefas que esgotam os retries.
+Em 02/11/2026, a homologação AWS usa Meta e Pix falso; uma saudação real foi aceita.
+[Contrato do bot](MENSAGENS.md) e [operação](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
 ```mermaid
 flowchart LR
@@ -20,12 +22,23 @@ flowchart LR
     API --> Unidades["Unidades"]
     API --> Cardapio["Cardápio"]
     API --> Pedidos["Pedidos — domínio e API administrativa"]
+    API --> Clientes["Clientes — acesso recorrente"]
+    API --> Financeiro["Financeiro — agregações"]
+    API --> Pagamentos["Pagamentos — Pix falso"]
+    API --> Mensagens["Mensagens — webhook e bot"]
     Saude --> PostgreSQL[("PostgreSQL 16")]
     Contas --> PostgreSQL
     Unidades --> PostgreSQL
     Cardapio --> PostgreSQL
     Pedidos --> PostgreSQL
-    Redis[("Redis 7 — reservado")]
+    Clientes --> PostgreSQL
+    Financeiro --> PostgreSQL
+    Pagamentos --> PostgreSQL
+    Mensagens --> PostgreSQL
+    Pagamentos --> Redis[("Redis 7 — broker Celery")]
+    Mensagens --> Redis
+    Redis --> Worker["Worker / beat"]
+    Worker --> Meta["Meta Cloud API"]
 ```
 
 ## Módulos
@@ -165,24 +178,45 @@ os grupos de adicionais e persiste todos os snapshots em uma transação. O banc
 valores não negativos, quantidade positiva, estados e tipos válidos, unicidade da
 sequência e a equação `total = subtotal - desconto + taxa_entrega`.
 
-As transições humanas implementadas são `confirmado -> em_preparo -> pronto ->
-concluido`. Elas bloqueiam a linha, exigem usuário e vínculo ativos com a unidade e
+O fluxo de retirada passa por `confirmado -> em_preparo -> pronto -> concluido`;
+entrega inclui `saiu_para_entrega` antes de concluir. Aceite e impressão automáticos
+têm contratos próprios e impedem antecipar o preparo. As transições bloqueiam a
+linha, exigem autorização compatível e
 gravam um evento na mesma transação. A confirmação de `criado` continua reservada ao
-pagamento online, agora disponível por conciliação com gateway falso no ambiente local.
+pagamento online, disponível por conciliação com gateway falso na homologação.
 Cancelamento humano pelo painel só alcança pedido `criado` e exige gerente ou
 administrador com motivo; a ligação desse endpoint ao contrato assíncrono de estorno
 continua posterior.
 
 A API administrativa publica a fila padrão de pedidos `confirmado`, `em_preparo` e
-`pronto` em ordem FIFO, com filtro opcional por estado operacional. Os cartões incluem
+`pronto` e `saiu_para_entrega` em ordem FIFO, com filtro opcional por estado operacional. Os cartões incluem
 itens e adicionais de snapshot, evitando releitura do cardápio e requisições por item.
 A mutação HTTP reaproveita os serviços transacionais já testados e exige sessão, CSRF e
 escopo de unidade. Respostas usam `no-store` por conterem dados pessoais.
 
-Ainda não existe endpoint público de checkout ou acompanhamento. O Django Admin permite
+Checkout e acompanhamento públicos estão implementados, com códigos opacos e
+projeção mínima de dados. O Django Admin permite
 consulta, mas bloqueia criação, alteração e exclusão dos registros transacionais. Os
 contratos estão em [`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md) e
 [`API-PEDIDOS-ADMINISTRATIVOS.md`](API-PEDIDOS-ADMINISTRATIVOS.md).
+
+### `pagamentos`, `execucao` e `financeiro`
+
+Pagamento, conciliação e tarefas usam contratos explícitos com `pedidos`; somente
+o gateway falso existe. Homologação de BH permite confirmar a cobrança simulada,
+sem movimentar dinheiro. `execucao.TarefaMorta` guarda falhas definitivas.
+`financeiro` consulta snapshots com permissão por unidade e trata estornos
+separadamente. Ver [pagamentos](PAGAMENTOS.md), [homologação](HOMOLOGACAO.md) e
+[financeiro](FINANCEIRO.md).
+
+### `clientes` e `mensagens`
+
+`clientes` oferece acesso opaco por cookie e link de uso único para reaproveitar
+os dados no mesmo navegador; não cria conta com senha. `mensagens` guarda contato,
+recebimento e envio, preserva o `wa_id` original e processa o webhook fora da view,
+no worker. Saudação e avisos são determinísticos, com janela de 24 horas e sem
+templates. Códigos de vínculo exigem o aparelho da compra. O canal pode ser falso
+ou Meta; o simulador administrativo recusa Meta com 404. Ver [MENSAGENS.md](MENSAGENS.md).
 
 ## Isolamento estrutural
 
@@ -198,6 +232,10 @@ O mecanismo possui testes com duas unidades para catálogo público, gestão de 
 configuração de entrega e pedidos.
 
 ## Modelo implementado
+
+O diagrama abaixo representa o núcleo inicial de unidades, cardápio e pedidos;
+não é o inventário completo de tabelas. Pagamentos, acesso recorrente e mensagens
+têm contratos nos documentos específicos acima.
 
 ```mermaid
 erDiagram
@@ -323,12 +361,13 @@ erDiagram
 
 ## Fronteiras atuais
 
-- Pagamento não está modelado nem integrado.
+- Pagamento e checkout estão integrados com gateway falso; provedor comercial pendente.
 - Autenticação, fila administrativa e mutações de pedidos estão implementadas com
   sessão, CSRF e autorização por unidade.
-- Criação de pedidos permanece como serviço interno; checkout público e acompanhamento
-  ainda não estão implementados.
-- O arquivo original do cardápio de BH foi preservado como referência; itens ambíguos
-  aguardam confirmação antes da carga, sem inferência de conteúdo.
-- O restante do painel, mensagens, promoções e relatórios pertence a incrementos futuros.
-- Infraestrutura externa e publicação permanecem adiadas.
+- Checkout de BH e acompanhamento por token estão publicados na homologação.
+- Cardápio BH, fotos e administração estão publicados; não reescrever histórico
+  financeiro a partir do catálogo atual.
+- Mensagens via Meta estão ativas e uma saudação real foi aceita; vínculo de compra,
+  avisos reais e coexistência ainda precisam de teste. Promoções continuam futuras.
+- Infraestrutura AWS é de testes; conta definitiva, gateway real e aceite físico da
+  Epson permanecem etapas distintas.
