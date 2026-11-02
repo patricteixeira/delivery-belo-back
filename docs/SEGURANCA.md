@@ -8,9 +8,11 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 > estado e valor de frete são decididos aqui e em nenhum outro lugar. Tudo que vem do
 > frontend é entrada não confiável até o servidor validar.
 
-> Itens de produção e integrações externas neste documento são requisitos futuros. A
-> etapa atual usa o ambiente local e integra pagamentos somente com adaptador falso.
-> A inicialização em produção é bloqueada; controles e limites em `PAGAMENTOS.md`.
+> Estado revisado em 02/11/2026: homologação AWS de testes com Pix falso e WhatsApp
+> Meta ativo; uma saudação real foi aceita. Requisitos de produção e exemplos de
+> Render/R2/Sentry abaixo não comprovam implantação desses serviços. A inicialização
+> comercial é bloqueada; controles em [PAGAMENTOS.md](PAGAMENTOS.md),
+> [HOMOLOGACAO.md](HOMOLOGACAO.md) e [MENSAGENS.md](MENSAGENS.md).
 
 Os achados S01 (credencial pública do PostgreSQL) e S02 (segredo público do webhook)
 receberam correções no ambiente local em 6 de setembro de 2026. O procedimento de
@@ -40,7 +42,7 @@ sobre as dependências instaladas, incluindo transitivas e ferramentas.
 | Força bruta de login | `/api/autenticacao/entrar/` | Rate limiting (5/min por IP) + hash de senha |
 | Upload malicioso/gigante | upload de foto | Validação de tipo e tamanho no backend antes do R2 |
 | Segredo vazado | git/logs | Tudo em env var; rotação imediata se vazar; nada logado |
-| Retenção indevida de dado pessoal | LGPD | Coleta mínima + anonimização (ADR-007) |
+| Retenção indevida de dado pessoal | dados pessoais | Coleta mínima e procedimento manual publicado; anonimização automática pendente |
 
 ---
 
@@ -122,22 +124,20 @@ vez — é chato, e é normal ser chato.
 
 ## 5. Segurança de webhooks
 
-Padrão único (payment e whatsapp):
+1. Validar assinatura antes de enfileirar. Meta usa `X-Hub-Signature-256` sobre o
+   corpo bruto com o App Secret; inválida recebe **401**. Seu GET de cadastro exige
+   modo/token e ecoa o desafio; esse GET não processa mensagens.
+2. Enfileirar antes de responder **200**. Falha de fila recebe **503** para permitir
+   nova tentativa. A view não altera o domínio.
+3. Deduplicar no worker; WhatsApp usa `MensagemRecebida.identificador` e chaves
+   locais de envio. Timeout após aceitação externa pode deixar resultado incerto.
+4. Pagamentos reconsulta o gateway conforme [PAGAMENTOS.md](PAGAMENTOS.md);
+   atualmente só há adaptador falso. Não presumir Mercado Pago configurado.
 
-1. **Verifica a assinatura/token** antes de qualquer coisa.
-   - Gateway (Mercado Pago): valida o header `x-signature` conforme a doc. Assinatura
-     inválida → `403`, nada enfileirado.
-   - Meta: o `GET` de verificação ecoa `hub.challenge` **apenas** se `hub.verify_token`
-     bater com o seu segredo.
-2. **Responde `200` imediatamente** e enfileira. A view não toca no banco de domínio (se
-   demorar, a Meta/gateway reenvia e você processa duas vezes).
-3. **Task idempotente:** carrega com `select_for_update`; se o estado já mudou → no-op.
-   Meta usa dedup por `message_id` (`ProcessedMessage`, unicidade no banco).
-4. **Reconsulta o fornecedor** para confirmar o estado real — nunca confie só no corpo do
-   POST.
-
-Teste obrigatório: **assinatura inválida → 403, nada enfileirado**; **evento duplicado →
-um só efeito**.
+No Caddy, o logger do webhook registra método, status e duração, sem IP, query,
+cabeçalhos ou corpo. Correlacionar proxy, fila, worker e banco sem expor credenciais
+ou mensagens privadas. Testes de assinatura inválida e evento duplicado são
+separados da prova de recebimento/entrega no aparelho.
 
 ---
 
@@ -192,20 +192,21 @@ validada nesta etapa. Referência: [throttling do DRF](https://www.django-rest-f
 
 ## 9. LGPD — dados pessoais (ADR-007)
 
-- **Coleta mínima** no checkout: nome, telefone, endereço — **nada além**. Não existe
-  cadastro de cliente; o dado vive no pedido e no `Contact`.
-- **Anonimização:** job mensal substitui `cliente_nome`/`cliente_telefone`/`endereco` por
-  marcador irreversível em pedidos > 12 meses, **preservando** os snapshots financeiros
-  (itens, valores, unidade, datas). Relatórios históricos continuam corretos.
-- **Solicitação de titular:** busca por telefone no admin →
-  - *exportar* (consulta) — atende direito de acesso;
-  - *anonimizar imediatamente* (exclusão) — mantém o registro financeiro.
-- **Anonimização é destrutiva por design:** o job só roda com **backup íntegro
-  verificado**; a exclusão manual exige confirmação explícita no admin.
-- **Política de privacidade PUBLICADA no site** (redação é do jurídico da cliente) — sem
-  ela, **não faça go-live de captura de dados**. Cobre com antecedência.
-- Entregue à cliente um **material orientativo de LGPD** documentando o procedimento de
-  exclusão de dados de um titular.
+O checkout usa nome, telefone e endereço quando necessário à entrega. Dados ficam
+nos snapshots do pedido; acesso recorrente usa cookie opaco e WhatsApp usa
+`Contato`, textos e identificadores necessários ao atendimento. Não existe conta
+de cliente com senha. Não gravar dados pessoais em localStorage/sessionStorage.
+
+**Não implementado:** job mensal de anonimização após 12 meses e ações de exportar/
+anonimizar por telefone no admin. Esses itens eram propostas do desenho original;
+não descrevê-los como automação disponível nem executar exclusão ad hoc no banco.
+
+A política e as instruções de exclusão foram aprovadas pelo responsável e publicadas
+em 31/10/2026. O procedimento atual é manual, por `patricteixeiraa@gmail.com`, para
+DOCERIA BELO HORIZONTE CAFETERIA LTDA, conforme o texto aprovado. Ver
+[publicação e limites](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/PUBLICACAO-DOCUMENTOS-META-2026-10-31.md).
+Antes da operação comercial, os prazos e procedimentos ainda precisam de revisão
+com a responsável. Esta documentação não equivale a uma avaliação jurídica.
 
 ---
 
@@ -234,7 +235,9 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 
 ## 11. Backups e restauração
 
-- **Backups automáticos do Postgres ativos** (o Render faz).
+- Na homologação AWS, backup de PostgreSQL, fotos e configuração usa os scripts
+  operacionais e S3 privado. Conferir a execução e a restauração no
+  [runbook da infraestrutura](https://github.com/patricteixeira/delivery-belo-docs/blob/main/infra/README.md); não presumir backups do Render.
 - **Backup não testado não é backup.** Faça **um restore de verdade** antes do go-live
   (baixe um backup, suba num banco local, confira os dados) e **repita mensalmente**.
 - Antes de qualquer operação destrutiva (anonimização, migração pesada), confirme que há
@@ -246,10 +249,9 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 
 - **Dependabot** (GitHub) ligado desde a Fase 0 — patches de segurança chegam como PR.
 - **Atualização mensal** de dependências com patch de segurança.
-- **Sentry** capturando erros nos dois lados; **zero erro não-resolvido** no dia do
-  go-live.
-- **UptimeRobot** monitorando `/api/saude/` e o frontend, alertando seu e-mail **e** o da
-  cliente.
+- **Monitoramento comercial pendente:** Sentry e UptimeRobot são propostas, não
+  serviços certificados por esta documentação. Na homologação, consultar saúde,
+  serviços e logs mínimos via SSM, sem expor dados de mensagens.
 
 ---
 
@@ -261,7 +263,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 - [ ] Todas as credenciais em env var; **nenhum segredo no git** (confira o histórico!)
 - [ ] Tokens de **PRODUÇÃO**: gateway (não sandbox) e Meta (System User, sem expiração)
 - [ ] Webhooks apontando para os domínios finais; assinatura verificada dos dois lados
-- [ ] CORS/CSRF restritos ao domínio da Vercel; `CORS_ALLOW_CREDENTIALS=True`
+- [ ] CORS/CSRF restritos às origens aprovadas da implantação; credenciais controladas
 - [ ] Rate limiting ativo em checkout, `coupons/validate` e login
 
 **Dados e LGPD**
@@ -275,5 +277,5 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 - [ ] Rota admin sem login → 403
 - [ ] Gerente de BH tentando URL de pedido de SP → 404/403
 - [ ] Payload de checkout com preço adulterado → servidor grava o valor certo
-- [ ] Webhook com assinatura inválida → 403, nada processado
+- [ ] Webhook WhatsApp com assinatura inválida → 401, nada enfileirado
 - [ ] Webhook duplicado (reenviado na mão) → um só efeito

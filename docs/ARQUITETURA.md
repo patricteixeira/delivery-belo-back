@@ -5,8 +5,10 @@ representa, sozinho, o estado atual da implementação.
 
 > **Precedência:** decisões vigentes estão em [`DECISOES.md`](DECISOES.md) e o código
 > existente está descrito em [`ARQUITETURA-ATUAL.md`](ARQUITETURA-ATUAL.md). Em caso de
-> conflito, esses dois documentos prevalecem. Pagamento será online, mas toda modelagem,
-> integração e operação de pagamento estão adiadas.
+> conflito, esses dois documentos prevalecem. Pagamento está modelado e integrado
+> com gateway falso na homologação; provedor real permanece pendente. Os nomes em
+> inglês e políticas de purga deste desenho são conceituais, não contratos do código.
+> WhatsApp ativo e limites do aceite de 02/11/2026: [MENSAGENS.md](MENSAGENS.md).
 
 > Para as **regras que se autoexecutam**, veja `../CLAUDE.md`.
 > Para **segurança**, `SEGURANCA.md`. Para **deploy/operação**, `DEPLOY.md`.
@@ -81,15 +83,20 @@ Princípios que atravessam tudo:
   Unicidade `(unit, data)`. Dentro da transação do checkout: `select_for_update` na linha
   do dia, incrementa `ultimo`, monta `{slug}-{ultimo:03d}`.
 
-**Pagamento futuro e promoção**
-- **Pagamento não é modelado nem integrado nesta etapa.** Quando essa fase começar, o
-  meio será exclusivamente online. Não haverá pagamento na retirada, na entrega ou
-  confirmação manual. O contrato final do provedor será definido naquela fase.
+**Pagamento e promoção**
+- Pagamento é exclusivamente online. `Pagamento` e o gateway falso estão
+  implementados; [PAGAMENTOS.md](PAGAMENTOS.md) descreve o contrato atual.
+  Não há pagamento na retirada, entrega ou confirmação manual. Provedor real pendente.
 - **`Coupon`** — `codigo`, `tipo` (`percentual`/`valor`), `valor`, `unit_id`, `valido_de`,
   `valido_ate`, `valor_minimo` (nullable), `limite_usos` (nullable = ilimitado),
   `um_por_telefone` (bool), `ativo`.
 
 **Messaging**
+
+Referência conceitual original abaixo. O código atual usa `Contato`,
+`MensagemRecebida`, `MensagemEnviada` e `CodigoVinculo`; ver [MENSAGENS.md](MENSAGENS.md).
+Não presumir a purga periódica sugerida abaixo como funcionalidade implementada.
+
 - **`Contact`** — registro mínimo de conversa. `telefone` (E.164), `unit_id`,
   `primeiro_contato_em`, `ultima_interacao_em`. Unicidade `(telefone, unit)`. Sustenta
   "é primeiro contato?" e "estou dentro da janela de 24h?".

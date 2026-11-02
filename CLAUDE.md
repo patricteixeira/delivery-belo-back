@@ -12,8 +12,8 @@
 ## 1. O que é este projeto
 
 Plataforma de pedidos do **Belô Café** — cafeteria com **duas unidades** (BH/Savassi
-e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho e, em fase
-futura, paga exclusivamente online antes de acompanhar o pedido por uma página
+e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho e paga
+exclusivamente online antes de acompanhar o pedido por uma página
 pública. A equipe opera
 um **painel** (board de pedidos, cardápio, cupons, relatórios). O **WhatsApp** manda o
 comprovante — é reforço, não o canal principal.
@@ -24,8 +24,16 @@ comprovante — é reforço, não o canal principal.
 - **Papel deste backend:** Django + DRF servindo uma API para o frontend Next.js.
   É a **única fonte de verdade** de preço, disponibilidade, validade e estado.
 
-**Stack:** Python 3.12+ · Django + Django REST Framework · Celery + Redis · PostgreSQL 16
-· deploy no Render (plano pago — a instância free hiberna e mata os webhooks).
+**Stack:** Python 3.13 · Django + Django REST Framework · Celery + Redis · PostgreSQL 16.
+Homologação BH na AWS de testes; pagamento falso, sem cobrança. Render é uma
+referência histórica de planejamento, não o ambiente implantado.
+
+**Estado de WhatsApp em 02/11/2026:** `mensagens` usa Meta na homologação; uma
+saudação real foi aceita. O vínculo do usuário do bot com a conta de mensagens
+foi corrigido pela API, preservando o token permanente. Logo do perfil aplicada.
+Avisos reais de pedidos e coexistência aguardam aceite próprio. Contratos em
+[`docs/MENSAGENS.md`](docs/MENSAGENS.md) e operação em
+[`../docs/OPERACAO-WHATSAPP-META-BH.md`](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
 ---
 
@@ -50,7 +58,7 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
 
 4. **Pagamento não transiciona `Pedido` diretamente.** A Fase 5 usa contrato explícito
    entre os módulos para confirmar e cancelar por expiração. O adaptador atual é falso,
-   exclusivo de desenvolvimento/teste; produção não inicia sem provedor real.
+   exclusivo de desenvolvimento/teste/homologação; produção não inicia sem provedor real.
    Não há pagamento offline. (ADR-003, `docs/PAGAMENTOS.md`)
 
 5. **Chamada a serviço externo (Meta, gateway, R2) só via adaptador** (`client.py`,
@@ -60,8 +68,9 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
    cobrança são gravados juntos. A integração real exige idempotência e compensação de
    efeitos externos antes de substituir esse caminho (`docs/PAGAMENTOS.md`).
 
-6. **Webhook responde `200` imediatamente e enfileira.** A view do webhook não toca no
-   banco de domínio. Todo handler de webhook é **idempotente** (carrega com
+6. **Webhook valida, enfileira e responde `200`.** Falha de assinatura é recusada;
+   fila indisponível recebe `503` para nova tentativa. A view não toca no banco
+   de domínio. Todo handler de webhook é **idempotente** (carrega com
    `select_for_update`, no-op se o estado já mudou).
 
 7. **Toda transição de estado tem teste. Todo service público tem teste.** Sem exceção —
@@ -98,14 +107,18 @@ cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públic
 pedidos/       Domínio transacional, fila administrativa e mutações de estado
 pagamentos/    Pix local, conciliação, webhook e estorno; provedor real pendente
 execucao/      registro de falhas definitivas das tarefas Celery
-mensagens/     Contato, mensagens processadas, adaptador Meta e templates
-promocoes/     Cupom e aplicar()
-relatorios/    agregações sobre snapshots, sem modelos próprios
+clientes/      acesso recorrente por navegador e links pessoais com códigos opacos
+mensagens/     Contato, recebimento, saudação e avisos; canais Meta/falso, sem templates
+financeiro/    agregações de vendas e estornos sobre snapshots por unidade
 ```
+
+Promoções/cupons e relatórios adicionais continuam como fronteiras planejadas;
+não há apps `promocoes` ou `relatorios` neste checkout.
 
 **Regra de ouro das dependências entre módulos:** `pedidos` chama task de `mensagens`
 **explicitamente** (ex.: enfileirar comprovante dentro de `transaction.on_commit()`).
-**Nunca o contrário. Nunca via signals.** `pagamentos` só pode transicionar `pedidos`
+**Nunca via signals.** `mensagens` liga o contato ao pedido pelo código autorizado,
+sem assumir as transições operacionais. `pagamentos` só pode transicionar `pedidos`
 por um contrato explícito e rastreável com Ctrl+clique.
 
 **Padrão interno de cada app de domínio** (sempre o mesmo):
@@ -147,7 +160,7 @@ No momento do checkout, `criar_pedido` **copia** nome e preço para os campos `_
 
 ### 5.3 Máquina de estados (orders)
 Transições declaradas como dado; toda transição carrega com `select_for_update` (dois
-cliques simultâneos no painel não geram transição dupla) e grava um `OrderEvent`.
+cliques simultâneos no painel não geram transição dupla) e grava um `EventoPedido`.
 
 ```python
 TRANSICOES_OPERACIONAIS = {
@@ -155,7 +168,7 @@ TRANSICOES_OPERACIONAIS = {
     ("em_preparo", "pronto"),
     ("pronto", "concluido"),
 }
-# criado -> confirmado pertence somente ao futuro contrato de pagamento online.
+# criado -> confirmado pertence ao contrato explícito de pagamentos.
 # Cancelar estado pago aguarda a integração de estorno; não criar atalho manual.
 ```
 
@@ -164,9 +177,9 @@ TRANSICOES_OPERACIONAIS = {
 SDK/HTTP do fornecedor vive só lá dentro. Trocar de gateway = reescrever um arquivo.
 
 ### 5.5 Webhook (o padrão único de payments e messaging)
-`(1)` verifica assinatura → `(2)` responde `200` na hora → `(3)` enfileira task com o id
-do evento. A task é idempotente e **reconsulta o fornecedor** para confirmar o estado
-real (nunca confia só no corpo do POST).
+`(1)` verifica assinatura → `(2)` enfileira task → `(3)` responde `200`. Falha ao
+enfileirar recebe `503`. A task deduplica o evento. Pagamentos reconsulta o gateway;
+WhatsApp processa o payload assinado e preserva o `wa_id` original para responder.
 
 ---
 
@@ -209,13 +222,15 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 ## 8. Como trabalhar aqui
 
 - **Branch por tarefa** (`fase3/maquina-estados`), **PR mesmo trabalhando solo** — a CI
-  roda no PR e reler o próprio diff pega muito erro. Merge na `main` → deploy automático.
+  roda no PR e reler o próprio diff pega muito erro. Merge na `main` não implanta
+  automaticamente esta homologação; imagens e publicação têm workflow próprio.
 - **`main` sempre deployável.** Feature pela metade não quebra a `main` (esconda atrás de
   condição se preciso).
 - **Commits pequenos**, mensagem dizendo o **porquê**.
 - **Usuario customizado ANTES da primeira migração** — já atendido por
   `AUTH_USER_MODEL = "contas.Usuario"`.
-- **Migração no deploy:** o Render roda `python manage.py migrate` no pré-deploy.
+- **Migração na homologação:** `infra/homologacao/publicar.sh` faz backup e migra
+  antes de iniciar a versão; API, worker e beat devem usar imagens compatíveis.
 - Travou de verdade por 45 min? Escreva o problema em 5 linhas, consulte a doc oficial
   (Django/DRF são excelentes), registre a solução em `NOTES.md`.
 
@@ -225,9 +240,9 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 
 - Idioma do código: **português** nos identificadores de domínio (`criar_pedido`,
   `obter_produto_publico`, `transicionar_pedido`) — mantenha a consistência com o modelo.
-- `codigo_publico` do pedido é **token aleatório** (`secrets.token_urlsafe(8)`), nunca o
+- `codigo_publico` do pedido é **token aleatório** (`secrets.token_urlsafe(18)`), nunca o
   id do banco — o id na URL pública vaza pedidos de terceiros por enumeração.
-- Numeração `BH-042`: sequencial por unidade/dia via `OrderSequence` +
+- Numeração `BH-042`: sequencial por unidade/dia via `SequenciaPedido` +
   `select_for_update` dentro da transação. O "dia" é no `timezone` da unidade.
 - Erros da API seguem o envelope `{"erro": {"codigo": "...", "mensagem": "..."}}` com
   códigos padronizados (`VALIDACAO`, `NAO_AUTENTICADO`, `SEM_PERMISSAO`,
@@ -241,7 +256,6 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
 
 - **Cardápio:** decisão encerrada. Cada unidade possui cardápio independente; não existe
   catálogo compartilhado nem entidade intermediária de produto por unidade.
-- **P4 — um número de WhatsApp por unidade × número único.** Afeta só o roteamento em
-  `messaging` (Fase 6). Um por unidade = roteamento trivial `phone_number_id → unit`.
-
-Ao fechar P4, atualize a documentação antes de iniciar o módulo de mensagens.
+- **P4 — encerrado por D-036:** um número por unidade. BH usa o número de pedidos;
+  SP permanece sem bot. O webhook resolve `phone_number_id` por
+  `Unidade.identificador_whatsapp`; não inferir a unidade pela grafia do telefone.

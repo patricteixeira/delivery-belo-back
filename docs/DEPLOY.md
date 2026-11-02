@@ -4,10 +4,12 @@ Runbook de infraestrutura: quais serviços existem, como o backend sobe no Rende
 variáveis de ambiente, o worker/beat do Celery, monitoramento e o procedimento de
 restore. Config de **segurança** de produção fica em `SEGURANCA.md`.
 
-> **Status:** referência de implantação futura. Infraestrutura externa, publicação e
-> monitoramento de produção permanecem adiados. API, worker e beat existem no Docker
-> Compose local; veja `PAGAMENTOS.md`. Produção não inicia sem provedor de pagamento
-> real. Custos e comandos de infraestrutura deste documento exigem revisão no deploy.
+> **Status em 02/11/2026:** plano histórico de Render/Vercel, sem implantação por
+> este roteiro. A homologação atual está na AWS de testes, com API, worker, beat,
+> Next, PostgreSQL, Redis e Caddy; veja [HOMOLOGACAO.md](HOMOLOGACAO.md) e
+> [infraestrutura atual](https://github.com/patricteixeira/delivery-belo-docs/blob/main/infra/README.md). Meta ativo, saudação real aceita,
+> Pix falso. Conta definitiva e provedor real continuam pendentes. Custos e comandos
+> abaixo são estimativas do plano original e exigem revisão antes de qualquer uso.
 
 > Regra profissional: **os serviços recorrentes ficam em contas da CLIENTE** (e-mail e
 > cartão dela), com você adicionado como colaborador. Você configura, mas não é dono —

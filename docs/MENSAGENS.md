@@ -1,7 +1,13 @@
 # Bot de WhatsApp de BH
 
-Design: [`../../docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md`](../../docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md).
+Design: [`../../docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md`](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md).
 Decisões D-036 e D-037 do workspace.
+
+**Estado em 02/11/2026:** canal Meta ativo na AWS de testes, com Pix falso. Uma
+mensagem real e sua saudação foram confirmadas no servidor e no aparelho do
+responsável. Logo original aplicada ao perfil do número, sem mudar o código do bot.
+IDs, correção de acesso, foto, migração e evidências estão na
+[operação atual](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
 ## O que o bot faz
 
@@ -13,15 +19,18 @@ Decisões D-036 e D-037 do workspace.
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |
 
-Todo o resto fica para a equipe, no mesmo chat (aplicativo WhatsApp Business em
-coexistência). Mensagens da equipe chegam como eco e contam como atividade.
+Todo o resto fica para a equipe. O atendimento humano no mesmo número requer
+WhatsApp Business em coexistência, ainda sem aceite real. O código reconhece
+ecos da equipe como atividade; isso não comprova a integração do aplicativo do celular.
 
 ## Regras que não mudam sem decisão
 
 - **Janela de 24 h:** texto livre só até 24 h depois da última mensagem do cliente.
   Fora dela a mensagem é registrada como `fora_da_janela` e não sai (sem templates).
 - **Idempotência:** cada `MensagemEnviada` tem uma `chave` única; reentrega da Meta
-  (por `identificador`) e retry de tarefa não repetem mensagem.
+  (por `identificador`) e retries deduplicam efeitos já registrados. Timeout após
+  aceitação externa pode deixar resultado incerto; não há garantia absoluta de
+  envio único se a Meta aceitou e a confirmação local se perdeu.
 - **Segredos:** o código do link pessoal e o código de vínculo ficam só como hash. O
   histórico (`MensagemEnviada.texto`) guarda o link mascarado (`#cliente=…`).
 - **Identidade:** o número vem do WhatsApp, nunca do formulário. O link do bot liga
@@ -42,7 +51,7 @@ coexistência). Mensagens da equipe chegam como eco e contam como atividade.
 
 | Variável | Padrão | Observação |
 |---|---|---|
-| `CANAL_WHATSAPP` | vazio (bot desligado); `falso` em desenvolvimento, teste e homologação | produção recusa `falso` |
+| `CANAL_WHATSAPP` | vazio (bot desligado); ambientes locais/instalação nova usam `falso` | homologação atual usa `meta`; produção recusa `falso` |
 | `SEGREDO_WEBHOOK_WHATSAPP` | vazio | sem ele, nenhuma assinatura vale; obrigatório no canal real |
 | `TOKEN_VERIFICACAO_WHATSAPP` | vazio | verificação do webhook pela Meta |
 | `TOKEN_ACESSO_WHATSAPP` | vazio | autorização para enviar pela Cloud API; nunca registrar em logs |
@@ -56,9 +65,11 @@ coexistência). Mensagens da equipe chegam como eco e contam como atividade.
 
 Painel de BH → **Simulador do WhatsApp** (gestão, homologação ou desenvolvimento):
 escreva como cliente e veja as respostas. O canal falso guarda o texto real em
-cache por um dia, para os links aparecerem clicáveis.
+cache por um dia, para os links aparecerem clicáveis. Exige `CANAL_WHATSAPP=falso`.
+O link administrativo pode aparecer conforme o ambiente do frontend, mas o backend
+retorna 404 se o canal for Meta; não usar o simulador como teste da Cloud API.
 
-## Canal real — preparado em 28/10/2026
+## Canal real — ativo e saudação aceita em 02/11/2026
 
 `CANAL_WHATSAPP=meta` usa HTTPS para `graph.facebook.com`, com prazo de dez segundos,
 Bearer token no cabeçalho e sem seguir redirecionamentos. O identificador devolvido
@@ -76,7 +87,7 @@ Falhas ao agendar avisos ficam em `TarefaMorta` para reprocessamento manual.
 A homologação aceita o canal `meta` com credenciais completas e mantém
 `GATEWAY_PIX=falso`. O aplicativo recusa iniciar com configuração real incompleta.
 
-Antes da ativação:
+Para uma instalação nova (a homologação existente já está ativada):
 
 1. Preencher o arquivo privado de credenciais da operação e validar token, Phone
    Number ID, WABA e a assinatura do aplicativo na conta WhatsApp.
@@ -94,5 +105,26 @@ Antes da ativação:
 7. Validar os ecos da coexistência (`smb_message_echoes` / `message_echoes`) com a
    equipe antes de considerar o atendimento humano no mesmo número homologado.
 
-`CLAUDE.md` ainda não descreve `mensagens/`: a reescrita dele está na PR
-delivery-belo-back#17; atualizar o mapa de módulos e o P4 depois do merge.
+## Autorização e diagnóstico
+
+Um token válido com escopos não garante acesso à conta. O erro 10 de Paid Message
+Account foi resolvido atribuindo efetivamente o usuário do bot à conta de mensagens.
+Usar o ID de `GET /me` no escopo do aplicativo em `assigned_users`; o ID global da
+interface foi recusado. A credencial administrativa temporária só fez a atribuição;
+o token permanente original continuou no servidor.
+
+Correlacionar HTTP no Caddy, enfileiramento, worker, banco e retorno da Meta. Um
+envio que falha pode desfazer a transação e deixar a contagem do banco zerada.
+Callback validado por GET, dois tiques no WhatsApp e HTTP 200 de um evento
+sintético não equivalem a uma conversa real completa. Não registrar corpos,
+telefones, tokens, assinaturas ou URLs com códigos nos logs de diagnóstico.
+
+## Foto e limites do aceite
+
+Foto de perfil pertence ao número na Meta, não ao Django nem ao ícone do aplicativo.
+Foi atualizada pelo upload retomável e `whatsapp_business_profile`; arquivo original
+e procedimento estão na referência operacional. Handles e URLs assinadas são privados.
+
+Aceite concluído: uma saudação recebida em 02/11. Pendentes: vínculo pelo aparelho
+da compra, avisos reais de pagamento/pronto/saída, coexistência e migração da AWS.
+O teste não liberou pagamento comercial, que continua dependendo do gateway real.
