@@ -16,7 +16,7 @@ class Contato(ModeloComEscopoDeUnidade):
     primeiro_contato_em = models.DateTimeField()
     # Abre a janela de 24 h da Meta para mensagens livres.
     ultima_mensagem_cliente_em = models.DateTimeField(null=True, blank=True)
-    # Cliente, bot ou equipe: decide se a próxima mensagem abre uma conversa nova.
+    # Última interação do cliente, bot ou equipe, mantida para consulta operacional.
     ultima_atividade_em = models.DateTimeField(null=True, blank=True)
     aviso_fechado_em = models.DateTimeField(null=True, blank=True)
 

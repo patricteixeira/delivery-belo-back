@@ -58,10 +58,9 @@ def descrever_reabertura(agora_local: datetime, abertura_local: datetime) -> str
 
 def texto_saudacao_aberta(saudacao: str, link: str) -> str:
     return (
-        f"{saudacao}. Que bom ter você por aqui.\n\n"
-        "O cardápio da Belô Savassi está aberto para pedir sem pressa:\n"
+        f"{saudacao}! Que bom ter você por aqui.\n\n"
+        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
         f"{link}\n\n"
-        "O link é só seu e já reconhece este número.\n"
         f"{ASSINATURA}"
     )
 
@@ -82,7 +81,7 @@ def texto_saudacao_fechada(
             f"{descrever_reabertura(agora_local, abertura_local)}."
         )
     return (
-        f"{saudacao}. Que bom ter você por aqui.\n\n"
+        f"{saudacao}! Que bom ter você por aqui.\n\n"
         f"{situacao}\n"
         "O cardápio fica aberto para olhar com calma:\n"
         f"{link}\n\n"
