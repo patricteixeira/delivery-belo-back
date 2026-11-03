@@ -34,8 +34,8 @@ SAB_8H = _local(26, 8)
 
 def test_saudacao_aberta():
     assert texto_saudacao_aberta("Boa tarde", "https://x/bh/identificar#cliente=A") == (
-        "Boa tarde. Que bom ter você por aqui.\n\n"
-        "Veja o cardápio e faça seu pedido:\n"
+        "Boa tarde! Que bom ter você por aqui.\n\n"
+        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
         "https://x/bh/identificar#cliente=A\n\n"
         "— equipe Belô BH."
     )
@@ -43,7 +43,7 @@ def test_saudacao_aberta():
 
 def test_saudacao_fechada_depois_do_expediente():
     assert texto_saudacao_fechada("Boa noite", SEX_23H, SAB_8H, "L") == (
-        "Boa noite. Que bom ter você por aqui.\n\n"
+        "Boa noite! Que bom ter você por aqui.\n\n"
         "A casa da Savassi já fechou por hoje e volta a receber pedidos "
         "amanhã às 8h.\n"
         "O cardápio fica aberto para olhar com calma:\n"
