@@ -218,7 +218,7 @@ def test_comando_aplica_o_cardapio_do_belo_cafe() -> None:
     call_command("semear_cardapio")
 
     assert Categoria.objetos.por_unidade(unidade_bh).count() == 24
-    assert Produto.objetos.por_unidade(unidade_bh).count() == 151
+    assert Produto.objetos.por_unidade(unidade_bh).count() == 119
     assert Categoria.objetos.por_unidade(unidade_sp).count() == 22
     assert Produto.objetos.por_unidade(unidade_sp).count() == 164
 
@@ -239,6 +239,55 @@ def test_cardapio_do_belo_cafe_descreve_as_duas_casas() -> None:
 
     assert [unidade["slug"] for unidade in cardapio["unidades"]] == ["bh", "sp"]
     assert cardapio["procedencia"]["consultado_em"]
+
+
+def test_cardapio_bh_retira_os_produtos_solicitados_em_3_de_novembro() -> None:
+    retirados = {
+        "Brunch Belô",
+        "Belô Jour",
+        "Rabanada Original",
+        "Pavê de Vó",
+        "Belônoffee",
+        "Shake Proteico",
+        "Espresso",
+        "Espresso Duplo",
+        "Espresso Carioca",
+        "Prensa Francesa",
+        "Mochaccino",
+        "Caramel Latte",
+        "Latte",
+        "Nutellinha",
+        "Milk shake Belô",
+        "Frappé de Nutella",
+        "Frappé Doce de Leite",
+        "Iced Coffee",
+        "Iced Coffee Caramel Salgado",
+        "Long Neck",
+        "Waffle De Pão De Queijo Recheado",
+        "Brusquetas Cremosas",
+        "Salada Belô",
+        "Bowl 3",
+        "Galinhada Belô",
+        "Pirarucu Belô",
+        "Risoto Pomodoro Al Mare",
+        "Salada Especial Com Hamburguer Falafel",
+        "Affogato Mineiro",
+        "Belozinho Kids",
+        "Creme Brulée De Doce De Leite",
+        "Cappuccino 70%",
+    }
+    cardapio = ler_cardapio_do_belo_cafe()
+    bh, sp = cardapio["unidades"]
+    nomes_bh = {
+        produto["nome"]
+        for categoria in bh["categorias"]
+        for produto in categoria["produtos"]
+    }
+
+    assert not nomes_bh & retirados
+    assert "Matcha Latte" in nomes_bh
+    assert "Cappuccino Cremoso" in nomes_bh
+    assert sum(len(categoria["produtos"]) for categoria in sp["categorias"]) == 164
 
 
 def test_cardapio_do_belo_cafe_cabe_no_modelo() -> None:

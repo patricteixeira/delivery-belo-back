@@ -5,6 +5,12 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
+**03/11/2026 — cardápio BH:** 32 produtos excluídos do catálogo versionado e do
+cadastro online; BH passa a 119 produtos, SP conserva 164. Os 65 pedidos simulados
+da homologação e seus registros vinculados foram apagados por solicitação do
+responsável, após backup. Fila, histórico e financeiro foram conferidos zerados.
+[Registro da operação](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/RETIRADA-CARDAPIO-E-LIMPEZA-PEDIDOS-BH-2026-11-03.md).
+
 **02/11/2026 — homologação BH:** checkout integrado ao frontend com Pix falso;
 bot determinístico usando Meta, com uma mensagem real e sua saudação confirmadas
 no servidor e no WhatsApp do responsável. Autorização efetiva da conta de mensagens
@@ -109,9 +115,11 @@ Instalações existentes devem seguir a
 
 ### Cardápio das casas
 
-`cardapio/dados/cardapio_belo_cafe.json` guarda a cópia do cardápio publicado de cada
-casa — nome, preço, descrição, ordem e grupos de adicionais, exatamente como estão no
-cardápio público. O comando aplica esse arquivo às unidades `bh` e `sp`:
+`cardapio/dados/cardapio_belo_cafe.json` guarda o catálogo de cada casa, baseado no
+cardápio publicado, com nome, preço, descrição, ordem e grupos de adicionais. As
+retiradas solicitadas para o delivery de BH estão registradas em
+`procedencia.retirada_bh`; os demais itens conservam os dados da origem. O comando
+aplica esse arquivo às unidades `bh` e `sp`:
 
 ```bash
 docker compose exec api python manage.py semear_cardapio --simular   # mostra o que mudaria
