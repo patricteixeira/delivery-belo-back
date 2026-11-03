@@ -13,13 +13,24 @@ IDs, correção de acesso, foto, migração e evidências estão na
 
 | Gatilho | Mensagem | Onde |
 |---|---|---|
-| Primeira mensagem de uma conversa (6 h sem atividade) | saudação do horário + link pessoal; casa fechada diz quando reabre | `servicos._saudar` |
-| Mensagem com a casa fechada, conversa em andamento | um aviso por período fechado | `servicos._avisar_casa_fechada` |
+| Cada mensagem distinta do cliente, sem código de vínculo | saudação do horário + link pessoal; casa fechada diz quando reabre, inclusive em retomadas | `servicos._saudar` |
 | Código do botão "Receber no WhatsApp" | liga o pedido ao número; comprovante se já pago, senão "aviso por aqui" | `servicos._tratar_codigo_de_vinculo` |
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |
 
-Todo o resto fica para a equipe. O atendimento humano no mesmo número requer
+**Revisão de 03/11/2026:** não há espera de seis horas ou termos obrigatórios.
+`oi boa noite fazer pedido`, `fazer pedido`, abreviações, emoji, áudio e texto livre
+recebem o cardápio. Isso é retorno padrão, não interpretação de dúvidas de produtos
+ou confirmação de pagamento pelo texto do cliente. A confirmação vem do sistema de
+pagamentos; comprovante, detalhes, pronto e saída foram preservados. A página de
+acompanhamento continua disponível como consulta opcional.
+
+O acolhimento usa: "Que bom ter você por aqui. Nosso cardápio está aqui, pra você
+escolher com calma o que mais gostar". Não explica ao cliente que o link reconhece
+seu número. Códigos de vínculo têm prioridade e não recebem saudação adicional;
+ecos da equipe e o mesmo identificador reentregue não geram outra resposta.
+
+Dúvidas específicas continuam sob responsabilidade da equipe. O atendimento humano no mesmo número requer
 WhatsApp Business em coexistência, ainda sem aceite real. O código reconhece
 ecos da equipe como atividade; isso não comprova a integração do aplicativo do celular.
 

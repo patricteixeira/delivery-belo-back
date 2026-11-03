@@ -233,6 +233,12 @@ Pronto exige gestão; atendimento bloqueia/libera disponibilidade. Gestão pode 
 
 ## Bot de WhatsApp, saída para entrega e pronto pela cozinha — 21/10/2026
 
+> Revisão de 03/11/2026: removida a espera de seis horas e a necessidade de palavras
+> específicas. Cada mensagem do cliente recebe cardápio com acolhimento, inclusive
+> entrada informal sem saudação. Códigos de vínculo têm prioridade; ecos e reentregas
+> não duplicam o retorno. Confirmação após pagamento, resumo, pronto e saída continuam.
+> A descrição original abaixo deve ser lida com essa revisão. [Contrato](MENSAGENS.md).
+
 Acompanha D-036 e D-037 do workspace. O app `mensagens` atende o número +55 31
 99097-1329 de BH pela API oficial da Meta, inicialmente com canal falso: saúda
 conversas novas com link pessoal, envia comprovante, resumo e previsão após o

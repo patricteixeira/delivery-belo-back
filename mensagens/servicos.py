@@ -35,9 +35,6 @@ from .telefones import normalizar_numero_whatsapp
 
 # A Meta só aceita texto livre até 24 h depois da última mensagem do cliente.
 JANELA_ATENDIMENTO = timedelta(hours=24)
-# Sem nenhuma mensagem — do cliente, do bot ou da equipe — por este tempo, a próxima
-# mensagem abre uma conversa nova e recebe saudação.
-INTERVALO_CONVERSA_NOVA = timedelta(hours=6)
 # Código do botão "Receber no WhatsApp": curto para caber na mensagem pronta, sem
 # letras que se confundem (I, O, 0, 1).
 ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # pragma: allowlist secret
@@ -133,10 +130,10 @@ def enviar_mensagem(
 
 @transaction.atomic
 def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -> None:
-    """Registra a mensagem e decide se o bot fala.
+    """Cada entrada do cliente tem retorno, sem exigir palavras ou tempo de espera.
 
-    O bot fala pouco de propósito: saúda conversas novas e avisa quando a casa está
-    fechada. Todo o resto fica para a equipe, no mesmo chat.
+    Códigos de vínculo têm resposta própria. Ecos da equipe e reentregas da mesma
+    mensagem não disparam o bot; os demais formatos recebem o cardápio da casa.
     """
     momento = entrada.recebida_em
     contato = obter_ou_criar_contato(
@@ -148,10 +145,6 @@ def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -
     if not _registrar_uma_vez(unidade, contato, entrada):
         return
 
-    conversa_nova = (
-        contato.ultima_atividade_em is None
-        or momento - contato.ultima_atividade_em >= INTERVALO_CONVERSA_NOVA
-    )
     contato.ultima_atividade_em = momento
     if entrada.identificador_destinatario:
         contato.identificador_destinatario = entrada.identificador_destinatario
@@ -170,11 +163,7 @@ def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -
 
     if _tratar_codigo_de_vinculo(unidade, contato, entrada):
         return
-    if conversa_nova:
-        _saudar(unidade, contato, entrada)
-        return
-    if not calcular_aberto_agora(unidade, momento):
-        _avisar_casa_fechada(unidade, contato, momento)
+    _saudar(unidade, contato, entrada)
 
 
 def _registrar_uma_vez(
@@ -292,27 +281,6 @@ def _saudar(unidade: Unidade, contato: Contato, entrada: MensagemEntrada) -> Non
         chave=f"saudacao:{entrada.identificador}",
         momento=momento,
     )
-
-
-def _avisar_casa_fechada(unidade: Unidade, contato: Contato, momento: datetime) -> None:
-    # Uma vez por período fechado: só volta a avisar depois de a casa ter aberto.
-    if contato.aviso_fechado_em is not None:
-        abertura_seguinte = calcular_proxima_abertura(unidade, contato.aviso_fechado_em)
-        if abertura_seguinte is None or abertura_seguinte > momento:
-            return
-    abertura = calcular_proxima_abertura(unidade, momento)
-    enviar_mensagem(
-        contato=contato,
-        tipo=TipoMensagem.AVISO_FECHADO,
-        texto=textos.texto_aviso_fechado(
-            _horario_local(unidade, momento),
-            _horario_local(unidade, abertura) if abertura else None,
-        ),
-        chave=f"aviso_fechado:{contato.pk}:{momento.isoformat()}",
-        momento=momento,
-    )
-    contato.aviso_fechado_em = momento
-    contato.save(update_fields=["aviso_fechado_em", "atualizado_em"])
 
 
 def _pedido_com_contato(pedido_id: int) -> Pedido | None:

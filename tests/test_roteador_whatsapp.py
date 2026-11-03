@@ -33,17 +33,83 @@ def test_primeira_mensagem_recebe_saudacao_com_link(bh_whatsapp):
 
     [saudacao] = _enviadas(bh_whatsapp)
     assert saudacao.tipo == TipoMensagem.SAUDACAO
-    assert saudacao.texto.startswith("Boa tarde. Que bom ter você por aqui.")
+    assert saudacao.texto.startswith("Boa tarde! Que bom ter você por aqui.")
     assert "https://belo.teste/bh/identificar#cliente=" in saudacao.texto
     assert saudacao.contato.numero_e164 == "+5531999990001"
 
 
-def test_rajada_de_mensagens_recebe_uma_saudacao(bh_whatsapp, relogio):
+def test_cada_mensagem_distinta_do_cliente_recebe_cardapio(bh_whatsapp, relogio):
     for texto in ("oi", "bom dia", "vcs entregam?"):
         _receber(bh_whatsapp, texto)
         relogio.avancar(seconds=5)
 
-    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [
+        TipoMensagem.SAUDACAO,
+        TipoMensagem.SAUDACAO,
+        TipoMensagem.SAUDACAO,
+    ]
+
+
+@pytest.mark.parametrize("minutos", [0, 1, 120])
+def test_novo_oi_recebe_cardapio_sem_espera(bh_whatsapp, relogio, minutos):
+    _receber(bh_whatsapp, "oi")
+    relogio.avancar(minutes=minutos)
+
+    _receber(bh_whatsapp, "oi")
+
+    respostas = _enviadas(bh_whatsapp)
+    assert [m.tipo for m in respostas] == [TipoMensagem.SAUDACAO] * 2
+    assert all("/bh/identificar#cliente=" in m.texto for m in respostas)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "OLÁ!",
+        "Oiii 👋",
+        "Bom dia, tudo bem?",
+        "Oi de novo",
+        "Boa noite!",
+        "cardápio",
+        "Menu, por favor",
+        "Pode me enviar o cardápio?",
+        "Quero fazer um pedido",
+        "Oi! Gostaria de fazer um pedido.",
+        "oi boa noite fazer pedido",
+        "fazer pedido",
+        "qro fzr pedidu",
+        "um café e pão de queijo",
+        "👋",
+        "",
+    ],
+)
+def test_saudacao_ou_pedido_de_cardapio_retoma_a_compra(bh_whatsapp, relogio, texto):
+    _receber(bh_whatsapp, "oi")
+    relogio.avancar(minutes=1)
+
+    _receber(bh_whatsapp, texto)
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO] * 2
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Meu pedido está atrasado",
+        "Já paguei",
+        "O cardápio está com o preço errado",
+        "Oi Ju",
+    ],
+)
+def test_texto_livre_recebe_cardapio_sem_confirmar_pagamento_por_mensagem(
+    bh_whatsapp, relogio, texto
+):
+    _receber(bh_whatsapp, "oi")
+    relogio.avancar(minutes=1)
+
+    _receber(bh_whatsapp, texto)
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO] * 2
 
 
 def test_mensagem_repetida_nao_gera_segunda_resposta(bh_whatsapp):
@@ -54,14 +120,35 @@ def test_mensagem_repetida_nao_gera_segunda_resposta(bh_whatsapp):
     assert MensagemRecebida.objetos.por_unidade(bh_whatsapp).count() == 1
 
 
-def test_conversa_volta_a_ser_nova_depois_de_seis_horas(bh_whatsapp, relogio):
+def test_reentrega_do_segundo_oi_nao_duplica_resposta(bh_whatsapp):
+    _receber(bh_whatsapp, "oi", identificador="wamid.primeiro")
+    _receber(bh_whatsapp, "oi", identificador="wamid.segundo")
+    _receber(bh_whatsapp, "oi", identificador="wamid.segundo")
+
+    assert len(_enviadas(bh_whatsapp)) == 2
+    assert MensagemRecebida.objetos.por_unidade(bh_whatsapp).count() == 2
+
+
+def test_saudacao_considera_horario_atual_ao_retomar(bh_whatsapp, relogio):
     _receber(bh_whatsapp)
     relogio.agora = _local(25, 18, 1)
     _receber(bh_whatsapp, "boa noite")
 
     saudacoes = _enviadas(bh_whatsapp)
     assert len(saudacoes) == 2
-    assert saudacoes[1].texto.startswith("Boa noite.")
+    assert saudacoes[1].texto.startswith("Boa noite!")
+
+
+def test_novo_oi_com_a_casa_fechada_reenvia_cardapio_e_abertura(bh_whatsapp, relogio):
+    relogio.agora = _local(25, 23, 30)
+    _receber(bh_whatsapp, "oi")
+    relogio.avancar(minutes=2)
+
+    _receber(bh_whatsapp, "oi")
+
+    respostas = _enviadas(bh_whatsapp)
+    assert [m.tipo for m in respostas] == [TipoMensagem.SAUDACAO_FECHADA] * 2
+    assert all("amanhã às 8h" in m.texto for m in respostas)
 
 
 def test_casa_fechada_recebe_saudacao_fechada(bh_whatsapp, relogio):
@@ -75,7 +162,7 @@ def test_casa_fechada_recebe_saudacao_fechada(bh_whatsapp, relogio):
     assert "/bh/identificar#cliente=" in saudacao.texto
 
 
-def test_casa_fechada_avisa_uma_vez_por_periodo(bh_whatsapp, relogio):
+def test_casa_fechada_sempre_retorna_cardapio_com_reabertura(bh_whatsapp, relogio):
     relogio.agora = _local(25, 21, 50)
     _receber(bh_whatsapp, "oi")  # aberta: saudação
     relogio.agora = _local(25, 23, 40)
@@ -83,36 +170,59 @@ def test_casa_fechada_avisa_uma_vez_por_periodo(bh_whatsapp, relogio):
     relogio.agora = _local(25, 23, 50)
     _receber(bh_whatsapp, "alguém aí?")
     relogio.agora = _local(26, 21, 0)
-    _receber(bh_whatsapp, "oi de novo")  # nova conversa, aberta: saudação
+    _receber(bh_whatsapp, "oi de novo")  # retomada explícita, aberta: saudação
     relogio.agora = _local(26, 23, 30)
     _receber(bh_whatsapp, "e agora?")
 
     assert [m.tipo for m in _enviadas(bh_whatsapp)] == [
         TipoMensagem.SAUDACAO,
-        TipoMensagem.AVISO_FECHADO,
+        TipoMensagem.SAUDACAO_FECHADA,
+        TipoMensagem.SAUDACAO_FECHADA,
         TipoMensagem.SAUDACAO,
-        TipoMensagem.AVISO_FECHADO,
+        TipoMensagem.SAUDACAO_FECHADA,
     ]
-    assert _enviadas(bh_whatsapp)[1].texto == (
-        "A casa está fechada agora. A equipe responde a partir de amanhã às 8h.\n"
-        "— equipe Belô BH."
-    )
+    assert "amanhã às 8h" in _enviadas(bh_whatsapp)[1].texto
+    assert "/bh/identificar#cliente=" in _enviadas(bh_whatsapp)[2].texto
 
 
-def test_casa_aberta_conversa_em_andamento_fica_para_a_equipe(bh_whatsapp, relogio):
+def test_pergunta_do_cliente_nao_fica_sem_retorno(bh_whatsapp, relogio):
     _receber(bh_whatsapp)
     relogio.avancar(minutes=1)
     _receber(bh_whatsapp, "tem opção sem lactose?")
 
-    assert len(_enviadas(bh_whatsapp)) == 1
+    assert len(_enviadas(bh_whatsapp)) == 2
 
 
-def test_eco_da_equipe_impede_saudacao(bh_whatsapp, relogio):
+def test_eco_da_equipe_nao_responde_mas_cliente_seguinte_recebe_cardapio(
+    bh_whatsapp, relogio
+):
     _receber(bh_whatsapp, "Oi, aqui é a Ju do Belô.", eco=True)
+    assert _enviadas(bh_whatsapp) == []
     relogio.avancar(minutes=5)
     _receber(bh_whatsapp, "oi Ju")
 
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+
+
+def test_cliente_pode_pedir_cardapio_depois_de_mensagem_da_equipe(bh_whatsapp, relogio):
+    _receber(bh_whatsapp, "Oi, aqui é a Ju do Belô.", eco=True)
+    relogio.avancar(minutes=1)
+
+    _receber(bh_whatsapp, "menu")
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.SAUDACAO]
+
+
+def test_eco_com_pedido_de_cardapio_nao_dispara_bot(bh_whatsapp):
+    _receber(bh_whatsapp, "cardápio", eco=True)
+
     assert _enviadas(bh_whatsapp) == []
+
+
+def test_codigo_de_vinculo_tem_prioridade_sobre_saudacao(bh_whatsapp):
+    _receber(bh_whatsapp, "Oi, código ABCDEFGH")
+
+    assert [m.tipo for m in _enviadas(bh_whatsapp)] == [TipoMensagem.CODIGO_INVALIDO]
 
 
 def test_mensagem_vazia_recebe_saudacao(bh_whatsapp):

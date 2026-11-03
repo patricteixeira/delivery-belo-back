@@ -40,7 +40,7 @@ def test_gestao_conversa_com_o_bot_pelo_simulador(bh_whatsapp):
     }
     assert bot["direcao"] == "bot"
     assert bot["estado"] == "enviada"
-    assert bot["texto"].startswith("Boa tarde. Que bom ter você por aqui.")
+    assert bot["texto"].startswith("Boa tarde! Que bom ter você por aqui.")
     # O simulador mostra o link real, guardado só no cache do canal falso.
     assert re.search(r"#cliente=[A-Za-z0-9_-]{43}", bot["texto"])
 
