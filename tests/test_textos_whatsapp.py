@@ -35,9 +35,8 @@ SAB_8H = _local(26, 8)
 def test_saudacao_aberta():
     assert texto_saudacao_aberta("Boa tarde", "https://x/bh/identificar#cliente=A") == (
         "Boa tarde. Que bom ter você por aqui.\n\n"
-        "O cardápio da Belô Savassi está aberto para pedir sem pressa:\n"
+        "Veja o cardápio e faça seu pedido:\n"
         "https://x/bh/identificar#cliente=A\n\n"
-        "O link é só seu e já reconhece este número.\n"
         "— equipe Belô BH."
     )
 

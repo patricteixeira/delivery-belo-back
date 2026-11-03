@@ -78,9 +78,7 @@ def test_novo_oi_recebe_cardapio_sem_espera(bh_whatsapp, relogio, minutos):
         "Oi! Gostaria de fazer um pedido.",
     ],
 )
-def test_saudacao_ou_pedido_de_cardapio_retoma_a_compra(
-    bh_whatsapp, relogio, texto
-):
+def test_saudacao_ou_pedido_de_cardapio_retoma_a_compra(bh_whatsapp, relogio, texto):
     _receber(bh_whatsapp, "oi")
     relogio.avancar(minutes=1)
 
@@ -136,9 +134,7 @@ def test_saudacao_considera_horario_atual_ao_retomar(bh_whatsapp, relogio):
     assert saudacoes[1].texto.startswith("Boa noite.")
 
 
-def test_novo_oi_com_a_casa_fechada_reenvia_cardapio_e_abertura(
-    bh_whatsapp, relogio
-):
+def test_novo_oi_com_a_casa_fechada_reenvia_cardapio_e_abertura(bh_whatsapp, relogio):
     relogio.agora = _local(25, 23, 30)
     _receber(bh_whatsapp, "oi")
     relogio.avancar(minutes=2)
@@ -201,9 +197,7 @@ def test_eco_da_equipe_impede_saudacao(bh_whatsapp, relogio):
     assert _enviadas(bh_whatsapp) == []
 
 
-def test_cliente_pode_pedir_cardapio_depois_de_mensagem_da_equipe(
-    bh_whatsapp, relogio
-):
+def test_cliente_pode_pedir_cardapio_depois_de_mensagem_da_equipe(bh_whatsapp, relogio):
     _receber(bh_whatsapp, "Oi, aqui é a Ju do Belô.", eco=True)
     relogio.avancar(minutes=1)
 
