@@ -16,6 +16,44 @@
       "consultado_em": "2026-09-09",
       "sha256_fonte": "fb010b2bdaff1fd02f22965e0acad1ba2a80cbea09eca081a17cd0b0c8fcf3a7",
       "observacao": "Atualização exclusiva de BH: conteúdo, 13 fotos, informações e venda avulsa. SP permanece na fonte anterior."
+    },
+    "retirada_bh": {
+      "solicitado_em": "2026-11-03",
+      "observacao": "Retirada solicitada pelo responsável para o delivery de BH; inclui três espressos, dois frappés e dois iced coffees. SP preserva o catálogo anterior.",
+      "produtos": [
+        "Brunch Belô",
+        "Belô Jour",
+        "Waffle De Pão De Queijo Recheado",
+        "Brusquetas Cremosas",
+        "Salada Belô",
+        "Bowl 3",
+        "Galinhada Belô",
+        "Pirarucu Belô",
+        "Risoto Pomodoro Al Mare",
+        "Salada Especial Com Hamburguer Falafel",
+        "Belozinho Kids",
+        "Creme Brulée De Doce De Leite",
+        "Affogato Mineiro",
+        "Pavê de Vó",
+        "Belônoffee",
+        "Rabanada Original",
+        "Espresso",
+        "Espresso Duplo",
+        "Espresso Carioca",
+        "Prensa Francesa",
+        "Latte",
+        "Cappuccino 70%",
+        "Mochaccino",
+        "Caramel Latte",
+        "Nutellinha",
+        "Shake Proteico",
+        "Milk shake Belô",
+        "Frappé de Nutella",
+        "Frappé Doce de Leite",
+        "Iced Coffee",
+        "Iced Coffee Caramel Salgado",
+        "Long Neck"
+      ]
     }
   },
   "unidades": [
@@ -244,30 +282,6 @@
               "preco": "57.00",
               "chave_foto": "bh/hora_do_cafe.webp",
               "ordem": 4,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Cardápio do dia"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Brunch Belô",
-              "descricao": "Cestinha com pães, broa de fubá, ovos mexidos com tomates confit e bacon, creme de queijo canastra, geleia e manteiga. Iogurte com granola e fruta do dia, 2 bebidas quentes e 2 bebidas geladas.\n(Suco de laranja, café, Capuccino, latte ou coado, o prato serve 2 pessoas)",
-              "preco": "159.00",
-              "chave_foto": "bh/brunch_belo.webp",
-              "ordem": 5,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Cardápio do dia"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Belô Jour",
-              "descricao": "2 croissants, 1 croque monsieur, manteiga, geleia, nutella e morangos",
-              "preco": "95.00",
-              "chave_foto": "bh/belo_jour.webp",
-              "ordem": 6,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Cardápio do dia"
@@ -609,18 +623,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Waffle De Pão De Queijo Recheado",
-              "descricao": "Frango ou carne de panela, bacon e requeijão de raspas",
-              "preco": "39.00",
-              "chave_foto": "bh/waffle_de_pao_de_queijo_recheado.webp",
-              "ordem": 9,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Cardápio do dia"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Pão na Chapa",
               "descricao": "O clássico pão douradinho na manteiga.",
               "preco": "13.00",
@@ -711,18 +713,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Brusquetas Cremosas",
-              "descricao": "Alho Poró, Caprese, Cogumelo com Bacon. (6 unidades)",
-              "preco": "59.00",
-              "chave_foto": "bh/brusquetas_cremosas.webp",
-              "ordem": 3,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Entradinhas"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Dadinho de Tapioca",
               "descricao": "Dadinho de Tapioca (10 unidades)",
               "preco": "49.00",
@@ -752,18 +742,6 @@
           "nome": "Bolws e Saladas",
           "ordem": 10,
           "produtos": [
-            {
-              "nome": "Salada Belô",
-              "descricao": "Mix de Folhas, lâminas de salmão curado na casa, manga, milho na chapa, lâminas de avocado, molho agridoce e flôr de sal.",
-              "preco": "57.00",
-              "chave_foto": "bh/salada_belo.webp",
-              "ordem": 1,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
             {
               "nome": "Salada Caesar",
               "descricao": "Folhas, Frango Grelhado, croutons, Bacon, Crocante, Queijo Canastra e Molho da Casa.",
@@ -873,54 +851,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Bowl 3",
-              "descricao": "Bowl de farfalle ao molho oriental,vegetais tostados, milho, cogumelos, tomatinhos e brocolis.",
-              "preco": "0.00",
-              "chave_foto": "bh/bowl_3.webp",
-              "ordem": 5,
-              "grupos_adicionais": [
-                {
-                  "nome": "Selecione a sua Proteina",
-                  "minimo_selecoes": 1,
-                  "maximo_selecoes": 1,
-                  "adicionais": [
-                    {
-                      "nome": "Camarão Grelhado",
-                      "acrescimo_preco": "74.00"
-                    },
-                    {
-                      "nome": "Salmão Curado",
-                      "acrescimo_preco": "65.00"
-                    },
-                    {
-                      "nome": "Cogumelos Grelhados",
-                      "acrescimo_preco": "57.00"
-                    },
-                    {
-                      "nome": "Salmão Curado Grelhado",
-                      "acrescimo_preco": "65.00"
-                    },
-                    {
-                      "nome": "Isca de filé ou Ancho",
-                      "acrescimo_preco": "59.00"
-                    },
-                    {
-                      "nome": "Frango Grelhado",
-                      "acrescimo_preco": "54.00"
-                    },
-                    {
-                      "nome": "Chiken Crispy",
-                      "acrescimo_preco": "58.00"
-                    }
-                  ]
-                }
-              ],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Chaufa Veggie",
               "descricao": "Bowl com arroz frito e cogumelos, Legumes Salteados, ovo estalado.(Para opção vegana, consulte nosso garçom)",
               "preco": "54.00",
@@ -952,18 +882,6 @@
           "ordem": 11,
           "produtos": [
             {
-              "nome": "Galinhada Belô",
-              "descricao": "Arroz soltinho puxado dom frango cozido lentamente, açafrão-da-terra, alho, cebola, tomatinhos sweet grape e milho cozido. Acompanha farofa crocante com bacon.",
-              "preco": "76.00",
-              "chave_foto": "bh/galinhada-belo-20260909.webp",
-              "ordem": 1,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Filé Belô",
               "descricao": "Escalope de filé grelhados, purê de raízes, molho de tomate fresco, fonduta de queijo canastra finalizado com crisp de batata roxa.",
               "preco": "95.00",
@@ -988,18 +906,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Pirarucu Belô",
-              "descricao": "Lombo de Pirarucu grelhado na manteiga de ervas, purê de banana da terra e vinagrete de castanhas",
-              "preco": "97.00",
-              "chave_foto": "bh/pirarucu-belo-20260909.webp",
-              "ordem": 4,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Salmão com Risoto De Limão",
               "descricao": "Salmão grelhado com risoto de limão siciliano.",
               "preco": "99.00",
@@ -1012,48 +918,11 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Risoto Pomodoro Al Mare",
-              "descricao": "Risoto de tomates assados e queijo parmesão. Acompanha camarões e polvo grelhado.",
-              "preco": "107.00",
-              "chave_foto": "bh/risoto-pomodoro-al-mare-20260909.webp",
-              "ordem": 6,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Belo Fit",
               "descricao": "Salmão Grelhado, purê de batata roxa e salada com legumes.",
               "preco": "74.00",
               "chave_foto": "bh/belo-fit-20260909.webp",
               "ordem": 7,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Salada Especial Com Hamburguer Falafel",
-              "descricao": "Mix de folhas, cubinho de beterraba defumada, castanha caramelizada, milho espanhol crocante, creme de burrata e hambúrguer falafel.",
-              "preco": "66.00",
-              "chave_foto": "bh/salada-especial-com-hamburguer-falafel-20260909.webp",
-              "ordem": 8,
-              "grupos_adicionais": [],
-              "nome_anterior": "Salada Espcial Com Hamburguer Falafel",
-              "informacoes": {
-                "secao": "Pratos"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Belozinho Kids",
-              "descricao": "Consulte garçom.",
-              "preco": "38.00",
-              "chave_foto": "bh/belozinho_kids.webp",
-              "ordem": 9,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Pratos"
@@ -1079,35 +948,11 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Creme Brulée De Doce De Leite",
-              "descricao": "Com flor de sal.",
-              "preco": "32.00",
-              "chave_foto": "bh/creme-brulee-de-doce-de-leite-20260909.webp",
-              "ordem": 2,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Brownie",
               "descricao": "Delicioso Brownie com sorvete de creme",
               "preco": "34.00",
               "chave_foto": "bh/brownie.webp",
               "ordem": 3,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Affogato Mineiro",
-              "descricao": "Sorvete de caramelo salgado, farofa de biscoito amanteigado, raspas de chocolate amargo e espresso.",
-              "preco": "26.00",
-              "chave_foto": "bh/affogato_mineiro.webp",
-              "ordem": 4,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Para adoçar"
@@ -1151,18 +996,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Pavê de Vó",
-              "descricao": "",
-              "preco": "29.00",
-              "chave_foto": "bh/pave_de_vo.webp",
-              "ordem": 8,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Croissant de Morango com Nutella",
               "descricao": "Croissante recheado com morango e nutella",
               "preco": "42.00",
@@ -1197,30 +1030,6 @@
                 "secao": "Para adoçar"
               },
               "venda_avulsa": true
-            },
-            {
-              "nome": "Belônoffee",
-              "descricao": "Sorvete de caramelo salgado, calda de doce de leite, biscoff crocante e banana brulée",
-              "preco": "26.00",
-              "chave_foto": "",
-              "ordem": 12,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Rabanada Original",
-              "descricao": "Rabanada de pão brioche, creme de chantilly fresco e chocolate branco e coulis de frutas vermelhas.",
-              "preco": "39.00",
-              "chave_foto": "",
-              "ordem": 13,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar"
-              },
-              "venda_avulsa": true
             }
           ]
         },
@@ -1228,45 +1037,6 @@
           "nome": "Cafés",
           "ordem": 13,
           "produtos": [
-            {
-              "nome": "Espresso",
-              "descricao": "Caféespecial100%arábico",
-              "preco": "10.00",
-              "chave_foto": "bh/espresso.webp",
-              "ordem": 1,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "80ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Espresso Duplo",
-              "descricao": "",
-              "preco": "16.00",
-              "chave_foto": "bh/espresso_duplo.webp",
-              "ordem": 2,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "180ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Espresso Carioca",
-              "descricao": "",
-              "preco": "10.00",
-              "chave_foto": "bh/espresso_carioca.webp",
-              "ordem": 3,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "80ml"
-              },
-              "venda_avulsa": true
-            },
             {
               "nome": "Americano",
               "descricao": "Expresso Diluido",
@@ -1306,32 +1076,6 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Prensa Francesa",
-              "descricao": "",
-              "preco": "17.00",
-              "chave_foto": "bh/prensa_francesa.webp",
-              "ordem": 7,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "300ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Latte",
-              "descricao": "Café espresso, leite vaporizado.",
-              "preco": "13.00",
-              "chave_foto": "bh/latte.webp",
-              "ordem": 8,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "180ml"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Matcha Latte",
               "descricao": "Matcha com leite cremoso",
               "preco": "22.00",
@@ -1354,58 +1098,6 @@
               "informacoes": {
                 "secao": "Bebidas",
                 "volume": "200ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Cappuccino 70%",
-              "descricao": "Café espresso, leite vaporizado, chocolate 70%.",
-              "preco": "16.00",
-              "chave_foto": "bh/cappuccino_70.webp",
-              "ordem": 11,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "200ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Mochaccino",
-              "descricao": "Espresso, leite cremoso, Ganache de Chocolate.",
-              "preco": "22.00",
-              "chave_foto": "bh/mochaccino.webp",
-              "ordem": 12,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "240ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Caramel Latte",
-              "descricao": "Espresso, doce de leite Mineiro e leite cremoso.",
-              "preco": "22.00",
-              "chave_foto": "bh/caramel_latte.webp",
-              "ordem": 13,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "200ml"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Nutellinha",
-              "descricao": "Espresso, Nutella, leite cremoso.",
-              "preco": "22.00",
-              "chave_foto": "bh/nutellinha.webp",
-              "ordem": 14,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "240ml"
               },
               "venda_avulsa": true
             },
@@ -1441,18 +1133,6 @@
           "ordem": 14,
           "produtos": [
             {
-              "nome": "Shake Proteico",
-              "descricao": "Leite vegetal, Whey, iogurte natural, geleia da casa e morango.",
-              "preco": "33.00",
-              "chave_foto": "bh/shake_proteico.webp",
-              "ordem": 1,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Iced Matcha",
               "descricao": "Matcha, leite vegetal, e geleia da casa.",
               "preco": "23.00",
@@ -1465,71 +1145,11 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Milk shake Belô",
-              "descricao": "Sorvete de creme, doce de leite Viçosa, chantilly e crocante de biscoito de paçoca.",
-              "preco": "32.00",
-              "chave_foto": "bh/milk_shake_belo.webp",
-              "ordem": 3,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Frappé de Nutella",
-              "descricao": "Sorvete de Baunilha, Nutella, Cafe espresso.",
-              "preco": "32.00",
-              "chave_foto": "bh/frappe_de_nutella.webp",
-              "ordem": 4,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Frappé Doce de Leite",
-              "descricao": "Sorvete de creme, doce de leite, espresso, chantilly.",
-              "preco": "32.00",
-              "chave_foto": "bh/frappe_doce_de_leite.webp",
-              "ordem": 5,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Cappuccino Gelado com Creme",
               "descricao": "Nosso delicioso cappuccino, batido com leite e gelo.",
               "preco": "25.00",
               "chave_foto": "bh/cappuccino_gelado_com_creme.webp",
               "ordem": 6,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Iced Coffee",
-              "descricao": "Espresso, leite gelado, gelo.",
-              "preco": "15.00",
-              "chave_foto": "bh/iced_coffee.webp",
-              "ordem": 7,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Iced Coffee Caramel Salgado",
-              "descricao": "Espresso, leite gelado, gelo e caramelo Salgado.",
-              "preco": "25.00",
-              "chave_foto": "bh/iced_coffee_caramel_salgado.webp",
-              "ordem": 8,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas"
@@ -1882,19 +1502,6 @@
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Long Neck",
-              "descricao": "",
-              "preco": "16.00",
-              "chave_foto": "",
-              "ordem": 5,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "volume": "330 ml"
               },
               "venda_avulsa": true
             }

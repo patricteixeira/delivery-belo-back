@@ -31,24 +31,27 @@ def test_todos_os_produtos_bh_refletem_textos_precos_e_fotos_da_origem():
             encoding="utf-8"
         )
     )
-    unidade = ler_cardapio_do_belo_cafe()["unidades"][0]
+    cardapio = ler_cardapio_do_belo_cafe()
+    unidade = cardapio["unidades"][0]
     produtos = {
         produto["nome"]: produto
         for categoria in unidade["categorias"]
         for produto in categoria["produtos"]
     }
     origem = list(produtos_da_origem(fonte))
-    assert len(produtos) == len(origem) == 151
+    retirados = set(cardapio["procedencia"]["retirada_bh"]["produtos"])
+    assert len(origem) == 151
+    assert len(produtos) == 119
+    assert {texto(item["name"]) for item in origem} - set(produtos) == retirados
     for item in origem:
+        if texto(item["name"]) in retirados:
+            continue
         produto = produtos[texto(item["name"])]
         assert texto(produto["descricao"]) == texto(item.get("descript"))
         preco = item["price"] if "price" in item else item["options"][0]["price"]
         assert Decimal(produto["preco"]) == Decimal(preco) / 100
         assert bool(produto["chave_foto"]) == bool(item.get("avatarUrl"))
     assert produtos["Burrata da Casa"]["chave_foto"].endswith("-20260909.webp")
-    assert produtos["Creme Brulée De Doce De Leite"]["chave_foto"].endswith(
-        "-20260909.webp"
-    )
 
 
 def test_bh_preserva_volume_ficha_e_restricoes_de_venda_da_origem():
@@ -58,7 +61,7 @@ def test_bh_preserva_volume_ficha_e_restricoes_de_venda_da_origem():
         for categoria in unidade["categorias"]
         for produto in categoria["produtos"]
     }
-    assert produtos["Espresso"]["informacoes"]["volume"] == "80ml"
+    assert produtos["Cappuccino Cremoso"]["informacoes"]["volume"] == "200ml"
     vinho = produtos["Aresti Sauvignon Blanc"]["informacoes"]
     assert vinho["pais"] == "Chile"
     assert vinho["uvas"] == "Sauvignon Blanc"
