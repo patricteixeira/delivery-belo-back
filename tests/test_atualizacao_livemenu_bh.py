@@ -19,6 +19,13 @@ def produtos_da_origem(menus):
         yield from produtos_da_origem(menu.get("menus", []))
 
 
+def produtos_por_categoria(menus):
+    for menu in menus:
+        for produto in menu.get("menuItems", []):
+            yield (texto(menu["name"]), texto(produto["name"])), produto
+        yield from produtos_por_categoria(menu.get("menus", []))
+
+
 def texto(valor):
     if isinstance(valor, dict):
         valor = valor.get("pt", "")
@@ -27,31 +34,63 @@ def texto(valor):
 
 def test_todos_os_produtos_bh_refletem_textos_precos_e_fotos_da_origem():
     fonte = json.loads(
-        (Path(__file__).parent / "fixtures/livemenu-bh-2026-09-09.json").read_text(
+        (Path(__file__).parent / "fixtures/livemenu-bh-2026-11-06.json").read_text(
             encoding="utf-8"
         )
     )
     cardapio = ler_cardapio_do_belo_cafe()
     unidade = cardapio["unidades"][0]
     produtos = {
-        produto["nome"]: produto
+        (categoria["nome"], produto["nome"]): produto
         for categoria in unidade["categorias"]
         for produto in categoria["produtos"]
     }
-    origem = list(produtos_da_origem(fonte))
-    retirados = set(cardapio["procedencia"]["retirada_bh"]["produtos"])
+    origem = list(produtos_por_categoria(fonte))
+    fonte_anterior = json.loads(
+        (Path(__file__).parent / "fixtures/livemenu-bh-2026-09-09.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    nomes_retirados = set(cardapio["procedencia"]["retirada_bh"]["produtos"])
+    retirados = {
+        produto["_id"]
+        for produto in produtos_da_origem(fonte_anterior)
+        if texto(produto["name"]) in nomes_retirados
+    }
     assert len(origem) == 151
-    assert len(produtos) == 119
-    assert {texto(item["name"]) for item in origem} - set(produtos) == retirados
-    for item in origem:
-        if texto(item["name"]) in retirados:
-            continue
-        produto = produtos[texto(item["name"])]
+    assert len(produtos) == 127
+    esperados = {chave: item for chave, item in origem if item["_id"] not in retirados}
+    assert set(produtos) == set(esperados)
+    for chave, item in esperados.items():
+        produto = produtos[chave]
         assert texto(produto["descricao"]) == texto(item.get("descript"))
         preco = item["price"] if "price" in item else item["options"][0]["price"]
         assert Decimal(produto["preco"]) == Decimal(preco) / 100
         assert bool(produto["chave_foto"]) == bool(item.get("avatarUrl"))
-    assert produtos["Burrata da Casa"]["chave_foto"].endswith("-20260909.webp")
+        opcoes = [
+            o
+            for o in item.get("options", [])
+            if o.get("sons") and not o.get("disabled")
+        ]
+        assert len(produto["grupos_adicionais"]) == len(opcoes)
+        for opcao in opcoes:
+            grupo = next(
+                g
+                for g in produto["grupos_adicionais"]
+                if g["nome"] == texto(opcao["name"])
+            )
+            assert {
+                a["nome"]: Decimal(a["acrescimo_preco"]) for a in grupo["adicionais"]
+            } == {
+                texto(a["name"]): Decimal(a["price"]) / 100
+                for a in opcao["sons"]
+                if not a.get("disabled")
+            }
+            assert grupo["maximo_selecoes"] == opcao["max"]
+        assert produto["informacoes"]["id_livemenu"] == item["_id"]
+        if item.get("avatarUrl"):
+            assert produto["chave_foto"].endswith("-20261106.webp")
+    assert cardapio["procedencia"]["atualizacao_bh"]["consultado_em"] == "2026-11-06"
 
 
 def test_bh_preserva_volume_ficha_e_restricoes_de_venda_da_origem():
@@ -69,7 +108,7 @@ def test_bh_preserva_volume_ficha_e_restricoes_de_venda_da_origem():
     sem_venda = [p for p in produtos.values() if not p.get("venda_avulsa", True)]
     assert len(sem_venda) == 6
     assert produtos["Espumante Occasione brut"]["informacoes"]["observacao_venda"]
-    assert not produtos["MIX DE QUINOA TROPICAL"]["venda_avulsa"]
+    assert not produtos["BRUSCHETTA CAPRESE"]["venda_avulsa"]
 
 
 @pytest.fixture

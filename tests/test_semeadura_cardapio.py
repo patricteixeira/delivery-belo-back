@@ -218,7 +218,7 @@ def test_comando_aplica_o_cardapio_do_belo_cafe() -> None:
     call_command("semear_cardapio")
 
     assert Categoria.objetos.por_unidade(unidade_bh).count() == 24
-    assert Produto.objetos.por_unidade(unidade_bh).count() == 119
+    assert Produto.objetos.por_unidade(unidade_bh).count() == 127
     assert Categoria.objetos.por_unidade(unidade_sp).count() == 22
     assert Produto.objetos.por_unidade(unidade_sp).count() == 164
 
@@ -285,6 +285,11 @@ def test_cardapio_bh_retira_os_produtos_solicitados_em_3_de_novembro() -> None:
     }
 
     assert not nomes_bh & retirados
+    assert not nomes_bh & {
+        "Salada Belô Fresh",
+        "Arroz de Galinha Preguento",
+        "Pavê de Amendoim com capuccino.",
+    }
     assert "Matcha Latte" in nomes_bh
     assert "Cappuccino Cremoso" in nomes_bh
     assert sum(len(categoria["produtos"]) for categoria in sp["categorias"]) == 164
