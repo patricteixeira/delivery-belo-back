@@ -217,8 +217,8 @@ def test_comando_aplica_o_cardapio_do_belo_cafe() -> None:
 
     call_command("semear_cardapio")
 
-    assert Categoria.objetos.por_unidade(unidade_bh).count() == 24
-    assert Produto.objetos.por_unidade(unidade_bh).count() == 127
+    assert Categoria.objetos.por_unidade(unidade_bh).count() == 23
+    assert Produto.objetos.por_unidade(unidade_bh).count() == 123
     assert Categoria.objetos.por_unidade(unidade_sp).count() == 22
     assert Produto.objetos.por_unidade(unidade_sp).count() == 164
 
@@ -286,13 +286,33 @@ def test_cardapio_bh_retira_os_produtos_solicitados_em_3_de_novembro() -> None:
 
     assert not nomes_bh & retirados
     assert not nomes_bh & {
-        "Salada Belô Fresh",
         "Arroz de Galinha Preguento",
         "Pavê de Amendoim com capuccino.",
     }
-    assert "Matcha Latte" in nomes_bh
     assert "Cappuccino Cremoso" in nomes_bh
     assert sum(len(categoria["produtos"]) for categoria in sp["categorias"]) == 164
+
+
+def test_cardapio_bh_respeita_os_ajustes_solicitados_em_7_de_novembro() -> None:
+    bh = ler_cardapio_do_belo_cafe()["unidades"][0]
+    produtos = {
+        produto["nome"]: produto
+        for categoria in bh["categorias"]
+        for produto in categoria["produtos"]
+    }
+
+    assert {
+        "Matcha Latte",
+        "Cappuccino Gelado com Creme",
+        "Chocolate Gelado",
+        "Iced Matcha",
+        "Tortas e Doces Belô",
+    }.isdisjoint(produtos)
+    assert produtos["Tostada Probiótica"]["preco"] == "47.00"
+    assert produtos["Salada Belô Fresh"]["preco"] == "67.00"
+    assert produtos["Brownie"]["descricao"] == "Brownie"
+    assert produtos["Brigadeiros da casa"]["descricao"] == ""
+    assert produtos["Ovos mexidos cremosos"]["descricao"] == ""
 
 
 def test_cardapio_do_belo_cafe_cabe_no_modelo() -> None:

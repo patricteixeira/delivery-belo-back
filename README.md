@@ -5,11 +5,11 @@ desenvolvido de forma independente do frontend.
 
 ## Estado atual
 
-**06/11/2026 — atualização do catálogo BH:** nomes, descrições, preços, opções e
-fotos da API do LiveMenu atualizados, com as 32 exclusões anteriores preservadas
-por identificador, inclusive quando houve mudança de nome. O catálogo passa a 127
-produtos, com 116 fotos vinculadas; SP conserva seus dados. A fonte completa está
-em `tests/fixtures/livemenu-bh-2026-11-06.json`.
+**07/11/2026 — atualização do catálogo BH:** dados e fotos do LiveMenu, com os
+ajustes operacionais registrados em `procedencia.ajustes_bh_20261107`. A Salada
+Belô Fresh voltou por solicitação do responsável. O catálogo contém 123 produtos
+e 113 vínculos de foto. A fonte completa está em
+`tests/fixtures/livemenu-bh-2026-11-06.json`.
 
 **03/11/2026 — cardápio BH:** 32 produtos excluídos do catálogo versionado e do
 cadastro online; BH passa a 119 produtos, SP conserva 164. Os 65 pedidos simulados

@@ -15,7 +15,7 @@
     "atualizacao_bh": {
       "consultado_em": "2026-11-06",
       "sha256_fonte": "94f3990a991207d16de98fdaaed6991da3e2d687601c2421e74402c921dd03dd",
-      "observacao": "API LiveMenu atualizada integralmente em BH, com fotos e exclusões anteriores preservadas por identificador. SP preservado."
+      "observacao": "Fonte pública LiveMenu de BH, com fotos e ajustes operacionais registrados na procedência."
     },
     "retirada_bh": {
       "solicitado_em": "2026-11-03",
@@ -88,6 +88,26 @@
         "6a84698a05aa5736d99f9db8",
         "6a846a0205aa5736d99fa2ec"
       ]
+    },
+    "ajustes_bh_20261107": {
+      "retirados": [
+        "Matcha Latte",
+        "Cappuccino Gelado com Creme",
+        "Chocolate Gelado",
+        "Iced Matcha",
+        "Tortas e Doces Belô"
+      ],
+      "reinseridos": [
+        "Salada Belô Fresh"
+      ],
+      "nomes": {
+        "TOSTADA PROBIOTICA": "Tostada Probiótica"
+      },
+      "descricoes": {
+        "Brownie": "Brownie",
+        "Brigadeiros da casa": "",
+        "Ovos mexidos cremosos": ""
+      }
     }
   },
   "unidades": [
@@ -520,7 +540,7 @@
           "ativo": true,
           "produtos": [
             {
-              "nome": "TOSTADA PROBIOTICA",
+              "nome": "Tostada Probiótica",
               "descricao": "Laminas de Avocado, Cottage temperado, azeite de pimenta, Ovo Pochê, e gergelim. Acompanha mix de folhas com molho citrico.",
               "preco": "47.00",
               "chave_foto": "bh/tostada-probiotica-753fd5be78d7-20261106.webp",
@@ -853,11 +873,24 @@
           "ativo": true,
           "produtos": [
             {
+              "nome": "Salada Belô Fresh",
+              "descricao": "Camarão grelhado, Mix de folhas temperado com molho cítrico, Pera laminada, semente de Romã fresca, Semente de Abobora, Torrada, Laminas de Avocado, finalizado farofinha de Grana Padano e Castanhas.",
+              "preco": "67.00",
+              "chave_foto": "bh/salada-belo-fresh-eb185a937c64-20261106.webp",
+              "ordem": 1,
+              "grupos_adicionais": [],
+              "informacoes": {
+                "secao": "Pratos",
+                "id_livemenu": "65ccb152b4cea6006abda740"
+              },
+              "venda_avulsa": true
+            },
+            {
               "nome": "Salada Caesar",
               "descricao": "Folhas, Frango Grelhado, croutons, Bacon, Crocante, Queijo Canastra e Molho da Casa.",
               "preco": "52.00",
               "chave_foto": "bh/salada-caesar-4969cc1d7e29-20261106.webp",
-              "ordem": 1,
+              "ordem": 2,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Pratos",
@@ -870,7 +903,7 @@
               "descricao": "Arroz negro cremoso com legumes e cogumelos, creme de burrata, folhas diversas, pimenta dedo de moça e gergelim torrado.",
               "preco": "0.00",
               "chave_foto": "bh/bowl-1-22b5ce45ad73-20261106.webp",
-              "ordem": 2,
+              "ordem": 3,
               "grupos_adicionais": [
                 {
                   "nome": "Selecione a sua Proteina",
@@ -919,7 +952,7 @@
               "descricao": "Salada de Quinoas coloridas, tomatinho confit, guacamole, mix de folhas com molho de ervas e castanhas.",
               "preco": "0.00",
               "chave_foto": "bh/bowl-2-80f8143706b4-20261106.webp",
-              "ordem": 3,
+              "ordem": 4,
               "grupos_adicionais": [
                 {
                   "nome": "Selecione a sua Proteina",
@@ -968,7 +1001,7 @@
               "descricao": "Salmão com cream cheese, arroz japonês, sunomono, manga, cebola roxa marinada, cenoura e abacate.",
               "preco": "69.00",
               "chave_foto": "bh/bowl-japones-89e0acffde59-20261106.webp",
-              "ordem": 4,
+              "ordem": 5,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Pratos",
@@ -982,7 +1015,7 @@
               "descricao": "Bowl com arroz frito e cogumelos, Legumes Salteados, ovo estalado.(Para opção vegana, consulte nosso garçom)",
               "preco": "54.00",
               "chave_foto": "bh/chaufa-veggie-32bfb09aea0a-20261106.webp",
-              "ordem": 5,
+              "ordem": 6,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Pratos",
@@ -1087,7 +1120,7 @@
             },
             {
               "nome": "Brownie",
-              "descricao": "Delicioso Brownie com sorvete de creme",
+              "descricao": "Brownie",
               "preco": "34.00",
               "chave_foto": "bh/brownie-eb2fda348730-20261106.webp",
               "ordem": 2,
@@ -1100,7 +1133,7 @@
             },
             {
               "nome": "Brigadeiros da casa",
-              "descricao": "Sabores na vitrine",
+              "descricao": "",
               "preco": "9.00",
               "chave_foto": "bh/brigadeiros-da-casa-7dbeda9b712d-20261106.webp",
               "ordem": 3,
@@ -1138,24 +1171,11 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Tortas e Doces Belô",
-              "descricao": "Consulte opções na vitrini.",
-              "preco": "29.00",
-              "chave_foto": "bh/tortas-e-doces-belo-d895d29cf97f-20261106.webp",
-              "ordem": 6,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Para adoçar",
-                "id_livemenu": "62d869989d38730020392db8"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Docim com Queijo",
               "descricao": "Doce de Leite ou goiabada cremosa com queijo canastra.",
               "preco": "12.00",
               "chave_foto": "bh/docim-com-queijo-cdf9c877dae6-20261106.webp",
-              "ordem": 7,
+              "ordem": 6,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Para adoçar",
@@ -1168,7 +1188,7 @@
               "descricao": "Recheado com queijo e doce de leite ou Goiabada.",
               "preco": "26.00",
               "chave_foto": "",
-              "ordem": 8,
+              "ordem": 7,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Para adoçar",
@@ -1225,25 +1245,11 @@
               "venda_avulsa": true
             },
             {
-              "nome": "Matcha Latte",
-              "descricao": "Matcha com leite cremoso",
-              "preco": "22.00",
-              "chave_foto": "bh/matcha-latte-3d00d361f710-20261106.webp",
-              "ordem": 4,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "id_livemenu": "69c19c2d77ea32d0ffd78032",
-                "volume": "240ml"
-              },
-              "venda_avulsa": true
-            },
-            {
               "nome": "Cappuccino Cremoso",
               "descricao": "Mistura de cappuccino batido com leite.",
               "preco": "15.00",
               "chave_foto": "bh/cappuccino-cremoso-875e0c29d191-20261106.webp",
-              "ordem": 5,
+              "ordem": 4,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas",
@@ -1257,7 +1263,7 @@
               "descricao": "Espresso, espuma de leite.",
               "preco": "14.00",
               "chave_foto": "bh/macchiato-29e28879bbd2-20261106.webp",
-              "ordem": 6,
+              "ordem": 5,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas",
@@ -1271,7 +1277,7 @@
               "descricao": "",
               "preco": "22.00",
               "chave_foto": "bh/chocolate-quente-fa88f3016295-20261106.webp",
-              "ordem": 7,
+              "ordem": 6,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas",
@@ -1285,7 +1291,7 @@
               "descricao": "Leite de aveia.",
               "preco": "6.00",
               "chave_foto": "",
-              "ordem": 8,
+              "ordem": 7,
               "grupos_adicionais": [],
               "informacoes": {
                 "secao": "Bebidas",
@@ -1296,54 +1302,8 @@
           ]
         },
         {
-          "nome": "Gelados",
-          "ordem": 14,
-          "ativo": true,
-          "produtos": [
-            {
-              "nome": "Iced Matcha",
-              "descricao": "Matcha, leite vegetal, e geleia da casa.",
-              "preco": "23.00",
-              "chave_foto": "bh/iced-matcha-df417bca5ec1-20261106.webp",
-              "ordem": 1,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "id_livemenu": "69c19cdf77ea32d0ffd799a4"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Cappuccino Gelado com Creme",
-              "descricao": "Nosso delicioso cappuccino, batido com leite e gelo.",
-              "preco": "25.00",
-              "chave_foto": "bh/cappuccino-gelado-com-creme-c999c128da90-20261106.webp",
-              "ordem": 2,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "id_livemenu": "62d84535e9e2930011d67371"
-              },
-              "venda_avulsa": true
-            },
-            {
-              "nome": "Chocolate Gelado",
-              "descricao": "Leite gelado e Chocolate.",
-              "preco": "23.00",
-              "chave_foto": "",
-              "ordem": 3,
-              "grupos_adicionais": [],
-              "informacoes": {
-                "secao": "Bebidas",
-                "id_livemenu": "69f276fa55153376bd4651c6"
-              },
-              "venda_avulsa": true
-            }
-          ]
-        },
-        {
           "nome": "Moktails/ Sucos",
-          "ordem": 15,
+          "ordem": 14,
           "ativo": true,
           "produtos": [
             {
@@ -1481,7 +1441,7 @@
         },
         {
           "nome": "Chás Gelados / Infusões",
-          "ordem": 16,
+          "ordem": 15,
           "ativo": true,
           "produtos": [
             {
@@ -1527,7 +1487,7 @@
         },
         {
           "nome": "Drinks clássicos",
-          "ordem": 17,
+          "ordem": 16,
           "ativo": false,
           "produtos": [
             {
@@ -1705,7 +1665,7 @@
         },
         {
           "nome": "Softs / Cervejas",
-          "ordem": 18,
+          "ordem": 17,
           "ativo": true,
           "produtos": [
             {
@@ -1764,7 +1724,7 @@
         },
         {
           "nome": "Vinhos Brancos",
-          "ordem": 19,
+          "ordem": 18,
           "ativo": true,
           "produtos": [
             {
@@ -1834,7 +1794,7 @@
         },
         {
           "nome": "Vinhos Rosés",
-          "ordem": 20,
+          "ordem": 19,
           "ativo": true,
           "produtos": [
             {
@@ -1861,7 +1821,7 @@
         },
         {
           "nome": "Vinhos Tintos",
-          "ordem": 21,
+          "ordem": 20,
           "ativo": true,
           "produtos": [
             {
@@ -1930,7 +1890,7 @@
         },
         {
           "nome": "Vinho Verde",
-          "ordem": 22,
+          "ordem": 21,
           "ativo": true,
           "produtos": [
             {
@@ -1957,7 +1917,7 @@
         },
         {
           "nome": "Espumantes",
-          "ordem": 23,
+          "ordem": 22,
           "ativo": true,
           "produtos": [
             {
@@ -2006,7 +1966,7 @@
         },
         {
           "nome": "Empório",
-          "ordem": 24,
+          "ordem": 23,
           "ativo": true,
           "produtos": [
             {

@@ -58,12 +58,19 @@ def test_todos_os_produtos_bh_refletem_textos_precos_e_fotos_da_origem():
         if texto(produto["name"]) in nomes_retirados
     }
     assert len(origem) == 151
-    assert len(produtos) == 127
-    esperados = {chave: item for chave, item in origem if item["_id"] not in retirados}
+    ajustes = cardapio["procedencia"]["ajustes_bh_20261107"]
+    esperados = {
+        (categoria, ajustes["nomes"].get(nome, nome)): item
+        for (categoria, nome), item in origem
+        if (item["_id"] not in retirados or nome in ajustes["reinseridos"])
+        and nome not in ajustes["retirados"]
+    }
     assert set(produtos) == set(esperados)
     for chave, item in esperados.items():
         produto = produtos[chave]
-        assert texto(produto["descricao"]) == texto(item.get("descript"))
+        assert texto(produto["descricao"]) == ajustes["descricoes"].get(
+            produto["nome"], texto(item.get("descript"))
+        )
         preco = item["price"] if "price" in item else item["options"][0]["price"]
         assert Decimal(produto["preco"]) == Decimal(preco) / 100
         assert bool(produto["chave_foto"]) == bool(item.get("avatarUrl"))
