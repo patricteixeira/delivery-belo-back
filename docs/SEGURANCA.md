@@ -110,6 +110,10 @@ vez — é chato, e é normal ser chato.
   catálogo no momento do pedido (existe? disponível nesta unidade? adicionais pertencem ao
   produto? seleções respeitam min/max?) e **recalcula** preços via `preco_vigente` +
   `preco_delta`. O total do frontend nunca é gravado.
+- **Endereço de entrega.** CEP com oito dígitos, com ou sem hífen. Logradouro
+  (200), número (30), bairro (100) e cidade (100) são obrigatórios. Complemento
+  (200) é opcional. O serviço rejeita campos extras, tipos diferentes de texto
+  e caracteres não imprimíveis antes de gravar o pedido ou a cobrança.
 - **`Decimal` sempre** (`DecimalField(max_digits=8, decimal_places=2)`). Float para
   dinheiro é bug.
 - **Snapshot (ADR-002):** o pedido guarda cópia de nome/preço/frete/cupom. Mudar o
@@ -150,6 +154,7 @@ na infraestrutura):
 |------|--------|---------|
 | `POST /api/pedidos/` e `POST /api/pedidos/{codigo}/pagamentos/` | 10/min, compartilhado | limita criação de pedidos e regeneração de Pix |
 | `POST /api/autenticacao/entrar/` | 5/min | limita tentativas de autenticação |
+| `POST /admin/login/` | 5 por IP em janela fixa de 60 s | retorna 429 e `Retry-After` ao atingir o limite |
 
 `NUM_PROXIES=0` é o padrão: somente `REMOTE_ADDR` identifica o cliente, ignorando
 `X-Forwarded-For` arbitrário. Atrás de proxy, configure a quantidade exata de proxies
@@ -157,10 +162,11 @@ confiáveis e garanta que a borda normalize/acrescente o IP real e que não haja
 direto ao servidor. Nunca altere esse número por tentativa. Os testes também cobrem
 um proxy que acrescenta o IP real após um prefixo forjado.
 
-O cache atual é local ao processo e a contagem do DRF não é atômica. Antes de publicar
-com múltiplos workers, validar cache compartilhado e limites na borda, inclusive para
-`/admin/login/`. Nenhuma proteção externa ou resistência a ataque distribuído foi
-validada nesta etapa. Referência: [throttling do DRF](https://www.django-rest-framework.org/api-guide/throttling/).
+O Django Admin exige superusuário ativo, inclusive para quem já entrou pelo painel.
+Na homologação, o Caddy também restringe `/admin/` pelo IP da conexão e o
+contador de login usa o Redis compartilhado. O throttling do DRF continua
+com contagem não atômica. Use cache compartilhado para rodar com vários workers.
+[Throttling do DRF](https://www.django-rest-framework.org/api-guide/throttling/)
 
 ---
 
