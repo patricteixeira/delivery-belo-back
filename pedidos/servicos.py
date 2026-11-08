@@ -36,13 +36,15 @@ from .models import (
 )
 
 ZERO = Decimal("0.00")
-CAMPOS_OBRIGATORIOS_ENDERECO = {
-    "cep",
-    "logradouro",
-    "numero",
-    "bairro",
-    "cidade",
+LIMITES_ENDERECO = {
+    "cep": 9,
+    "logradouro": 200,
+    "numero": 30,
+    "bairro": 100,
+    "cidade": 100,
+    "complemento": 200,
 }
+CAMPOS_OBRIGATORIOS_ENDERECO = LIMITES_ENDERECO.keys() - {"complemento"}
 TRANSICOES_OPERACIONAIS = frozenset(
     {
         (EstadoPedido.CONFIRMADO, EstadoPedido.EM_PREPARO),
@@ -586,22 +588,36 @@ def _validar_tipo_atendimento(unidade: Unidade, tipo_entrega: str) -> None:
         raise TipoAtendimentoIndisponivel("O tipo de atendimento é inválido.")
 
 
-def _validar_endereco(tipo_entrega: str, endereco: dict | None) -> dict:
+def _validar_endereco(tipo_entrega: str, endereco: dict | None) -> dict[str, str]:
     if tipo_entrega == TipoEntrega.RETIRADA:
         return {}
     if not isinstance(endereco, dict):
         raise EnderecoEntregaInvalido("O endereço completo é obrigatório para entrega.")
 
-    endereco_normalizado = {
-        str(chave): str(valor).strip() for chave, valor in endereco.items()
-    }
-    campos_ausentes = {
-        campo
-        for campo in CAMPOS_OBRIGATORIOS_ENDERECO
-        if not endereco_normalizado.get(campo)
-    }
-    if campos_ausentes:
+    if CAMPOS_OBRIGATORIOS_ENDERECO - endereco.keys():
         raise EnderecoEntregaInvalido("O endereço completo é obrigatório para entrega.")
+    if endereco.keys() - LIMITES_ENDERECO.keys():
+        raise EnderecoEntregaInvalido("O endereço contém campos não reconhecidos.")
+
+    endereco_normalizado = {}
+    for campo, valor in endereco.items():
+        if not isinstance(valor, str) or not valor.isprintable():
+            raise EnderecoEntregaInvalido(
+                f"O campo {campo} deve ser um texto sem caracteres de controle."
+            )
+        texto = valor.strip()
+        if campo in CAMPOS_OBRIGATORIOS_ENDERECO and not texto:
+            raise EnderecoEntregaInvalido(
+                "O endereço completo é obrigatório para entrega."
+            )
+        if len(texto) > LIMITES_ENDERECO[campo]:
+            raise EnderecoEntregaInvalido(
+                f"O campo {campo} deve ter até {LIMITES_ENDERECO[campo]} caracteres."
+            )
+        endereco_normalizado[campo] = texto
+
+    if not re.fullmatch(r"[0-9]{5}-?[0-9]{3}", endereco_normalizado["cep"]):
+        raise EnderecoEntregaInvalido("Informe um CEP válido com oito dígitos.")
     return endereco_normalizado
 
 

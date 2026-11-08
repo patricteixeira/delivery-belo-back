@@ -53,6 +53,66 @@ def criar_checkout(dados):
     )
 
 
+ENDERECO_ENTREGA = {
+    "cep": "30110-000",
+    "logradouro": "Rua da Bahia",
+    "numero": "100",
+    "bairro": "Centro",
+    "cidade": "Belo Horizonte",
+    "complemento": "",
+}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("extra", "x" * 4096),
+        ("cep", "BH30110000"),
+        ("logradouro", "x" * 201),
+        ("numero", "x" * 31),
+        ("complemento", "x" * 201),
+        ("bairro", "x" * 101),
+        ("cidade", "x" * 101),
+        ("bairro", {"valor": "Centro"}),
+        ("cidade", ["Belo Horizonte"]),
+        ("numero", 123),
+        ("bairro", "Centro\x00"),
+        ("complemento", "Piso\n2"),
+    ],
+)
+def test_checkout_recusa_endereco_fora_do_contrato(carrinho, campo, valor):
+    unidade, dados = carrinho
+    dados.update(tipo_entrega="entrega", endereco={**ENDERECO_ENTREGA, campo: valor})
+
+    resposta = criar_checkout(dados)
+
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"]["codigo"] == "VALIDACAO"
+    assert not Pedido.objetos.por_unidade(unidade).exists()
+    assert not CobrancaFalsa.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("cep", ["30110-000", "30110000"])
+def test_checkout_aceita_campos_nos_limites_e_normaliza_espacos(carrinho, cep):
+    unidade, dados = carrinho
+    endereco = {
+        "cep": cep,
+        "logradouro": "Á" * 200,
+        "numero": "1" * 30,
+        "bairro": "B" * 100,
+        "cidade": "C" * 100,
+        "complemento": "D" * 200,
+    }
+    dados.update(tipo_entrega="entrega", endereco={**endereco, "cep": f" {cep} "})
+
+    resposta = criar_checkout(dados)
+
+    assert resposta.status_code == 201
+    assert Pedido.objetos.por_unidade(unidade).get().endereco == endereco
+
+
 @pytest.mark.django_db
 def test_checkout_recalcula_dinheiro_e_cria_pedido_com_cobranca(carrinho):
     unidade, dados = carrinho
