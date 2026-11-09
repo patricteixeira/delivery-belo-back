@@ -1,4 +1,5 @@
 import os
+import secrets
 import subprocess
 import sys
 
@@ -85,7 +86,7 @@ def test_producao_nao_inicia_sem_provedor_real(gateway):
 def test_producao_recusa_pagbank_sandbox():
     resultado = executar_verificacao_producao(
         {
-            "SECRET_KEY": "chave-publica-exclusiva-deste-teste-com-50-caracteres",
+            "SECRET_KEY": secrets.token_urlsafe(48),
             "GATEWAY_PIX": "pagbank",
             "PAGBANK_AMBIENTE": "sandbox",
             "PAGBANK_TOKEN": "token-de-teste",
