@@ -37,7 +37,7 @@ def test_saudacao_aberta():
         "Boa tarde! Que bom ter você por aqui.\n\n"
         "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
         "https://x/bh/identificar#cliente=A\n\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -48,7 +48,7 @@ def test_saudacao_fechada_depois_do_expediente():
         "amanhã às 8h.\n"
         "O cardápio fica aberto para olhar com calma:\n"
         "L\n\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -79,7 +79,7 @@ def test_aviso_fechado():
 
 def test_pagamento_confirmado_na_homologacao():
     assert texto_pagamento_confirmado(
-        Decimal("140.00"), _local(25, 11, 52), "pix-123", True
+        Decimal("140.00"), _local(25, 11, 52), "pix-123", True, rotulo_metodo="Pix"
     ) == (
         "*Pagamento confirmado.*\n"
         "R$ 140,00 · Pix · 11h52\n"
@@ -90,7 +90,7 @@ def test_pagamento_confirmado_na_homologacao():
 
 def test_pagamento_confirmado_fora_da_homologacao_nao_tem_aviso_de_teste():
     assert texto_pagamento_confirmado(
-        Decimal("140.00"), _local(25, 11, 52), "pix-123", False
+        Decimal("140.00"), _local(25, 11, 52), "pix-123", False, rotulo_metodo="Pix"
     ) == ("*Pagamento confirmado.*\nR$ 140,00 · Pix · 11h52\ncomprovante pix-123")
 
 

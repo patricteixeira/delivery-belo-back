@@ -13,7 +13,7 @@ from mensagens.servicos import (
     obter_ou_criar_contato,
 )
 from mensagens.tarefas import tarefa_enviar_aviso_estado
-from pagamentos.models import Pagamento
+from pagamentos.models import MetodoPagamento, Pagamento
 from pedidos.models import EstadoPedido, Pedido
 from pedidos.servicos import desfazer_transicao, transicionar_pedido
 from tests.apoio_whatsapp import ENDERECO_BH
@@ -95,21 +95,30 @@ def _enviadas(unidade) -> list[MensagemEnviada]:
     return list(MensagemEnviada.objetos.por_unidade(unidade).order_by("id"))
 
 
+@pytest.mark.parametrize(
+    ("metodo", "rotulo"),
+    [
+        (MetodoPagamento.PIX, "Pix"),
+        (MetodoPagamento.CARTAO_CREDITO, "Cartão de crédito"),
+    ],
+)
 def test_pagamento_aprovado_envia_comprovante_e_resumo(
-    ambiente, django_capture_on_commit_callbacks
+    ambiente, django_capture_on_commit_callbacks, metodo, rotulo
 ):
     unidade, contato, _ = ambiente
     pedido = _comprar(unidade, contato)
+    cobranca = Pagamento.objetos.por_unidade(unidade).get(pedido=pedido)
+    cobranca.metodo = metodo
+    cobranca.save(update_fields=["metodo"])
 
     _pagar(pedido, django_capture_on_commit_callbacks)
 
     pagamento, resumo = _enviadas(unidade)
-    identificador = Pagamento.objetos.por_unidade(unidade).get().identificador_gateway
     assert pagamento.tipo == TipoMensagem.PAGAMENTO_CONFIRMADO
     assert pagamento.texto == (
         "*Pagamento confirmado.*\n"
-        "R$ 20,00 · Pix · 12h\n"
-        f"comprovante {identificador}\n"
+        f"R$ 20,00 · {rotulo} · 12h\n"
+        f"comprovante {cobranca.identificador_gateway}\n"
         "_ambiente de testes · nenhum valor foi cobrado_"
     )
     assert resumo.tipo == TipoMensagem.RESUMO_PEDIDO
