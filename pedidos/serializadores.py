@@ -1,4 +1,3 @@
-from django.conf import settings
 from rest_framework import serializers
 
 from pagamentos.models import DevolucaoPix
@@ -87,6 +86,7 @@ class ItemPedidoAdministrativoSerializer(serializers.ModelSerializer):
             dados.update(ajuste.substituto_snapshot)
             devolucao = (
                 DevolucaoPix.objetos.por_unidade(ajuste.unidade_id)
+                .select_related("pagamento")
                 .filter(ajuste=ajuste)
                 .first()
             )
@@ -96,7 +96,9 @@ class ItemPedidoAdministrativoSerializer(serializers.ModelSerializer):
                 "motivo": ajuste.motivo,
                 "devolucao_estado": devolucao.estado if devolucao else None,
                 "valor_devolucao": str(devolucao.valor) if devolucao else "0.00",
-                "dados_simulados": settings.GATEWAY_PIX == "falso",
+                "dados_simulados": devolucao.pagamento.dados_simulados
+                if devolucao
+                else False,
             }
         return dados
 
@@ -156,9 +158,10 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
                 "id": devolucao.id,
                 "valor": str(devolucao.valor),
                 "estado": devolucao.estado,
-                "dados_simulados": settings.GATEWAY_PIX == "falso",
+                "dados_simulados": devolucao.pagamento.dados_simulados,
             }
             for devolucao in DevolucaoPix.objetos.por_unidade(pedido.unidade_id)
+            .select_related("pagamento")
             .filter(pedido=pedido)
             .order_by("id")
         ]

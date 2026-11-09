@@ -99,6 +99,12 @@ CELERY_BEAT_SCHEDULE = {
 # Provedor de Pix. Vazio impede a aplicação de operar pagamento, que é o
 # comportamento desejado enquanto a decisão do gateway não sair (D-016).
 GATEWAY_PIX = env("GATEWAY_PIX", default="")
+PAGBANK_AMBIENTE = env("PAGBANK_AMBIENTE", default="sandbox")
+PAGBANK_TOKEN = env("PAGBANK_TOKEN", default="")
+PAGBANK_URL_WEBHOOK = env("PAGBANK_URL_WEBHOOK", default="")
+PAGBANK_CHAVE_PUBLICA_CARTAO = env("PAGBANK_CHAVE_PUBLICA_CARTAO", default="")
+PAGBANK_CHAVE_PUBLICA_WEBHOOK = env("PAGBANK_CHAVE_PUBLICA_WEBHOOK", default="")
+PERMITIR_PAGBANK_SANDBOX = False
 PERMITIR_GATEWAY_PIX_FALSO = False
 AMBIENTE_HOMOLOGACAO = False
 PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)

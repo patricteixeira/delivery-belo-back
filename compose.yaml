@@ -2,6 +2,12 @@ x-ambiente-aplicacao: &ambiente-aplicacao
   DJANGO_SETTINGS_MODULE: config.settings.desenvolvimento
   SECRET_KEY: ${SECRET_KEY:?Execute python scripts/preparar_ambiente_local.py}
   SEGREDO_WEBHOOK_PAGAMENTOS: ${SEGREDO_WEBHOOK_PAGAMENTOS:?Prepare os segredos locais}
+  GATEWAY_PIX: ${GATEWAY_PIX:-falso}
+  PAGBANK_AMBIENTE: ${PAGBANK_AMBIENTE:-sandbox}
+  PAGBANK_TOKEN: ${PAGBANK_TOKEN:-}
+  PAGBANK_URL_WEBHOOK: ${PAGBANK_URL_WEBHOOK:-}
+  PAGBANK_CHAVE_PUBLICA_CARTAO: ${PAGBANK_CHAVE_PUBLICA_CARTAO:-}
+  PAGBANK_CHAVE_PUBLICA_WEBHOOK: ${PAGBANK_CHAVE_PUBLICA_WEBHOOK:-}
   DEBUG: "true"
   ALLOWED_HOSTS: localhost,127.0.0.1,testserver
   CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000

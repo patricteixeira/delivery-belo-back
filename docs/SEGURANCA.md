@@ -135,8 +135,9 @@ vez — é chato, e é normal ser chato.
    nova tentativa. A view não altera o domínio.
 3. Deduplicar no worker; WhatsApp usa `MensagemRecebida.identificador` e chaves
    locais de envio. Timeout após aceitação externa pode deixar resultado incerto.
-4. Pagamentos reconsulta o gateway conforme [PAGAMENTOS.md](PAGAMENTOS.md);
-   atualmente só há adaptador falso. Não presumir Mercado Pago configurado.
+4. O worker de pagamentos consulta o PagBank antes de confirmar a compra.
+   Valide a assinatura do webhook sobre o corpo bruto antes de enfileirar.
+   [Configuração e homologação](PAGAMENTOS.md#integração-pagbank).
 
 No Caddy, o logger do webhook registra método, status e duração, sem IP, query,
 cabeçalhos ou corpo. Correlacionar proxy, fila, worker e banco sem expor credenciais

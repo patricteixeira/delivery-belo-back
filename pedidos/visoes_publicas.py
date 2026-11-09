@@ -10,9 +10,11 @@ from clientes.cookies import NOME_COOKIE, aplicar_cookie_cliente
 from clientes.servicos import finalizar_compra_com_cliente
 from mensagens.cookies import registrar_pedido_no_aparelho
 from pagamentos.gateway import GatewayPixIndisponivel
+from pagamentos.pagbank import GatewayPagBank
 from pagamentos.servicos import (
     PedidoNaoAceitaCobranca,
     consultar_acompanhamento,
+    pagar_checkout_pagbank,
     regenerar_pix,
     simular_pagamento,
 )
@@ -79,10 +81,17 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         if lembrar is not None:
             SessionAuthentication().enforce_csrf(request)
         dados["itens"] = [ItemSolicitado(**item) for item in dados["itens"]]
+        dados_pagamento = dados.get("dados_pagamento")
+        cartao = (
+            dados_pagamento.pop("cartao_criptografado", "") if dados_pagamento else ""
+        )
+        gateway = GatewayPagBank() if dados_pagamento else None
 
         pedido, codigo = finalizar_compra_com_cliente(
             dados, lembrar, request.COOKIES.get(NOME_COOKIE, "")
         )
+        if gateway is not None:
+            pedido = pagar_checkout_pagbank(pedido, dados_pagamento, cartao, gateway)
         resposta = Response(PedidoPublicoSerializer(pedido).data, status=201)
         aplicar_cookie_cliente(resposta, codigo)
         if pedido.unidade.slug == "bh":

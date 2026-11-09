@@ -34,13 +34,20 @@ from unidades.servicos import (
     papeis_financeiros_unidade,
 )
 
-from .gateway import EstadoCobranca, GatewayPixFalso, obter_gateway
+from .gateway import (
+    EstadoCobranca,
+    GatewayPixFalso,
+    GatewayPixIndisponivel,
+    ambiente_pagamento_ativo,
+    obter_gateway,
+)
 from .models import (
     DevolucaoPix,
     EstadoPagamento,
     MetodoPagamento,
     Pagamento,
 )
+from .pagbank import GatewayPagBank, identificador_pagbank
 
 ESTADOS_VIVOS = frozenset({EstadoPagamento.PENDENTE, EstadoPagamento.APROVADO})
 
@@ -63,6 +70,8 @@ def criar_cobranca_pix(pedido: Pedido) -> Pagamento:
             "Só um pedido em criado aceita cobrança; este está "
             f"{pedido.get_estado_display().lower()}."
         )
+    if settings.GATEWAY_PIX == "pagbank":
+        raise PedidoNaoAceitaCobranca("Use o checkout para criar uma cobrança PagBank.")
 
     vivos = Pagamento.objetos.por_unidade(pedido.unidade).filter(
         pedido=pedido,
@@ -229,7 +238,15 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
         "pedido_id": pagamento.pedido_id,
     }
     saldo = pagamento.valor - pagamento.valor_devolvido
-    obter_gateway().solicitar_estorno(pagamento.identificador_gateway, saldo)
+    identificador = pagamento.identificador_gateway
+    if identificador_pagbank(identificador):
+        GatewayPagBank().devolver(
+            pagamento,
+            saldo,
+            chave_idempotencia=f"integral:{identificador}",
+        )
+    else:
+        _obter_gateway_legado(identificador).solicitar_estorno(identificador, saldo)
     pagamento.valor_devolvido = pagamento.valor
     pagamento.estado = EstadoPagamento.ESTORNADO
     pagamento.estornado_em = timezone.now()
@@ -280,8 +297,13 @@ def consultar_cobrancas_para_expiracao() -> list[str]:
     agora = timezone.now()
     return list(
         Pagamento.objetos.sem_escopo()
+        .filter(ambiente_pagbank=ambiente_pagamento_ativo())
         .filter(
-            Q(estado=EstadoPagamento.PENDENTE, expira_em__lte=agora)
+            Q(
+                estado=EstadoPagamento.PENDENTE,
+                expira_em__lte=agora,
+                cobranca_cartao_iniciada=False,
+            )
             | Q(
                 estado__in=(EstadoPagamento.EXPIRADO, EstadoPagamento.RECUSADO),
                 pedido__estado=EstadoPedido.CRIADO,
@@ -296,6 +318,7 @@ def consultar_cobrancas_para_verificacao() -> list[str]:
     return list(
         Pagamento.objetos.sem_escopo()
         .filter(
+            ambiente_pagbank=ambiente_pagamento_ativo(),
             estado=EstadoPagamento.PENDENTE,
             criado_em__lt=timezone.now() - timedelta(minutes=2),
         )
@@ -318,6 +341,8 @@ def conciliar_evento_pagamento(
     if referencia is None:
         return
     pagamento = _bloquear_pagamento(referencia)
+    if pagamento.ambiente_pagbank != ambiente_pagamento_ativo():
+        return
     if pagamento.estado == EstadoPagamento.PENDENTE:
         pagamento = _conciliar_pendente(pagamento, expirar_vencido)
     if expirar_vencido:
@@ -325,7 +350,20 @@ def conciliar_evento_pagamento(
 
 
 def _conciliar_pendente(pagamento: Pagamento, expirar_vencido: bool) -> Pagamento:
-    estado_gateway = obter_gateway().consultar(pagamento.identificador_gateway)
+    identificador = pagamento.identificador_gateway
+    if identificador.startswith("pagbank-pendente-"):
+        if expirar_vencido and pagamento.expira_em <= timezone.now():
+            return expirar_pagamento(pagamento.id)
+        return pagamento
+    if identificador_pagbank(identificador):
+        cobranca = GatewayPagBank().consultar(identificador)
+        return _conciliar_pagbank(pagamento, cobranca, expirar_vencido)
+    return _conciliar_falso(pagamento, expirar_vencido)
+
+
+def _conciliar_falso(pagamento: Pagamento, expirar_vencido: bool) -> Pagamento:
+    identificador = pagamento.identificador_gateway
+    estado_gateway = _obter_gateway_legado(identificador).consultar(identificador)
     if estado_gateway == EstadoCobranca.APROVADA:
         try:
             return aprovar_pagamento(pagamento.id)
@@ -339,6 +377,61 @@ def _conciliar_pendente(pagamento: Pagamento, expirar_vencido: bool) -> Pagament
         expirar_vencido and pagamento.expira_em <= timezone.now()
     ):
         return expirar_pagamento(pagamento.id)
+    return pagamento
+
+
+def _obter_gateway_legado(identificador):
+    if settings.GATEWAY_PIX == "pagbank":
+        return obter_gateway(identificador)
+    return obter_gateway()
+
+
+def _conciliar_pagbank(pagamento, cobranca, expirar_vencido=False):
+    vencido = expirar_vencido and pagamento.expira_em <= timezone.now()
+    if cobranca is None:
+        if vencido and not pagamento.cobranca_cartao_iniciada:
+            return expirar_pagamento(pagamento.id)
+        return pagamento
+    if not cobranca.corresponde(pagamento):
+        _registrar_divergencia(pagamento, ValueError("Cobrança PagBank divergente."))
+        return pagamento
+    if cobranca.estado == EstadoCobranca.APROVADA:
+        if cobranca.pagamento_integral():
+            return _aprovar_pagbank(pagamento)
+        _registrar_divergencia(
+            pagamento, ValueError("Valor pago no PagBank divergente.")
+        )
+        return pagamento
+    if cobranca.estado == EstadoCobranca.RECUSADA:
+        return recusar_pagamento(pagamento.id)
+    if pagamento.metodo == MetodoPagamento.PIX:
+        return _atualizar_pix_pagbank(pagamento, cobranca, expirar_vencido)
+    # Um cartão em análise pode ser aprovado após a validade original do checkout.
+    return pagamento
+
+
+def _aprovar_pagbank(pagamento):
+    try:
+        return aprovar_pagamento(pagamento.id)
+    except (ValorPagoDivergente, PedidoNaoAguardaPagamento) as erro:
+        _registrar_divergencia(pagamento, erro)
+        return pagamento
+
+
+def _atualizar_pix_pagbank(pagamento, cobranca, expirar_vencido):
+    if cobranca.expira_em is None or not cobranca.pix:
+        raise GatewayPixIndisponivel("O PagBank não informou os dados do Pix.")
+    if expirar_vencido and cobranca.expira_em <= timezone.now():
+        return expirar_pagamento(pagamento.id)
+    if (pagamento.codigo_copia_e_cola, pagamento.expira_em) != (
+        cobranca.pix,
+        cobranca.expira_em,
+    ):
+        pagamento.codigo_copia_e_cola = cobranca.pix
+        pagamento.expira_em = cobranca.expira_em
+        pagamento.save(
+            update_fields=["codigo_copia_e_cola", "expira_em", "atualizado_em"]
+        )
     return pagamento
 
 
@@ -375,23 +468,22 @@ def realizar_checkout(
     itens: list[ItemSolicitado],
     chave_checkout=None,
     total_conferido=None,
+    dados_pagamento=None,
     **dados_pedido,
 ) -> Pedido:
     """Cria snapshots e cobrança juntos; indisponibilidade desfaz o checkout."""
     unidade = obter_unidade_publica(slug_unidade)
-    # Serializa a criação por unidade, inclusive duas requisições simultâneas
-    # com a mesma chave. O gateway falso só escreve nesta transação.
+    # Serializa a criação por unidade, inclusive requisições com a mesma chave.
     Unidade.objects.select_for_update().get(pk=unidade.pk)
+    entrada = {
+        "itens": [asdict(item) for item in itens],
+        "dados": dados_pedido,
+        "total_conferido": total_conferido,
+    }
+    if dados_pagamento is not None:
+        entrada["dados_pagamento"] = dados_pagamento
     assinatura = hashlib.sha256(
-        json.dumps(
-            {
-                "itens": [asdict(item) for item in itens],
-                "dados": dados_pedido,
-                "total_conferido": total_conferido,
-            },
-            sort_keys=True,
-            default=str,
-        ).encode()
+        json.dumps(entrada, sort_keys=True, default=str).encode()
     ).hexdigest()
     if chave_checkout:
         anterior = (
@@ -419,13 +511,81 @@ def realizar_checkout(
         pedido.chave_checkout = chave_checkout
         pedido.assinatura_checkout = assinatura
         pedido.save(update_fields=["chave_checkout", "assinatura_checkout"])
-    pedido.pagamento_atual = criar_cobranca_pix(pedido)
+    if dados_pagamento is None:
+        pedido.pagamento_atual = criar_cobranca_pix(pedido)
+    else:
+        pedido.pagamento_atual = Pagamento.objetos.por_unidade(unidade).create(
+            unidade=unidade,
+            pedido=pedido,
+            metodo=dados_pagamento["metodo"],
+            ambiente_pagbank=ambiente_pagamento_ativo(),
+            valor=pedido.total,
+            identificador_gateway=f"pagbank-pendente-{pedido.codigo_publico}",
+            expira_em=timezone.now() + timedelta(seconds=settings.PIX_TTL_SEGUNDOS),
+        )
     return pedido
 
 
 @transaction.atomic
+def _registrar_pedido_pagbank(pagamento_id, dados, gateway):
+    pagamento = _bloquear_pagamento(pagamento_id)
+    if pagamento.ambiente_pagbank != gateway.ambiente:
+        raise PedidoNaoAceitaCobranca("O ambiente de pagamento mudou. Refaça o pedido.")
+    if (
+        pagamento.identificador_gateway.startswith("pagbank-pendente-")
+        and pagamento.estado == EstadoPagamento.PENDENTE
+        and pagamento.expira_em > timezone.now()
+    ):
+        # O pedido remoto nasce sem débito. No Pix, o código só é exibido após
+        # a persistência. No cartão, a captura ocorre em outra transação.
+        identificador, cobranca = gateway.criar_pedido(pagamento, dados)
+        pagamento.identificador_gateway = identificador
+        pagamento.save(update_fields=["identificador_gateway", "atualizado_em"])
+        if cobranca is not None:
+            _conciliar_pagbank(pagamento, cobranca)
+    if (
+        pagamento.metodo == MetodoPagamento.CARTAO_CREDITO
+        and identificador_pagbank(pagamento.identificador_gateway)
+        and pagamento.estado == EstadoPagamento.PENDENTE
+        and pagamento.expira_em > timezone.now()
+        and not pagamento.cobranca_cartao_iniciada
+    ):
+        pagamento.cobranca_cartao_iniciada = True
+        pagamento.save(update_fields=["cobranca_cartao_iniciada", "atualizado_em"])
+
+
+def pagar_checkout_pagbank(pedido, dados, cartao_criptografado, gateway):
+    pagamento_id = pedido.pagamento_atual.id
+    _registrar_pedido_pagbank(pagamento_id, dados, gateway)
+    # O identificador remoto já está persistido antes da primeira cobrança. Se
+    # a resposta se perder, a consulta ou o webhook recupera a mesma cobrança.
+    if dados["metodo"] == MetodoPagamento.CARTAO_CREDITO:
+        with transaction.atomic():
+            pagamento = _bloquear_pagamento(pagamento_id)
+            if pagamento.estado == EstadoPagamento.PENDENTE:
+                _pagar_cartao_pendente(pagamento, cartao_criptografado, gateway)
+    return consultar_acompanhamento(pedido.codigo_publico)
+
+
+def _pagar_cartao_pendente(pagamento, cartao_criptografado, gateway):
+    identificador = pagamento.identificador_gateway
+    cobranca = (
+        gateway.consultar(identificador)
+        if identificador_pagbank(identificador)
+        else None
+    )
+    if cobranca is None and pagamento.expira_em > timezone.now():
+        cobranca = gateway.pagar_com_cartao(pagamento, cartao_criptografado)
+    _conciliar_pagbank(pagamento, cobranca, expirar_vencido=True)
+
+
+@transaction.atomic
 def simular_pagamento(*, slug_unidade: str, codigo_publico: str) -> Pedido:
-    if not settings.AMBIENTE_HOMOLOGACAO or slug_unidade != "bh":
+    if (
+        not settings.AMBIENTE_HOMOLOGACAO
+        or slug_unidade != "bh"
+        or settings.GATEWAY_PIX != "falso"
+    ):
         raise RecursoPublicoNaoEncontrado("Recurso não encontrado.")
     gateway = obter_gateway()
     if not isinstance(gateway, GatewayPixFalso):
@@ -470,5 +630,9 @@ def consultar_acompanhamento(
 @transaction.atomic
 def regenerar_pix(codigo_publico: str) -> Pedido:
     pedido = consultar_acompanhamento(codigo_publico)
+    if settings.GATEWAY_PIX == "pagbank":
+        raise PedidoNaoAceitaCobranca(
+            "Para gerar uma nova cobrança, volte ao cardápio e refaça o pedido."
+        )
     pedido.pagamento_atual = criar_cobranca_pix(pedido)
     return pedido

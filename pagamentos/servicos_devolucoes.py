@@ -1,5 +1,6 @@
 """Devolução Pix pelo provedor, com autorização persistida e chave estável."""
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from kombu.exceptions import OperationalError
@@ -9,6 +10,7 @@ from pedidos.models import EventoPedido, Pedido
 
 from .gateway import obter_gateway
 from .models import DevolucaoPix, EstadoPagamento, Pagamento
+from .pagbank import GatewayPagBank, identificador_pagbank
 
 
 def enfileirar_devolucao_pix(devolucao_id):
@@ -49,11 +51,7 @@ def executar_devolucao_pix(devolucao_id):
         or pagamento.valor_devolvido + devolucao.valor > pagamento.valor
     ):
         raise ValueError("O pagamento não possui saldo autorizado para esta devolução.")
-    referencia_gateway = obter_gateway().devolver_pix(
-        pagamento.identificador_gateway,
-        devolucao.valor,
-        chave_idempotencia=str(devolucao.chave),
-    )
+    referencia_gateway = _devolver(pagamento, devolucao)
     pagamento.valor_devolvido += devolucao.valor
     if pagamento.valor_devolvido == pagamento.valor:
         pagamento.estado = EstadoPagamento.ESTORNADO
@@ -94,6 +92,23 @@ def executar_devolucao_pix(devolucao_id):
                 "valor": str(devolucao.valor),
             },
         )
+
+
+def _devolver(pagamento, devolucao):
+    identificador = pagamento.identificador_gateway
+    chave = str(devolucao.chave)
+    if identificador_pagbank(identificador):
+        return GatewayPagBank().devolver(
+            pagamento, devolucao.valor, chave_idempotencia=chave
+        )
+    gateway = (
+        obter_gateway(identificador)
+        if settings.GATEWAY_PIX == "pagbank"
+        else obter_gateway()
+    )
+    return gateway.devolver_pix(
+        identificador, devolucao.valor, chave_idempotencia=chave
+    )
 
 
 def recuperar_devolucoes_pendentes():

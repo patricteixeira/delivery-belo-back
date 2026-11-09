@@ -1,5 +1,43 @@
 # Pagamentos — Fase 5
 
+## Integração PagBank
+
+O checkout da Belô usa a [API de Pedidos e Pagamentos](https://developer.pagbank.com.br/docs/pedidos-e-pagamentos-order)
+para Pix Copia e Cola e cartão de crédito à vista. O navegador criptografa o
+cartão com o SDK oficial. CPF e e-mail são usados na cobrança e os dados do
+cartão ficam fora do banco. O pedido e seu identificador remoto são persistidos
+antes do débito. A confirmação do pedido exige consulta ao PagBank, com conferência
+da referência, método, moeda e valor integral. O webhook assinado acelera a
+conciliação periódica. Se a resposta do cartão for inconclusiva, a tentativa
+permanece pendente até o provedor responder.
+
+| Variável | Valor ou origem |
+| --- | --- |
+| `GATEWAY_PIX` | `pagbank` |
+| `PAGBANK_AMBIENTE` | `sandbox` em desenvolvimento e homologação, `producao` no ambiente comercial |
+| `PAGBANK_TOKEN` | Token da conta correspondente, guardado no ambiente da API e do worker |
+| `PAGBANK_URL_WEBHOOK` | URL HTTPS de `/api/webhooks/pagamentos/` |
+| `PAGBANK_CHAVE_PUBLICA_CARTAO` | Chave pública do tipo `card`, usada pelo navegador |
+| `PAGBANK_CHAVE_PUBLICA_WEBHOOK` | Chave pública do tipo `webhook` em Base64 DER, atualizada quando houver rotação |
+
+Na homologação atrás do Caddy, configure `WEBHOOK_PAGBANK_ATIVO=true` no ambiente
+do proxy para liberar o POST do PagBank. O Django valida `x-payload-signature`
+antes de enfileirar o identificador do pedido no PagBank. O ambiente comercial exige as
+credenciais de produção e a chave pública de verificação do webhook.
+[Assinaturas](https://developer.pagbank.com.br/reference/validacao-de-autenticidade)
+· [Chaves públicas](https://developer.pagbank.com.br/reference/consultar-chave-publica)
+
+Para ativar, confirme a titularidade da conta empresarial, chave Pix ativa e
+habilitação de vendas online. Depois de configurar a conta sandbox e aplicar as
+migrações, confira um Pix pago, um cartão aprovado, um cartão recusado, o webhook
+e os estornos antes de solicitar a
+[homologação do PagBank](https://developer.pagbank.com.br/docs/solicitar-homologacao).
+A etapa de aprovação usa credenciais de teste. Antes de receber pagamentos
+comerciais, atualize a política de privacidade pública para refletir o envio
+de CPF e e-mail ao PagBank. Mantenha os ambientes de teste e produção isolados.
+
+## Registro da fase com o provedor simulado
+
 Implementação local de 4 de setembro de 2026, na branch `m11/pagamentos-fase-5`.
 O único adaptador disponível é `GatewayPixFalso`. O checkout está integrado ao
 frontend e publicado na homologação BH; não há cobrança real ou operação comercial.
@@ -140,9 +178,9 @@ determinísticos, o adaptador e a execução de tarefas no próprio processo. `p
 `config.settings.teste`, mesmo quando iniciado dentro do container da API.
 
 Produção não permite o falso. `PagamentosConfig.ready()` verifica a configuração na
-inicialização: como nenhum provedor real foi implementado, **esta versão não inicia em
-produção**. A CI verifica esse bloqueio e verifica separadamente as flags de segurança
-do Django; uma checagem isolada não é prova de aplicação publicável.
+inicialização. A fase original, com o simulador como único provedor, era bloqueada
+em produção. A CI verifica esse bloqueio e verifica separadamente as flags de
+segurança do Django.
 
 ```sh
 python scripts/preparar_ambiente_local.py

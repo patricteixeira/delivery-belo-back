@@ -3,7 +3,7 @@
 from django.core.exceptions import ImproperlyConfigured
 
 from .producao import *  # noqa: F403
-from .producao import ALLOWED_HOSTS, SECRET_KEY, env
+from .producao import ALLOWED_HOSTS, PAGBANK_AMBIENTE, SECRET_KEY, env
 
 if len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5:
     raise ImproperlyConfigured("SECRET_KEY deve ter pelo menos 50 caracteres variados.")
@@ -12,9 +12,12 @@ if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
     raise ImproperlyConfigured("ALLOWED_HOSTS deve listar os hosts de homologação.")
 
 GATEWAY_PIX = env("GATEWAY_PIX")
-if GATEWAY_PIX != "falso":
-    raise ImproperlyConfigured("Homologação exige GATEWAY_PIX=falso.")
+if GATEWAY_PIX not in {"falso", "pagbank"}:
+    raise ImproperlyConfigured("Homologação exige GATEWAY_PIX=falso ou pagbank.")
+if GATEWAY_PIX == "pagbank" and PAGBANK_AMBIENTE != "sandbox":
+    raise ImproperlyConfigured("Homologação do PagBank exige ambiente sandbox.")
 PERMITIR_GATEWAY_PIX_FALSO = True
+PERMITIR_PAGBANK_SANDBOX = True
 AMBIENTE_HOMOLOGACAO = True
 
 # O canal Meta permite testar mensagens reais mantendo o Pix simulado.

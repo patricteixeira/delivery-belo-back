@@ -17,9 +17,8 @@ class EstadoPagamento(models.TextChoices):
 
 
 class MetodoPagamento(models.TextChoices):
-    # Único método: a D-002 encerrou pagamento na retirada, e o §2.1 do design, que
-    # ainda cita `na_retirada`, é material anterior à decisão.
     PIX = "pix", "Pix"
+    CARTAO_CREDITO = "cartao_credito", "Cartão de crédito"
 
 
 class Pagamento(ModeloComEscopoDeUnidade):
@@ -45,6 +44,12 @@ class Pagamento(ModeloComEscopoDeUnidade):
         choices=MetodoPagamento.choices,
         default=MetodoPagamento.PIX,
     )
+    ambiente_pagbank = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        editable=False,
+    )
     valor = models.DecimalField(max_digits=8, decimal_places=2)
     valor_devolvido = models.DecimalField(
         max_digits=8, decimal_places=2, default=Decimal("0.00")
@@ -52,6 +57,7 @@ class Pagamento(ModeloComEscopoDeUnidade):
     identificador_gateway = models.CharField(max_length=120, unique=True)
     codigo_copia_e_cola = models.TextField(blank=True, default="")
     expira_em = models.DateTimeField()
+    cobranca_cartao_iniciada = models.BooleanField(default=False, editable=False)
     # A data que o faturamento usa. `atualizado_em` é mutável e passaria a mentir no
     # primeiro estorno.
     aprovado_em = models.DateTimeField(null=True, blank=True)
@@ -85,6 +91,10 @@ class Pagamento(ModeloComEscopoDeUnidade):
 
     def __str__(self) -> str:
         return f"{self.pedido.numero}: {self.get_estado_display()}"
+
+    @property
+    def dados_simulados(self):
+        return self.ambiente_pagbank != "producao"
 
     def clean(self) -> None:
         super().clean()

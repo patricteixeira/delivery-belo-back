@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 
 from .models import ModoFrete, Unidade
@@ -39,6 +40,7 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
     atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
     frete = FretePublicoSerializer(source="*", read_only=True)
     aberto_agora = serializers.SerializerMethodField()
+    pagamento = serializers.SerializerMethodField()
 
     class Meta:
         model = Unidade
@@ -50,10 +52,24 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
             "aberto_agora",
             "atendimento",
             "frete",
+            "pagamento",
         )
 
     def get_aberto_agora(self, unidade: Unidade) -> bool:
         return calcular_aberto_agora(unidade)
+
+    def get_fields(self):
+        campos = super().get_fields()
+        if settings.GATEWAY_PIX != "pagbank":
+            campos.pop("pagamento")
+        return campos
+
+    def get_pagamento(self, unidade: Unidade):
+        return {
+            "provedor": "pagbank",
+            "chave_publica_cartao": settings.PAGBANK_CHAVE_PUBLICA_CARTAO,
+            "sandbox": settings.PAGBANK_AMBIENTE == "sandbox",
+        }
 
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):

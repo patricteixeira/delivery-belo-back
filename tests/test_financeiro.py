@@ -116,6 +116,26 @@ def test_cinco_vendas_conferem_com_calculo_manual_e_estorno_posterior(contexto):
     )
 
 
+def test_financeiro_pagbank_isola_as_vendas_do_ambiente(contexto, settings):
+    cliente, bh, _, _ = contexto
+    registrar_venda(bh, total="100.00")
+    _, sandbox = registrar_venda(bh, total="50.00")
+    _, producao = registrar_venda(bh, total="20.00")
+    for pagamento, ambiente in [(sandbox, "sandbox"), (producao, "producao")]:
+        pagamento.ambiente_pagbank = ambiente
+        pagamento.save(update_fields=["ambiente_pagbank"])
+
+    settings.GATEWAY_PIX = "pagbank"
+    for ambiente, total, simulado in [
+        ("sandbox", "50.00", True),
+        ("producao", "20.00", False),
+    ]:
+        settings.PAGBANK_AMBIENTE = ambiente
+        dados = cliente.get(URL, PERIODO).json()
+        assert dados["dados_simulados"] is simulado
+        assert dados["resumo"]["faturamento_confirmado"] == total
+
+
 def test_aprovacao_respeita_meia_noite_local_e_fim_inclusivo(contexto):
     cliente, bh, _, _ = contexto
     for instante, valor in [

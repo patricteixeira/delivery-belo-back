@@ -21,6 +21,7 @@ CELERY_TASK_EAGER_PROPAGATES = True
 # Sem provedor real, o falso é o único caminho — e ele nunca sai daqui.
 GATEWAY_PIX = "falso"
 PERMITIR_GATEWAY_PIX_FALSO = True
+PERMITIR_PAGBANK_SANDBOX = True
 SEGREDO_WEBHOOK_PAGAMENTOS = (
     "segredo-publico-exclusivo-da-suite-de-testes"  # pragma: allowlist secret
 )

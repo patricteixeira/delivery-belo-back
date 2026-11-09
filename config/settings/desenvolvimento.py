@@ -20,6 +20,7 @@ CSRF_TRUSTED_ORIGINS = env.list(  # noqa: F405
 
 # Sem provedor real, o falso é o único caminho — e ele nunca sai daqui.
 PERMITIR_GATEWAY_PIX_FALSO = True
+PERMITIR_PAGBANK_SANDBOX = True
 GATEWAY_PIX = env("GATEWAY_PIX", default="falso")  # noqa: F405
 SEGREDO_WEBHOOK_PAGAMENTOS = env(  # noqa: F405
     "SEGREDO_WEBHOOK_PAGAMENTOS", default=""

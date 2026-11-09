@@ -29,7 +29,7 @@ restore. Config de **segurança** de produção fica em `SEGURANCA.md`.
 | 6 | Sentry | Erros | Sua ou cliente | Grátis (dev) |
 | 7 | UptimeRobot | Disponibilidade | Cliente | Grátis |
 | 8 | Meta Business Manager | WhatsApp Cloud API | **Cliente (CNPJ)** | Grátis + custo/conversa |
-| 9 | Mercado Pago | Pix | **Cliente (CNPJ)** | % por transação |
+| 9 | PagBank | Pix e cartão de crédito | **Cliente (CNPJ)** | Plano da conta |
 
 **Estimativa do Render:** web (~US$7) + Postgres (~US$7) + Redis (~US$10 ou Upstash
 grátis) + Worker Celery (~US$7) ≈ **US$ 20–35/mês**.
@@ -94,7 +94,7 @@ Todas lidas via `django-environ`. Versione um `.env.example` **sem valores reais
 | `ALLOWED_HOSTS` | web | `api.belocafe.com.br` |
 | `CORS_ALLOWED_ORIGINS` | web | `https://app.belocafe.com.br` |
 | `SENTRY_DSN` | web, worker | projeto do Sentry |
-| Credenciais do gateway (Mercado Pago) | web, worker | access token + chave de assinatura |
+| Credenciais do PagBank | web, worker | Consulte [Pagamentos](PAGAMENTOS.md#integração-pagbank) |
 | Token da Meta (System User, sem expiração) | worker | + `WHATSAPP_VERIFY_TOKEN` seu |
 | Credenciais do R2 (S3-compatible) | web | endpoint + access/secret + bucket |
 
