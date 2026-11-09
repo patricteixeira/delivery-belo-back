@@ -111,6 +111,7 @@ class GatewayPagBank:
         cabecalhos = {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/json",
+            "User-Agent": "BeloDelivery/1.0",
         }
         if chave:
             cabecalhos["x-idempotency-key"] = chave
@@ -224,7 +225,7 @@ class GatewayPagBank:
     @staticmethod
     def _ler_cobranca(resposta, identificador):
         try:
-            cobrancas = resposta["charges"]
+            cobrancas = resposta.get("charges", [])
             if resposta["id"] != identificador or not isinstance(cobrancas, list):
                 raise ValueError
             if not cobrancas:

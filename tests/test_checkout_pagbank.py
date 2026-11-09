@@ -2,7 +2,8 @@ import base64
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from unittest.mock import patch
+from io import BytesIO
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -68,6 +69,28 @@ def compra(settings, monkeypatch, db):
 
 def _checkout(compra):
     return APIClient().post("/api/pedidos/", compra, format="json")
+
+
+def test_pagbank_identifica_o_cliente_http(compra, monkeypatch):
+    servidor = Mock()
+    servidor.open.return_value = BytesIO(
+        json.dumps({"id": ORDEM, "charges": []}).encode()
+    )
+    monkeypatch.setattr("pagamentos.pagbank.build_opener", lambda *_: servidor)
+
+    GatewayPagBank().consultar(ORDEM)
+
+    requisicao = servidor.open.call_args.args[0]
+    assert requisicao.get_header("User-agent") == "BeloDelivery/1.0"
+
+
+def test_consulta_de_pedido_sem_cobranca_aceita_resposta_sem_charges(
+    compra, monkeypatch
+):
+    requisitar = Mock(return_value={"id": ORDEM})
+    monkeypatch.setattr(GatewayPagBank, "_requisitar", requisitar)
+
+    assert GatewayPagBank().consultar(ORDEM) is None
 
 
 def _resposta_cobranca(cobranca, estado, *, valor_pago=0):
