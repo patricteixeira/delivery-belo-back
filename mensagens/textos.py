@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 ASSINATURA = "— equipe Belô BH."
+ASSINATURA_SAUDACAO = "— Equipe Belô BH."
 DIAS_DA_SEMANA = (
     "na segunda-feira",
     "na terça-feira",
@@ -61,7 +62,7 @@ def texto_saudacao_aberta(saudacao: str, link: str) -> str:
         f"{saudacao}! Que bom ter você por aqui.\n\n"
         "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
         f"{link}\n\n"
-        f"{ASSINATURA}"
+        f"{ASSINATURA_SAUDACAO}"
     )
 
 
@@ -85,7 +86,7 @@ def texto_saudacao_fechada(
         f"{situacao}\n"
         "O cardápio fica aberto para olhar com calma:\n"
         f"{link}\n\n"
-        f"{ASSINATURA}"
+        f"{ASSINATURA_SAUDACAO}"
     )
 
 
@@ -98,11 +99,17 @@ def texto_aviso_fechado(agora_local: datetime, abertura_local: datetime | None) 
 
 
 def texto_pagamento_confirmado(
-    valor: Decimal, aprovado_local: datetime, comprovante: str, homologacao: bool
+    valor: Decimal,
+    aprovado_local: datetime,
+    comprovante: str,
+    homologacao: bool,
+    *,
+    rotulo_metodo: str,
 ) -> str:
     texto = (
         "*Pagamento confirmado.*\n"
-        f"R$ {formatar_valor(valor)} · Pix · {formatar_hora(aprovado_local)}\n"
+        f"R$ {formatar_valor(valor)} · {rotulo_metodo} · "
+        f"{formatar_hora(aprovado_local)}\n"
         f"comprovante {comprovante}"
     )
     if homologacao:

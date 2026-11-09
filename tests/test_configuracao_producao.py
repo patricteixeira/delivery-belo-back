@@ -1,4 +1,5 @@
 import os
+import secrets
 import subprocess
 import sys
 
@@ -80,3 +81,18 @@ def test_producao_nao_inicia_sem_provedor_real(gateway):
 
     assert resultado.returncode != 0
     assert "GATEWAY_PIX" in resultado.stderr
+
+
+def test_producao_recusa_pagbank_sandbox():
+    resultado = executar_verificacao_producao(
+        {
+            "SECRET_KEY": secrets.token_urlsafe(48),
+            "GATEWAY_PIX": "pagbank",
+            "PAGBANK_AMBIENTE": "sandbox",
+            "PAGBANK_TOKEN": "token-de-teste",
+            "PAGBANK_URL_WEBHOOK": "https://api.exemplo.com.br/api/webhooks/pagamentos/",
+            "PAGBANK_CHAVE_PUBLICA_CARTAO": "chave-de-teste",
+        },
+    )
+    assert resultado.returncode != 0
+    assert "PagBank" in resultado.stderr

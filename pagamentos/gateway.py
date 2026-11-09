@@ -15,12 +15,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from django.conf import settings
 from django.utils import timezone
 
 from .models import CobrancaFalsa
+
+if TYPE_CHECKING:
+    from .pagbank import GatewayPagBank
 
 
 class GatewayPixIndisponivel(RuntimeError):
@@ -152,13 +155,23 @@ class GatewayPixFalso:
 GATEWAYS: dict[str, type] = {"falso": GatewayPixFalso}
 
 
-def obter_gateway() -> GatewayPix:
+def ambiente_pagamento_ativo():
+    return settings.PAGBANK_AMBIENTE if settings.GATEWAY_PIX == "pagbank" else ""
+
+
+def obter_gateway(identificador: str | None = None) -> GatewayPix | GatewayPagBank:
     """Devolve o provedor configurado.
 
     Sem `GATEWAY_PIX` a aplicação não opera pagamento. O erro é explícito e cedo:
     silêncio aqui viraria pedido sem cobrança em produção.
     """
     nome = settings.GATEWAY_PIX
+    if identificador and identificador.startswith("falso-"):
+        nome = "falso"
+    if nome == "pagbank":
+        from .pagbank import GatewayPagBank
+
+        return GatewayPagBank()
     if nome == "falso" and not settings.PERMITIR_GATEWAY_PIX_FALSO:
         raise GatewayPixIndisponivel(
             "GATEWAY_PIX=falso é exclusivo de desenvolvimento e teste; "

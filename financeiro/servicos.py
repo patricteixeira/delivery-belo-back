@@ -2,11 +2,11 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import Count, DecimalField, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce, TruncDate
 
+from pagamentos.gateway import ambiente_pagamento_ativo
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import AdicionalItemPedido, ItemPedido
 from unidades.models import PapelUsuarioUnidade, Unidade
@@ -38,6 +38,7 @@ def validar_periodo(*, inicio: date, fim: date) -> None:
 def _pagamentos_periodo(unidade: Unidade, inicio: date, fim: date):
     fuso = ZoneInfo(unidade.fuso_horario)
     return Pagamento.objetos.por_unidade(unidade).filter(
+        ambiente_pagbank=ambiente_pagamento_ativo(),
         pedido__unidade=unidade,
         aprovado_em__gte=datetime.combine(inicio, time.min, tzinfo=fuso),
         aprovado_em__lt=datetime.combine(
@@ -164,7 +165,7 @@ def consultar_financeiro(*, unidade: Unidade, inicio: date, fim: date) -> dict:
             "fim": fim.isoformat(),
             "fuso_horario": unidade.fuso_horario,
         },
-        "dados_simulados": settings.GATEWAY_PIX == "falso",
+        "dados_simulados": ambiente_pagamento_ativo() != "producao",
         "resumo": _formatar_resumo(_somar_resumos(por_dia.values())),
         "dias": [
             {
@@ -204,7 +205,7 @@ def comparar_unidades(*, ator, inicio: date, fim: date) -> dict:
         )
     return {
         "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
-        "dados_simulados": settings.GATEWAY_PIX == "falso",
+        "dados_simulados": ambiente_pagamento_ativo() != "producao",
         "resumo": _formatar_resumo(_somar_resumos(resumos)),
         "unidades": linhas,
     }

@@ -350,6 +350,7 @@ def enviar_mensagens_pagamento(pedido_id: int) -> None:
             _horario_local(unidade, pagamento.aprovado_em),
             pagamento.identificador_gateway,
             settings.AMBIENTE_HOMOLOGACAO,
+            rotulo_metodo=pagamento.get_metodo_display(),
         ),
         chave=f"pagamento:{pedido.id}",
         pedido=pedido,
