@@ -18,6 +18,12 @@ IDs, correção de acesso, foto, migração e evidências estão na
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |
 
+Desde o primeiro contato, a saudação pode dizer “Boa tarde, Lívia!”. O bot usa
+o primeiro nome do perfil informado pela Meta para o mesmo remetente da mensagem.
+Quando o evento vem sem um nome utilizável, envia a saudação padrão e o cardápio.
+O nome compõe a saudação e seu registro de envio. O cadastro do contato continua
+identificado pelo número e pela unidade.
+
 **Revisão de 03/11/2026:** não há espera de seis horas ou termos obrigatórios.
 `oi boa noite fazer pedido`, `fazer pedido`, abreviações, emoji, áudio e texto livre
 recebem o cardápio. Isso é retorno padrão, não interpretação de dúvidas de produtos
