@@ -254,6 +254,8 @@ def _saudar(unidade: Unidade, contato: Contato, entrada: MensagemEntrada) -> Non
     momento = entrada.recebida_em
     local = _horario_local(unidade, momento)
     saudacao = textos.saudacao_do_horario(local)
+    if entrada.primeiro_nome_perfil:
+        saudacao = f"{saudacao}, {entrada.primeiro_nome_perfil}"
     caminho = emitir_link_bot(contato=contato)
     link = settings.ORIGEM_SITE_PUBLICO + caminho
     # O código do link só existe no texto enviado; o banco guarda o hash dele.
