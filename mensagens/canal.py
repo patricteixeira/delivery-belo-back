@@ -27,6 +27,7 @@ class MensagemEntrada:
     eco: bool = False  # enviada pela equipe no aplicativo (coexistência)
     identificador_numero_negocio: str = ""  # phone_number_id da Meta
     identificador_destinatario: str = ""  # wa_id original, preservado para responder
+    primeiro_nome_perfil: str = ""
 
 
 def serializar_entrada(entrada: MensagemEntrada) -> dict:
