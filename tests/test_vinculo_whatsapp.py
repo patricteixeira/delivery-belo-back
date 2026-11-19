@@ -153,7 +153,7 @@ def test_codigo_de_pedido_ainda_nao_pago_avisa_que_vai_avisar(
     assert mensagens[0].texto == (
         f"Pedido {pedido.numero} ligado a este número.\n"
         "Assim que o pagamento for confirmado, aviso por aqui.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 

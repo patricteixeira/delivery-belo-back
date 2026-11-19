@@ -69,11 +69,11 @@ def test_saudacao_fechada_sem_expediente():
 def test_aviso_fechado():
     assert texto_aviso_fechado(SEX_23H, SAB_8H) == (
         "A casa está fechada agora. A equipe responde a partir de amanhã às 8h.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
     assert texto_aviso_fechado(SEX_23H, None) == (
         "A casa está fechada agora. A equipe responde assim que a casa abrir.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -113,7 +113,7 @@ def test_resumo_de_entrega():
         "entrega · 8,00\n\n"
         "Chega por volta de *12h35*.\n"
         "Acompanhe por aqui: L\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -127,7 +127,7 @@ def test_resumo_de_retirada():
         "1× Espresso · 10,00\n\n"  # noqa: RUF001
         "Fica pronto por volta de *12h15*.\n"
         "Acompanhe por aqui: L\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -147,7 +147,7 @@ def test_pronto_retirada():
     ) == (
         "*Seu pedido BH-042 está pronto.*\n"
         "Pode vir buscar na Rua Sergipe, 1329.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -155,10 +155,10 @@ def test_saiu_com_e_sem_previsao():
     assert texto_saiu_para_entrega("BH-042", _local(25, 12, 35)) == (
         "*Saiu para entrega.*\n"
         "O BH-042 está a caminho e chega por volta de 12h35.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
     assert texto_saiu_para_entrega("BH-042", None) == (
-        "*Saiu para entrega.*\nO BH-042 está a caminho.\n— equipe Belô BH."
+        "*Saiu para entrega.*\nO BH-042 está a caminho.\n— Equipe Belô BH."
     )
 
 
@@ -166,12 +166,12 @@ def test_vinculo_pendente_e_codigo_invalido():
     assert texto_vinculo_pendente("BH-042") == (
         "Pedido BH-042 ligado a este número.\n"
         "Assim que o pagamento for confirmado, aviso por aqui.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
     assert texto_codigo_invalido() == (
         "Este código já não vale. Abra o pedido no site e toque de novo em "
         '"Receber no WhatsApp".\n'
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 

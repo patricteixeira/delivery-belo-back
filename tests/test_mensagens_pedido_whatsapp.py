@@ -127,7 +127,7 @@ def test_pagamento_aprovado_envia_comprovante_e_resumo(
         "2× Espresso · 20,00\n\n"  # noqa: RUF001
         "Fica pronto por volta de *12h20*.\n"
         f"Acompanhe por aqui: https://belo.teste/bh/pedido/{pedido.codigo_publico}\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
     assert {m.pedido_id for m in (pagamento, resumo)} == {pedido.id}
 
@@ -172,7 +172,7 @@ def test_pronto_de_retirada_avisa_o_cliente(
     assert aviso.texto == (
         f"*Seu pedido {pedido.numero} está pronto.*\n"
         "Pode vir buscar na Rua Sergipe, 1329.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -213,7 +213,7 @@ def test_saida_avisa_com_previsao(
     assert aviso.texto == (
         "*Saiu para entrega.*\n"
         f"O {pedido.numero} está a caminho e chega por volta de 12h40.\n"
-        "— equipe Belô BH."
+        "— Equipe Belô BH."
     )
 
 
@@ -234,7 +234,7 @@ def test_saida_atrasada_avisa_sem_horario(
     )
 
     assert _enviadas(unidade)[-1].texto == (
-        f"*Saiu para entrega.*\nO {pedido.numero} está a caminho.\n— equipe Belô BH."
+        f"*Saiu para entrega.*\nO {pedido.numero} está a caminho.\n— Equipe Belô BH."
     )
 
 
