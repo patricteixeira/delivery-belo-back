@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-ASSINATURA = "— equipe Belô BH."
+ASSINATURA = "— Equipe Belô BH."
 ASSINATURA_SAUDACAO = "— Equipe Belô BH."
 DIAS_DA_SEMANA = (
     "na segunda-feira",
