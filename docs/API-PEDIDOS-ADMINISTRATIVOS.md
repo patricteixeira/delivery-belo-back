@@ -42,7 +42,7 @@ GET /api/administracao/unidades/{slug_unidade}/pedidos/
 Sem filtro, a fila contém somente pedidos que demandam ação operacional:
 
 ```text
-confirmado -> em_preparo -> pronto
+confirmado, em_preparo, pronto, saiu_para_entrega
 ```
 
 Pedidos `criado`, `concluido` e `cancelado` não entram na fila padrão. A ordenação é
@@ -61,7 +61,8 @@ Valores aceitos:
 - `criado`;
 - `confirmado`;
 - `em_preparo`;
-- `pronto`.
+- `pronto`;
+- `saiu_para_entrega`.
 
 Estado desconhecido, `concluido` ou `cancelado` recebe `400 VALIDACAO` com o campo
 `estado` identificado. O [histórico paginado](HISTORICO-PEDIDOS.md) consulta todos os
@@ -150,7 +151,9 @@ As transições humanas aceitas são:
 |---|---|---|
 | `confirmado` | `em_preparo` | atendente, gerente ou administrador |
 | `em_preparo` | `pronto` | atendente, gerente ou administrador |
-| `pronto` | `concluido` | atendente, gerente ou administrador |
+| `pronto` (retirada) | `concluido` | atendente, gerente ou administrador |
+| `pronto` (entrega) | `saiu_para_entrega` | atendente, gerente ou administrador |
+| `saiu_para_entrega` | `concluido` | atendente, gerente ou administrador |
 
 A resposta `200` contém o mesmo contrato completo de pedido usado nos cartões da fila.
 A alteração bloqueia a linha com `select_for_update` e registra um `EventoPedido` com
@@ -172,9 +175,9 @@ Atendente recebe `403 SEM_PERMISSAO`. Motivo vazio recebe `400 VALIDACAO`.
 
 ## Fronteira do pagamento online
 
-O painel não aceita `criado -> confirmado`. Essa transição pertencerá exclusivamente ao
-contrato da futura confirmação de pagamento online. Também não cancela pedidos já
-confirmados, pois isso exigirá conciliação e eventual estorno.
+O painel não aceita `criado -> confirmado`. A confirmação pertence à conciliação
+do pagamento. O cancelamento por essa rota é limitado a `criado`. A devolução de
+itens pagos segue o [contrato próprio](AJUSTES-PEDIDOS-PAGOS.md).
 
 Essas tentativas recebem:
 
@@ -202,4 +205,4 @@ O status HTTP é `409` e nenhum estado ou evento é alterado.
 
 Todos os erros seguem o envelope `{"erro": {"codigo": "...", "mensagem": "..."}}`.
 
-[Atualização 05/10/2026: ajustes pagos, restrição de pronto e comanda corrigida](AJUSTES-PEDIDOS-PAGOS.md).
+[Ajustes pagos e comanda corrigida](AJUSTES-PEDIDOS-PAGOS.md).

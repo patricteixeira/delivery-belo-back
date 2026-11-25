@@ -25,6 +25,11 @@ do número pela API. Avisos reais dos pedidos e coexistência ainda precisam de
 aceite. [Contrato do bot](docs/MENSAGENS.md), [ambiente](docs/HOMOLOGACAO.md) e
 [operação transversal](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
+**12/11/2026 — conclusão por WhatsApp:** pedidos vinculados recebem textos próprios
+para retirada ou entrega quando a equipe conclui o pedido. A confirmação é
+enfileirada após gravar a transição e segue a janela de atendimento de 24 h.
+[Contrato do bot](docs/MENSAGENS.md).
+
 Histórico paginado e detalhe de pedidos disponíveis por unidade, com filtro por
 criação, estado e número: [contrato e testes](docs/HISTORICO-PEDIDOS.md).
 
@@ -65,10 +70,11 @@ A fundação executável e o núcleo transacional inicial estão prontos:
 - lint, formatação, limite de complexidade ciclomática, testes automatizados,
   pre-commit, varredura de segredos e CI.
 
-Pagamentos Pix, conciliação, webhook, tarefas e checkout estão integrados ao
-frontend na homologação, com adaptador falso. Não há pagamento real ou confirmação
-manual. Produção não inicia até existir provedor real configurado.
-Contrato e operação: [`docs/PAGAMENTOS.md`](docs/PAGAMENTOS.md).
+O checkout de BH integra Pix e cartão à vista pela API de Pedidos do PagBank.
+A instalação auditada em 10/11 usava o adaptador falso. Faltam o aceite no sandbox,
+a homologação com o PagBank e o teste comercial. O checkout do frontend ainda
+depende do perfil de homologação. [Pagamentos](docs/PAGAMENTOS.md) ·
+[Publicação e manutenção](docs/DEPLOY.md)
 
 O financeiro administrativo foi implementado em 6 de setembro de 2026: indicadores
 por período/unidade, evolução diária, produtos/categorias e comparativo por vínculo,
@@ -91,8 +97,7 @@ As decisões vigentes estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 ## Stack fixada
 
 - Python 3.13
-- Django 5.2.16 LTS
-- Django REST Framework 3.17.1
+- Django 5.2 LTS e Django REST Framework, com versões fixadas em [requirements/base.txt](requirements/base.txt)
 - PostgreSQL 16
 - Redis 7
 - pytest e pytest-django

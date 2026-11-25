@@ -15,8 +15,8 @@ Plataforma de pedidos do **Belô Café** — cafeteria com **duas unidades** (BH
 e SP/Jardins). O cliente navega o cardápio no celular, monta o carrinho e paga
 exclusivamente online antes de acompanhar o pedido por uma página
 pública. A equipe opera
-um **painel** (board de pedidos, cardápio, cupons, relatórios). O **WhatsApp** manda o
-comprovante — é reforço, não o canal principal.
+um painel de pedidos, cozinha, cardápio, histórico e financeiro. O WhatsApp
+envia comprovante e avisos a pedidos vinculados.
 
 - **Volume oficial:** ≤ 130 pedidos/dia somando as duas unidades. Carga **não** dirige
   arquitetura neste porte — quando sentir tentação de complexidade "para escalar",
@@ -25,11 +25,11 @@ comprovante — é reforço, não o canal principal.
   É a **única fonte de verdade** de preço, disponibilidade, validade e estado.
 
 **Stack:** Python 3.13 · Django + Django REST Framework · Celery + Redis · PostgreSQL 16.
-Homologação BH na AWS de testes; pagamento falso, sem cobrança. Render é uma
-referência histórica de planejamento, não o ambiente implantado.
+Homologação BH na AWS. O adaptador pode ser falso ou PagBank sandbox.
+Consulte [Publicação e manutenção](docs/DEPLOY.md).
 
-**Estado de WhatsApp em 02/11/2026:** `mensagens` usa Meta na homologação; uma
-saudação real foi aceita. O vínculo do usuário do bot com a conta de mensagens
+**Teste de WhatsApp em 02/11/2026:** uma saudação real foi aceita no número
+oficial de BH. O vínculo do usuário do bot com a conta de mensagens
 foi corrigido pela API, preservando o token permanente. Logo do perfil aplicada.
 Avisos reais de pedidos e coexistência aguardam aceite próprio. Contratos em
 [`docs/MENSAGENS.md`](docs/MENSAGENS.md) e operação em
@@ -53,20 +53,18 @@ Cada regra materializa um risco caro de reverter. O número do ADR aponta para o
    escopo dela. (ADR-001, `docs/PAGAMENTOS.md`)
 
 3. **`ItemPedido` e `AdicionalItemPedido` SEMPRE copiam nome e preço (snapshot).** Nunca leia
-   preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega` e
-   `cupom_codigo_snapshot` no `Pedido`. (ADR-002)
+   preço do catálogo para exibir/faturar um pedido. Vale também para `taxa_entrega`
+   e os totais registrados no `Pedido`. (ADR-002)
 
 4. **Pagamento não transiciona `Pedido` diretamente.** A Fase 5 usa contrato explícito
-   entre os módulos para confirmar e cancelar por expiração. O adaptador atual é falso,
-   exclusivo de desenvolvimento/teste/homologação; produção não inicia sem provedor real.
-   Não há pagamento offline. (ADR-003, `docs/PAGAMENTOS.md`)
+   entre os módulos para confirmar e cancelar por expiração. PagBank integra Pix
+   e cartão. O adaptador falso é exclusivo de desenvolvimento, teste e homologação.
+   (ADR-003, `docs/PAGAMENTOS.md`)
 
-5. **Chamada a serviço externo (Meta, gateway, R2) só via adaptador** (`client.py`,
-   `gateway.py`, `storage.py`). Se for escrita e puder demorar/falhar, é **task Celery
-   com retry**. Meta ou gateway lentos viram atraso, nunca perda nem pedido travado.
-   A criação síncrona do checkout falso é a exceção local da spec da Fase 5: pedido e
-   cobrança são gravados juntos. A integração real exige idempotência e compensação de
-   efeitos externos antes de substituir esse caminho (`docs/PAGAMENTOS.md`).
+5. **Chamada à Meta ou ao gateway passa pelo adaptador.** Preserve a idempotência
+   do checkout e os identificadores externos. Conciliação e devolução usam
+   tarefas do Celery. Consulte [Pagamentos](docs/PAGAMENTOS.md) e
+   [Mensagens](docs/MENSAGENS.md) para os limites de reprocessamento.
 
 6. **Webhook valida, enfileira e responde `200`.** Falha de assinatura é recusada;
    fila indisponível recebe `503` para nova tentativa. A view não toca no banco
@@ -105,7 +103,7 @@ unidades/      Unidade, vínculos e manager com escopo (ADR-001)
 contas/        Usuario, sessão, CSRF e autenticação da equipe
 cardapio/      Categoria, Produto, GrupoAdicional, Adicional + consultas públicas
 pedidos/       Domínio transacional, fila administrativa e mutações de estado
-pagamentos/    Pix local, conciliação, webhook e estorno; provedor real pendente
+pagamentos/    Pix e cartão PagBank, conciliação, webhook, devoluções e simulador
 execucao/      registro de falhas definitivas das tarefas Celery
 clientes/      acesso recorrente por navegador e links pessoais com códigos opacos
 mensagens/     Contato, recebimento, saudação e avisos; canais Meta/falso, sem templates
@@ -167,9 +165,11 @@ TRANSICOES_OPERACIONAIS = {
     ("confirmado", "em_preparo"),
     ("em_preparo", "pronto"),
     ("pronto", "concluido"),
+    ("pronto", "saiu_para_entrega"),
+    ("saiu_para_entrega", "concluido"),
 }
 # criado -> confirmado pertence ao contrato explícito de pagamentos.
-# Cancelar estado pago aguarda a integração de estorno; não criar atalho manual.
+# O tipo de atendimento define a transição a partir de pronto.
 ```
 
 ### 5.4 Adaptador de serviço externo
@@ -211,8 +211,6 @@ go-live"* — e registra no doc de acompanhamento.
 - **Idempotência de webhook:** evento duplicado → um só efeito (uma confirmação, um só
   comprovante enfileirado).
 - **Rede de segurança:** webhook nunca chega → polling confirma sozinho.
-- **Cupom:** expirado, de outra unidade, abaixo do valor mínimo, limite atingido,
-  repetição por telefone.
 
 CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo push/PR.
 **Não faça merge com CI vermelha.**
@@ -246,9 +244,8 @@ CI (GitHub Actions) roda `ruff` + `pytest` com um Postgres de serviço em todo p
   `select_for_update` dentro da transação. O "dia" é no `timezone` da unidade.
 - Erros da API seguem o envelope `{"erro": {"codigo": "...", "mensagem": "..."}}` com
   códigos padronizados (`VALIDACAO`, `NAO_AUTENTICADO`, `SEM_PERMISSAO`,
-  `NAO_ENCONTRADO`, `TRANSICAO_INVALIDA`, `CUPOM_INVALIDO`). Detalhes no design §5.
-- Rate limiting (DRF throttling, por IP): checkout ~10/min, `coupons/validate` ~20/min,
-  login ~5/min.
+  `NAO_ENCONTRADO`, `TRANSICAO_INVALIDA`).
+- Limites por IP: checkout 10/min, acesso de cliente 20/min e login 5/min.
 
 ---
 

@@ -12,9 +12,10 @@ recebem o mesmo `404 NAO_ENCONTRADO`, com `Cache-Control: no-store`. A consulta 
 anônima, ignora sessão administrativa e não permite mutações.
 
 A resposta contém `codigo_publico`, `numero`, `estado`, `tipo_entrega`, `subtotal`,
-`taxa_entrega`, `total`, `tempo_estimado_min` e `pagamento` (ou `null`). O pagamento
-preserva o contrato anterior descrito em [PAGAMENTOS.md](PAGAMENTOS.md). A tela nova
-consome apenas seu estado; não gera nem renova cobranças.
+`taxa_entrega`, `total`, `tempo_estimado_min`, `whatsapp_vinculado` e
+`pagamento` (ou `null`). O acompanhamento apresenta o estado e o Pix Copia e Cola
+com validade quando disponível. Criação e conciliação seguem
+[PAGAMENTOS.md](PAGAMENTOS.md).
 
 **Atualização de 02/11/2026:** o contrato também expõe `whatsapp_vinculado`; a tela
 oferece vínculo autorizado pelo aparelho da compra. O estado `saiu_para_entrega`

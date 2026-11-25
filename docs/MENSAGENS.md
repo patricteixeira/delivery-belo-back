@@ -3,11 +3,12 @@
 Design: [`../../docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md`](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/superpowers/specs/2026-10-21-bot-whatsapp-bh-design.md).
 Decisões D-036 e D-037 do workspace.
 
-**Estado em 02/11/2026:** canal Meta ativo na AWS de testes, com Pix falso. Uma
+**Teste de 02/11/2026:** canal Meta na AWS de testes, com Pix falso. Uma
 mensagem real e sua saudação foram confirmadas no servidor e no aparelho do
 responsável. Logo original aplicada ao perfil do número, sem mudar o código do bot.
 IDs, correção de acesso, foto, migração e evidências estão na
-[operação atual](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
+[operação](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
+A instalação auditada em 10/11 na AWS da Belô usava canal simulado.
 
 ## O que o bot faz
 
@@ -17,6 +18,17 @@ IDs, correção de acesso, foto, migração e evidências estão na
 | Código do botão "Receber no WhatsApp" | liga o pedido ao número; comprovante se já pago, senão "aviso por aqui" | `servicos._tratar_codigo_de_vinculo` |
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |
+| Conclusão de pedido vinculado | confirmação de entrega ou retirada com o número do pedido | `servicos.enviar_aviso_estado` |
+
+Desde o primeiro contato, a saudação pode dizer “Boa tarde, Lívia!”. O bot usa
+o primeiro nome do perfil informado pela Meta para o mesmo remetente da mensagem.
+Quando o evento vem sem um nome utilizável, envia a saudação padrão e o cardápio.
+O nome compõe a saudação e seu registro de envio. O cadastro do contato continua
+identificado pelo número e pela unidade.
+
+O aviso de conclusão é enfileirado após a gravação da entrega ou retirada pela
+equipe. Reprocessar o mesmo evento preserva o aviso já registrado. O envio usa a
+janela de atendimento de 24 h, assim como os outros textos livres.
 
 **Revisão de 03/11/2026:** não há espera de seis horas ou termos obrigatórios.
 `oi boa noite fazer pedido`, `fazer pedido`, abreviações, emoji, áudio e texto livre
@@ -62,7 +74,7 @@ ecos da equipe como atividade; isso não comprova a integração do aplicativo d
 
 | Variável | Padrão | Observação |
 |---|---|---|
-| `CANAL_WHATSAPP` | vazio (bot desligado); ambientes locais/instalação nova usam `falso` | homologação atual usa `meta`; produção recusa `falso` |
+| `CANAL_WHATSAPP` | vazio (bot desligado); o gerador da homologação define `falso` | homologação também permite `meta`; produção recusa `falso` |
 | `SEGREDO_WEBHOOK_WHATSAPP` | vazio | sem ele, nenhuma assinatura vale; obrigatório no canal real |
 | `TOKEN_VERIFICACAO_WHATSAPP` | vazio | verificação do webhook pela Meta |
 | `TOKEN_ACESSO_WHATSAPP` | vazio | autorização para enviar pela Cloud API; nunca registrar em logs |
@@ -95,15 +107,17 @@ mesmo destinatário. O telefone normalizado permanece sendo usado no domínio. A
 janela de 24 h é conferida pelo horário atual, inclusive em reentregas antigas.
 Falhas ao agendar avisos ficam em `TarefaMorta` para reprocessamento manual.
 
-A homologação aceita o canal `meta` com credenciais completas e mantém
-`GATEWAY_PIX=falso`. O aplicativo recusa iniciar com configuração real incompleta.
+A homologação aceita o canal `meta` com credenciais completas. O provedor de
+pagamento é configurado separadamente. O aplicativo recusa iniciar com
+configuração real incompleta.
 
-Para uma instalação nova (a homologação existente já está ativada):
+Para ativar a Meta em uma instalação de homologação:
 
 1. Preencher o arquivo privado de credenciais da operação e validar token, Phone
    Number ID, WABA e a assinatura do aplicativo na conta WhatsApp.
 2. Publicar backend e frontend compatíveis com D-036/D-037, com backup e migrações.
-   A migração `mensagens/0003` adiciona o identificador original do destinatário.
+   A migração `mensagens/0003` adiciona o identificador original do destinatário e a
+   `mensagens/0004` registra o tipo de aviso de conclusão.
 3. Preencher `Unidade.identificador_whatsapp` de BH com o mesmo Phone Number ID
    configurado no adaptador; conferir o número de pedidos e a origem pública.
 4. Configurar o App Secret real em `SEGREDO_WEBHOOK_WHATSAPP`; preservar o token de
@@ -137,5 +151,6 @@ Foi atualizada pelo upload retomável e `whatsapp_business_profile`; arquivo ori
 e procedimento estão na referência operacional. Handles e URLs assinadas são privados.
 
 Aceite concluído: uma saudação recebida em 02/11. Pendentes: vínculo pelo aparelho
-da compra, avisos reais de pagamento/pronto/saída, coexistência e migração da AWS.
+da compra, avisos reais de pagamento, pronto, saída e conclusão e coexistência
+no ambiente que vai operar as vendas.
 O teste não liberou pagamento comercial, que continua dependendo do gateway real.

@@ -10,8 +10,9 @@ O backend é uma aplicação Django modular. PostgreSQL armazena os dados transa
 Redis é o broker do Celery para conciliação de pagamentos, expiração, estorno e WhatsApp.
 O módulo `pagamentos` e o contrato público local estão detalhados em
 [`PAGAMENTOS.md`](PAGAMENTOS.md), incluindo a ordem dos bloqueios, a auditoria e
-os limites do adaptador falso. `execucao` registra tarefas que esgotam os retries.
-Em 02/11/2026, a homologação AWS usa Meta e Pix falso; uma saudação real foi aceita.
+os adaptadores falso e PagBank. `execucao` registra tarefas que esgotam os retries.
+Em 02/11/2026, a Meta entregou uma saudação na AWS de testes. A instalação na conta
+da Belô foi auditada em 10/11 com ambos os adaptadores simulados.
 [Contrato do bot](MENSAGENS.md) e [operação](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
 ```mermaid
@@ -24,7 +25,7 @@ flowchart LR
     API --> Pedidos["Pedidos — domínio e API administrativa"]
     API --> Clientes["Clientes — acesso recorrente"]
     API --> Financeiro["Financeiro — agregações"]
-    API --> Pagamentos["Pagamentos — Pix falso"]
+    API --> Pagamentos["Pagamentos — PagBank ou simulador"]
     API --> Mensagens["Mensagens — webhook e bot"]
     Saude --> PostgreSQL[("PostgreSQL 16")]
     Contas --> PostgreSQL
@@ -202,9 +203,9 @@ contratos estão em [`DOMINIO-PEDIDOS.md`](DOMINIO-PEDIDOS.md) e
 
 ### `pagamentos`, `execucao` e `financeiro`
 
-Pagamento, conciliação e tarefas usam contratos explícitos com `pedidos`; somente
-o gateway falso existe. Homologação de BH permite confirmar a cobrança simulada,
-sem movimentar dinheiro. `execucao.TarefaMorta` guarda falhas definitivas.
+Pagamento, conciliação e tarefas usam contratos explícitos com `pedidos`. O
+PagBank processa Pix e cartão e a homologação aceita o sandbox ou o adaptador
+falso. `execucao.TarefaMorta` guarda falhas definitivas.
 `financeiro` consulta snapshots com permissão por unidade e trata estornos
 separadamente. Ver [pagamentos](PAGAMENTOS.md), [homologação](HOMOLOGACAO.md) e
 [financeiro](FINANCEIRO.md).
@@ -361,13 +362,14 @@ erDiagram
 
 ## Fronteiras atuais
 
-- Pagamento e checkout estão integrados com gateway falso; provedor comercial pendente.
+- Checkout BH tem integração PagBank. Sandbox, aceite do provedor e liberação do
+  checkout no perfil comercial são etapas de lançamento.
 - Autenticação, fila administrativa e mutações de pedidos estão implementadas com
   sessão, CSRF e autorização por unidade.
 - Checkout de BH e acompanhamento por token estão publicados na homologação.
 - Cardápio BH, fotos e administração estão publicados; não reescrever histórico
   financeiro a partir do catálogo atual.
-- Mensagens via Meta estão ativas e uma saudação real foi aceita; vínculo de compra,
-  avisos reais e coexistência ainda precisam de teste. Promoções continuam futuras.
-- Infraestrutura AWS é de testes; conta definitiva, gateway real e aceite físico da
-  Epson permanecem etapas distintas.
+- A Meta entregou uma saudação real em teste anterior. Vínculo, avisos e coexistência
+  ainda precisam de aceite na instalação de destino.
+- A instalação auditada na AWS da Belô usa o perfil de homologação. Aceites de
+  pagamentos, WhatsApp e Epson têm provas distintas.

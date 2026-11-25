@@ -5,8 +5,8 @@ representa, sozinho, o estado atual da implementação.
 
 > **Precedência:** decisões vigentes estão em [`DECISOES.md`](DECISOES.md) e o código
 > existente está descrito em [`ARQUITETURA-ATUAL.md`](ARQUITETURA-ATUAL.md). Em caso de
-> conflito, esses dois documentos prevalecem. Pagamento está modelado e integrado
-> com gateway falso na homologação; provedor real permanece pendente. Os nomes em
+> conflito, esses dois documentos prevalecem. O checkout integra PagBank e a
+> homologação suporta sandbox ou adaptador falso. Os nomes em
 > inglês e políticas de purga deste desenho são conceituais, não contratos do código.
 > WhatsApp ativo e limites do aceite de 02/11/2026: [MENSAGENS.md](MENSAGENS.md).
 

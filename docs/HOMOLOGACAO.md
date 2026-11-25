@@ -1,12 +1,14 @@
 # Backend online para testes
 
-**Estado em 02/11/2026:** AWS de testes, canal WhatsApp `meta` ativo e Pix `falso`.
-Uma mensagem real recebeu a saudação do bot; logo do perfil aplicada e conferida.
-Avisos reais dos pedidos e coexistência ainda exigem aceite.
+Em 02/11/2026, na AWS de testes, o canal `meta` entregou uma saudação real no
+número oficial de BH. A auditoria de 10/11 registrou `CANAL_WHATSAPP=falso` e
+`GATEWAY_PIX=falso` na instalação protegida da conta AWS da Belô.
 [Contrato](MENSAGENS.md) e [operação](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
 
-`config.settings.homologacao` herda as proteções de produção e permite **somente**
-o gateway falso. Produção continua recusando iniciar sem provedor real.
+`config.settings.homologacao` herda as proteções de produção e permite o gateway
+falso ou o PagBank no ambiente `sandbox`. O roteiro de configuração e aceite
+do sandbox está em [Pagamentos](PAGAMENTOS.md#integração-pagbank).
+O perfil de produção exige um provedor compatível com o ambiente comercial.
 Homologação exige chave de 50 caracteres, segredo de webhook de 32, hosts
 explícitos e Redis para compartilhar os limites de tentativas entre processos.
 
@@ -19,6 +21,10 @@ verifica o perfil seguro e exporta imagem identificada pelo SHA e checksum. O
 arquivo fica privado no GitHub por sete dias. Não compilar no computador do usuário.
 
 ## Checkout e confirmação simulada
+
+O frontend oferece a finalização de BH no perfil `homologacao`. O simulador
+continua restrito ao adaptador falso. Com PagBank, a aplicação depende da
+conciliação do provedor para aprovar o pedido.
 
 O checkout aceita `chave_checkout` (UUID) e `total_conferido`. A mesma chave e
 conteúdo devolvem o pedido existente, inclusive em requisições simultâneas; outro

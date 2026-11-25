@@ -107,8 +107,16 @@ Resposta `200`:
 - `gratis`: não há cobrança de frete.
 
 Valores monetários próprios são strings decimais com duas casas. A API informa a
-configuração vigente para exibição; o futuro checkout continuará responsável por
-recalcular e registrar o frete aplicado ao pedido.
+configuração vigente para exibição. O checkout recalcula e registra o frete
+aplicado ao pedido.
+
+## Configuração pública do PagBank
+
+Quando o backend usa PagBank, a resposta de informações inclui
+`pagamento.provedor` com valor `pagbank`, `pagamento.chave_publica_cartao` para
+o SDK do navegador e o booleano `pagamento.sandbox`. O adaptador falso omite
+`pagamento`. As credenciais privadas permanecem no backend.
+[Integração de pagamentos](PAGAMENTOS.md#integração-pagbank)
 
 ## Dados deliberadamente omitidos
 

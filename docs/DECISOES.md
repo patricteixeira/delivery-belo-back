@@ -229,7 +229,7 @@ Contrato: [ACOMPANHAMENTO-PUBLICO.md](ACOMPANHAMENTO-PUBLICO.md).
 
 ## Cozinha e ajuste de item pago — 05/10/2026
 
-Pronto exige gestão; atendimento bloqueia/libera disponibilidade. Gestão pode trocar linha pelo mesmo valor ou autorizar devolução Pix com acordo registrado, sem alterar compra original. Essa devolução específica amplia a permissão da gerência em BH, sem liberar financeiro ou estorno irrestrito. [Contrato e limites do provedor](AJUSTES-PEDIDOS-PAGOS.md).
+Na decisão de 05/10, pronto exigia gestão. A revisão de 21/10 permite que a cozinha marque pronto. Atendimento bloqueia e libera disponibilidade. Gestão pode trocar linha pelo mesmo valor ou autorizar devolução Pix com acordo registrado, preservando a compra original. A autorização de devolução por item em BH tem escopo próprio. [Contrato e limites do provedor](AJUSTES-PEDIDOS-PAGOS.md)
 
 ## Bot de WhatsApp, saída para entrega e pronto pela cozinha — 21/10/2026
 
@@ -255,3 +255,9 @@ conta de mensagens foi corrigida pela API sem trocar o token permanente. Uma
 mensagem real e a saudação recebida no aparelho foram confirmadas. A logo original
 foi aplicada ao perfil do número. Pix permanece falso; vínculo de compra, avisos
 reais e coexistência não são aceitos por esse teste. [Operação e evidências](https://github.com/patricteixeira/delivery-belo-docs/blob/main/docs/OPERACAO-WHATSAPP-META-BH.md).
+
+### Aviso de conclusão — 12/11/2026
+
+Concluir um pedido vinculado enfileira uma confirmação de retirada ou entrega
+após gravar a transição. O aviso identifica o pedido, usa a janela de 24 h
+e reaproveita a deduplicação por evento. [Contrato](MENSAGENS.md).

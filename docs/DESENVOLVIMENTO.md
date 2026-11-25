@@ -6,14 +6,15 @@ Todo o ambiente roda em Docker Compose. A API usa Python 3.13, o banco usa Postg
 e o serviço Redis usa a versão 7.
 
 ```bash
-docker compose up -d banco redis
+python scripts/preparar_ambiente_local.py
+docker compose up -d --wait banco redis
+docker compose run --rm --build provisionar
 docker compose run --rm api python manage.py migrate
-docker compose up api
+docker compose up -d api worker beat
 ```
 
 O volume `dados_postgres` preserva o banco entre reinicializações dos contêineres.
 
-Para pagamentos locais, depois das migrações execute `docker compose up -d worker beat`.
 O worker precisa ser reiniciado após alterar seu código. A configuração do pytest força
 `config.settings.teste` mesmo dentro da API, para que tarefas de teste não sejam enviadas
 ao Redis do desenvolvimento. Operação e limites em [`PAGAMENTOS.md`](PAGAMENTOS.md).

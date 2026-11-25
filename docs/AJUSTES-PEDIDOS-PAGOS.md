@@ -5,7 +5,8 @@ Todos os papéis operacionais com vínculo ativo consultam
 `{"disponivel": false|true}` em
 `PATCH /api/administracao/unidades/{slug}/produtos/{id}/disponibilidade/`.
 Sessão, CSRF e escopo são obrigatórios. CRUD de preços/cadastros continua da gestão.
-Marcar `pronto` exige administração geral ou gerência; atendimento pode concluir a entrega.
+Desde 21/10/2026, a cozinha também pode marcar `pronto`. Atendimento pode
+registrar saída e concluir a entrega.
 
 Em BH, `cardapio/0005` oculta `Entrada`, `PRATOS`, `SOBREMESA` e `Drinks clássicos`.
 A base JSON registra `ativo: false`; semeadura respeita essa flag. Produtos, opções,

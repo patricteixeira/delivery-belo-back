@@ -8,11 +8,9 @@ Boa parte já está embutida nas regras de `../CLAUDE.md`; aqui está o **porqu�
 > estado e valor de frete são decididos aqui e em nenhum outro lugar. Tudo que vem do
 > frontend é entrada não confiável até o servidor validar.
 
-> Estado revisado em 02/11/2026: homologação AWS de testes com Pix falso e WhatsApp
-> Meta ativo; uma saudação real foi aceita. Requisitos de produção e exemplos de
-> Render/R2/Sentry abaixo não comprovam implantação desses serviços. A inicialização
-> comercial é bloqueada; controles em [PAGAMENTOS.md](PAGAMENTOS.md),
-> [HOMOLOGACAO.md](HOMOLOGACAO.md) e [MENSAGENS.md](MENSAGENS.md).
+> A auditoria de 10/11 verificou a instalação protegida na AWS da Belô com
+> pagamento e WhatsApp simulados. Este guia cobre controles e verificações.
+> Os procedimentos de publicação e recuperação ficam em [DEPLOY.md](DEPLOY.md).
 
 Os achados S01 (credencial pública do PostgreSQL) e S02 (segredo público do webhook)
 receberam correções no ambiente local em 6 de setembro de 2026. O procedimento de
@@ -33,14 +31,13 @@ sobre as dependências instaladas, incluindo transitivas e ferramentas.
 
 | Ameaça | Onde | Defesa |
 |--------|------|--------|
-| Cliente adultera preço/total no checkout | `POST /orders` | Servidor **recalcula** subtotal, desconto e frete; valor do cliente é só conferência |
+| Divergência de preço ou total no checkout | `POST /api/pedidos/` | O servidor recalcula os valores e usa o total enviado para conferência |
 | Vazamento de dados entre unidades | qualquer query | Manager com escopo (ADR-001); `sem_escopo()` só em relatório/admin |
 | Enumeração de pedidos de terceiros | acompanhamento público | `codigo_publico` é token aleatório, nunca o id; 404 genérico |
 | Webhook forjado (falso "pago") | `/webhooks/payment` | Verificação de assinatura + reconsulta ao gateway |
 | Webhook processado duas vezes | `/webhooks/*` | Idempotência (`select_for_update`, no-op se estado já mudou; dedup por `message_id`) |
-| Força bruta de cupons | `coupons/validate` | Rate limiting (~20/min por IP) |
 | Força bruta de login | `/api/autenticacao/entrar/` | Rate limiting (5/min por IP) + hash de senha |
-| Upload malicioso/gigante | upload de foto | Validação de tipo e tamanho no backend antes do R2 |
+| Upload malicioso ou grande | upload de foto | Validação e normalização pelo backend antes de persistir no volume |
 | Segredo vazado | git/logs | Tudo em env var; rotação imediata se vazar; nada logado |
 | Retenção indevida de dado pessoal | dados pessoais | Coleta mínima e procedimento manual publicado; anonimização automática pendente |
 
@@ -48,9 +45,8 @@ sobre as dependências instaladas, incluindo transitivas e ferramentas.
 
 ## 2. Autenticação e sessão (ADR-005)
 
-Painel usa **sessão + cookies do próprio Django** — menos formas de errar do que JWT
-manual. Frontend e backend vivem sob o **mesmo domínio raiz**
-(`app.belocafe.com.br` na Vercel, `api.belocafe.com.br` no Render) para o cookie funcionar.
+O painel usa **sessão e cookies do Django**. Na homologação AWS, o Caddy serve
+frontend e API na mesma origem HTTPS.
 
 Configuração já implementada:
 
@@ -183,10 +179,9 @@ com contagem não atômica. Use cache compartilhado para rodar com vários worke
 
 ## 8. Validação de entrada
 
-- **Upload de foto:** o frontend manda para o Django, que **valida tipo e tamanho**
-  (jpg/png/webp, ≤ 5MB) **antes** de subir ao R2. Um upload de 40MB sem limite derruba o
-  request.
-- **Checkout:** validação semântica no service (item disponível, min/max, cupom válido) —
+- **Upload de foto:** Django valida tipo e tamanho (JPEG, PNG ou WebP, até 5 MB)
+  e normaliza a imagem para WebP antes de gravar no volume de fotos.
+- **Checkout:** o serviço valida disponibilidade, limites de adicionais e total.
   erros voltam como `400 VALIDACAO` com mensagem acionável ("Produto X ficou
   indisponível") para o cliente ajustar o carrinho.
 - O contrato de entrada aceita até 200 linhas de itens, 100 IDs de adicionais por
@@ -199,7 +194,8 @@ com contagem não atômica. Use cache compartilhado para rodar com vários worke
 
 ## 9. LGPD — dados pessoais (ADR-007)
 
-O checkout usa nome, telefone e endereço quando necessário à entrega. Dados ficam
+O checkout usa nome, telefone e endereço quando necessário à entrega. Na
+integração PagBank, CPF e e-mail são usados na cobrança. Dados do pedido ficam
 nos snapshots do pedido; acesso recorrente usa cookie opaco e WhatsApp usa
 `Contato`, textos e identificadores necessários ao atendimento. Não existe conta
 de cliente com senha. Não gravar dados pessoais em localStorage/sessionStorage.
@@ -222,17 +218,17 @@ com a responsável. Esta documentação não equivale a uma avaliação jurídic
 ```python
 DEBUG = False
 SECRET_KEY = env("SECRET_KEY")          # exclusiva de produção, NUNCA a de dev
-ALLOWED_HOSTS = ["api.belocafe.com.br"] # restrito
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 
 SECURE_SSL_REDIRECT = True              # força HTTPS
 SECURE_HSTS_SECONDS = 31536000          # HSTS
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy do Render
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 ```
 
 - **Tudo que é segredo/ambiente vem de env var** via `django-environ`: `SECRET_KEY`,
-  `DATABASE_URL`, `REDIS_URL`, credenciais do gateway, token da Meta, credenciais do R2.
+  `DATABASE_URL`, `REDIS_URL`, credenciais do gateway e token da Meta.
 - **`.env` no `.gitignore` desde o primeiro commit.** Versione um `.env.example` **sem
   valores reais**.
 - **Se um segredo vazar no git:** considere-o comprometido e gere outro imediatamente.
@@ -244,7 +240,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 
 - Na homologação AWS, backup de PostgreSQL, fotos e configuração usa os scripts
   operacionais e S3 privado. Conferir a execução e a restauração no
-  [runbook da infraestrutura](https://github.com/patricteixeira/delivery-belo-docs/blob/main/infra/README.md); não presumir backups do Render.
+  [runbook da infraestrutura](https://github.com/patricteixeira/delivery-belo-docs/blob/main/infra/README.md).
 - **Backup não testado não é backup.** Faça **um restore de verdade** antes do go-live
   (baixe um backup, suba num banco local, confira os dados) e **repita mensalmente**.
 - Antes de qualquer operação destrutiva (anonimização, migração pesada), confirme que há
@@ -271,14 +267,13 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # atrás do proxy
 - [ ] Tokens de **PRODUÇÃO**: gateway (não sandbox) e Meta (System User, sem expiração)
 - [ ] Webhooks apontando para os domínios finais; assinatura verificada dos dois lados
 - [ ] CORS/CSRF restritos às origens aprovadas da implantação; credenciais controladas
-- [ ] Rate limiting ativo em checkout, `coupons/validate` e login
+- [ ] Rate limiting ativo em checkout, acesso de cliente e login
 
 **Dados e LGPD**
 - [ ] Backups ativos + **um restore testado**
 - [ ] Senhas com hash (padrão do Django)
-- [ ] Coleta mínima no checkout (nome, telefone, endereço — nada além)
-- [ ] Job de anonimização (ADR-007) e ação de exportar/anonimizar por telefone no admin
-- [ ] Material de LGPD entregue; **política de privacidade publicada no site**
+- [ ] Política comercial descreve os dados coletados e o uso de CPF e e-mail no PagBank
+- [ ] Responsável e procedimento de retenção, acesso e exclusão definidos para operação comercial
 
 **Prova de fogo (rode em produção com dados controlados)**
 - [ ] Rota admin sem login → 403

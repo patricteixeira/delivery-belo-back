@@ -36,6 +36,13 @@ A etapa de aprovação usa credenciais de teste. Antes de receber pagamentos
 comerciais, atualize a política de privacidade pública para refletir o envio
 de CPF e e-mail ao PagBank. Mantenha os ambientes de teste e produção isolados.
 
+Na instalação auditada em 10/11/2026, o adaptador em execução era o falso.
+O roteiro de aceite do sandbox deve partir do checkout de BH e verificar Pix
+aprovado e expirado, cartão aprovado e recusado, conciliação, reenvio de webhook
+e devolução. O botão de finalizar e a rota `/bh/finalizar` ainda exigem
+`NEXT_PUBLIC_AMBIENTE=homologacao` no frontend. A abertura comercial exige
+adequar essa condição e testar o perfil comercial.
+
 ## Registro da fase com o provedor simulado
 
 Implementação local de 4 de setembro de 2026, na branch `m11/pagamentos-fase-5`.

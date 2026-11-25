@@ -2,7 +2,8 @@
 
 Este documento descreve a camada transacional implementada em `pedidos`. Ela já é capaz
 de validar e persistir um pedido íntegro e sustenta o checkout e acompanhamento
-publicados na homologação BH. Pagamento usa gateway falso; não há cobrança comercial.
+publicados na homologação BH. O contrato de pagamentos suporta o adaptador
+simulado e a integração PagBank.
 
 ## Fronteira desta entrega
 
@@ -23,14 +24,13 @@ O domínio atual implementa:
 
 Contratos posteriores completam a fronteira inicial descrita aqui:
 
-- [pagamentos](PAGAMENTOS.md): Pix falso, conciliação, webhook, expiração e estorno;
+- [pagamentos](PAGAMENTOS.md): Pix e cartão PagBank, simulação, conciliação, webhook e devoluções;
 - [homologação](HOMOLOGACAO.md): checkout e confirmação simulada de BH;
 - [acompanhamento](ACOMPANHAMENTO-PUBLICO.md): consulta mínima por código opaco;
 - [mensagens](MENSAGENS.md): vínculo ao WhatsApp, saída para entrega e desfazer.
 
-Cupom aplicado e provedor de pagamento real continuam pendentes. Não existe
-confirmação manual de pagamento. O aceite de uma saudação real em 02/11/2026
-não certifica os avisos de um pedido pela Meta.
+Cupons ficam fora do fluxo atual. A confirmação do pedido vem da conciliação.
+O aceite comercial do PagBank e dos avisos da Meta continua pendente.
 
 ## Serviço de criação
 
@@ -110,7 +110,8 @@ não oferece atalho para alterar o estado manualmente.
 dependem do ciclo de pagamento:
 
 ```text
-confirmado -> em_preparo -> pronto -> concluido
+retirada: confirmado -> em_preparo -> pronto -> concluido
+entrega: confirmado -> em_preparo -> pronto -> saiu_para_entrega -> concluido
 ```
 
 Cada chamada exige usuário ativo e vínculo ativo com a unidade. `atendente`,
@@ -118,8 +119,8 @@ Cada chamada exige usuário ativo e vínculo ativo com a unidade. `atendente`,
 `select_for_update`, portanto uma segunda ação concorrente revalida o estado persistido
 e não duplica o evento.
 
-`criado -> confirmado` é recusado explicitamente. Essa transição pertencerá ao contrato
-da futura confirmação de pagamento online e não poderá ser disparada pelo painel.
+`criado -> confirmado` pertence à conciliação de pagamento. O painel recusa
+essa transição manual.
 
 `cancelar_pedido` permite que gerente ou administrador cancele um pedido ainda `criado`,
 sempre com motivo. Pedidos em `confirmado`, `em_preparo`, `pronto` ou `concluido` não são
@@ -138,7 +139,8 @@ GET   /api/administracao/unidades/{slug_unidade}/pedidos/
 PATCH /api/administracao/unidades/{slug_unidade}/pedidos/{pedido_id}/estado/
 ```
 
-A fila padrão consulta somente `confirmado`, `em_preparo` e `pronto`, em ordem FIFO. O
+A fila padrão consulta `confirmado`, `em_preparo`, `pronto` e `saiu_para_entrega`,
+em ordem FIFO. O
 filtro aceita também `criado`, mas não transforma o polling em consulta histórica sem
 paginação. Itens e adicionais são carregados com prefetch e serializados a partir dos
 snapshots; o cardápio atual não participa da leitura.
