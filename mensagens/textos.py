@@ -165,6 +165,16 @@ def texto_saiu_para_entrega(numero: str, previsao_local: datetime | None) -> str
     return f"*Saiu para entrega.*\n{caminho}\n{ASSINATURA}"
 
 
+def texto_pedido_concluido(numero: str, *, retirada: bool) -> str:
+    if retirada:
+        confirmacao = f"*Pedido {numero} retirado.*"
+        despedida = "Que bom receber você aqui na Savassi. Até a próxima."
+    else:
+        confirmacao = f"*Pedido {numero} entregue.*"
+        despedida = "A gente agradece por escolher o Belô. Bom apetite."
+    return f"{confirmacao}\n\n{despedida}\n{ASSINATURA}"
+
+
 def texto_vinculo_pendente(numero: str) -> str:
     return (
         f"Pedido {numero} ligado a este número.\n"
