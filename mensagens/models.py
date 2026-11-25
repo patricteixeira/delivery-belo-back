@@ -50,6 +50,7 @@ class TipoMensagem(models.TextChoices):
     RESUMO_PEDIDO = "resumo_pedido", "Resumo do pedido"
     PRONTO_RETIRADA = "pronto_retirada", "Pronto para retirada"
     SAIU_PARA_ENTREGA = "saiu_para_entrega", "Saiu para entrega"
+    PEDIDO_CONCLUIDO = "pedido_concluido", "Pedido concluído"
     VINCULO_PENDENTE = "vinculo_pendente", "Vínculo aguardando pagamento"
     CODIGO_INVALIDO = "codigo_invalido", "Código de vínculo inválido"
 

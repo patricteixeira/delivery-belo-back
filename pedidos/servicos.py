@@ -320,10 +320,18 @@ def transicionar_pedido(
         ator=ator,
         tipo_evento="estado_alterado",
     )
-    if pedido.contato_whatsapp_id and obter_transicao_desfazivel(pedido) is not None:
-        # Pronto (retirada) e saída avisam o cliente depois do prazo de desfazer.
+    concluido = para_estado == EstadoPedido.CONCLUIDO
+    if pedido.contato_whatsapp_id and (
+        concluido or obter_transicao_desfazivel(pedido) is not None
+    ):
         transaction.on_commit(
-            partial(agendar_aviso_estado, pedido.id, evento.id), robust=True
+            partial(
+                agendar_aviso_estado,
+                pedido.id,
+                evento.id,
+                aguardar_desfazer=not concluido,
+            ),
+            robust=True,
         )
     return pedido
 

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -6,7 +6,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from cardapio.models import Produto
-from mensagens.models import MensagemEnviada, TipoMensagem
+from mensagens.models import EstadoEnvio, MensagemEnviada, TipoMensagem
 from mensagens.servicos import (
     calcular_previsao,
     enviar_aviso_estado,
@@ -236,6 +236,72 @@ def test_saida_atrasada_avisa_sem_horario(
     assert _enviadas(unidade)[-1].texto == (
         f"*Saiu para entrega.*\nO {pedido.numero} está a caminho.\n— equipe Belô BH."
     )
+
+
+@pytest.mark.parametrize(
+    ("tipo_entrega", "estado_anterior", "situacao", "despedida"),
+    [
+        (
+            "retirada",
+            EstadoPedido.PRONTO,
+            "retirado",
+            "Que bom receber você aqui na Savassi. Até a próxima.",
+        ),
+        (
+            "entrega",
+            EstadoPedido.SAIU_PARA_ENTREGA,
+            "entregue",
+            "A gente agradece por escolher o Belô. Bom apetite.",
+        ),
+    ],
+)
+def test_conclusao_avisa_uma_vez_com_texto_proprio(
+    ambiente,
+    django_capture_on_commit_callbacks,
+    tipo_entrega,
+    estado_anterior,
+    situacao,
+    despedida,
+):
+    unidade, contato, atendente = ambiente
+    pedido = _comprar(unidade, contato, tipo_entrega=tipo_entrega)
+    _pagar(pedido, django_capture_on_commit_callbacks)
+    _forcar_estado(pedido, estado_anterior)
+
+    _transicionar(
+        pedido, EstadoPedido.CONCLUIDO, atendente, django_capture_on_commit_callbacks
+    )
+    assert len(_enviadas(unidade)) == 3
+    evento = pedido.eventos.get(para_estado=EstadoPedido.CONCLUIDO)
+    enviar_aviso_estado(pedido.id, evento.id)
+
+    avisos = _enviadas(unidade)
+    assert len(avisos) == 3
+    aviso = avisos[-1]
+    assert aviso.tipo == TipoMensagem.PEDIDO_CONCLUIDO
+    assert aviso.estado == EstadoEnvio.ENVIADA
+    assert aviso.texto == (
+        f"*Pedido {pedido.numero} {situacao}.*\n\n{despedida}\n— equipe Belô BH."
+    )
+
+
+def test_conclusao_respeita_a_janela_de_atendimento(
+    ambiente, relogio, django_capture_on_commit_callbacks
+):
+    unidade, contato, atendente = ambiente
+    pedido = _comprar(unidade, contato)
+    _pagar(pedido, django_capture_on_commit_callbacks)
+    _forcar_estado(pedido, EstadoPedido.PRONTO)
+    relogio.agora += timedelta(hours=24)
+
+    _transicionar(
+        pedido, EstadoPedido.CONCLUIDO, atendente, django_capture_on_commit_callbacks
+    )
+
+    aviso = _enviadas(unidade)[-1]
+    assert aviso.estado == EstadoEnvio.FORA_DA_JANELA
+    assert aviso.tipo == TipoMensagem.PEDIDO_CONCLUIDO
+    assert not aviso.identificador_externo
 
 
 def test_desfazer_antes_do_envio_cancela_o_aviso(

@@ -254,6 +254,8 @@ def _saudar(unidade: Unidade, contato: Contato, entrada: MensagemEntrada) -> Non
     momento = entrada.recebida_em
     local = _horario_local(unidade, momento)
     saudacao = textos.saudacao_do_horario(local)
+    if entrada.primeiro_nome_perfil:
+        saudacao = f"{saudacao}, {entrada.primeiro_nome_perfil}"
     caminho = emitir_link_bot(contato=contato)
     link = settings.ORIGEM_SITE_PUBLICO + caminho
     # O código do link só existe no texto enviado; o banco guarda o hash dele.
@@ -372,10 +374,7 @@ def enviar_mensagens_pagamento(pedido_id: int) -> None:
 
 
 def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
-    """Avisa pronto (retirada) ou saída, se a transição ainda vale.
-
-    Roda depois do prazo de desfazer: transição desfeita ou superada não avisa.
-    """
+    """Avisa pronto (retirada), saída ou conclusão, se a transição ainda vale."""
     pedido = _pedido_com_contato(pedido_id)
     if pedido is None:
         return
@@ -395,6 +394,11 @@ def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
         texto = textos.texto_saiu_para_entrega(
             pedido.numero,
             _horario_local(unidade, previsao) if previsao > timezone.now() else None,
+        )
+    elif pedido.estado == EstadoPedido.CONCLUIDO:
+        tipo = TipoMensagem.PEDIDO_CONCLUIDO
+        texto = textos.texto_pedido_concluido(
+            pedido.numero, retirada=pedido.tipo_entrega == TipoEntrega.RETIRADA
         )
     else:
         return
