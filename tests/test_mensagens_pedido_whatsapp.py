@@ -281,7 +281,7 @@ def test_conclusao_avisa_uma_vez_com_texto_proprio(
     assert aviso.tipo == TipoMensagem.PEDIDO_CONCLUIDO
     assert aviso.estado == EstadoEnvio.ENVIADA
     assert aviso.texto == (
-        f"*Pedido {pedido.numero} {situacao}.*\n\n{despedida}\n— equipe Belô BH."
+        f"*Pedido {pedido.numero} {situacao}.*\n\n{despedida}\n— Equipe Belô BH."
     )
 
 
