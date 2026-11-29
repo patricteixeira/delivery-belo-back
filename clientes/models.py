@@ -34,3 +34,25 @@ class AcessoCliente(ModeloComEscopoDeUnidade):
                 fields=["unidade", "expira_em"], name="cliente_acesso_expiracao"
             )
         ]
+
+
+class PerfilCliente(ModeloComEscopoDeUnidade):
+    acesso = models.OneToOneField(
+        AcessoCliente, null=True, on_delete=models.CASCADE, related_name="+"
+    )
+    contato = models.OneToOneField(
+        "mensagens.Contato", null=True, on_delete=models.CASCADE, related_name="+"
+    )
+    pedido = models.ForeignKey(
+        "pedidos.Pedido", on_delete=models.CASCADE, related_name="+"
+    )
+    enderecos = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(acesso__isnull=False, contato__isnull=True)
+                | models.Q(acesso__isnull=True, contato__isnull=False),
+                name="perfil_cliente_um_titular",
+            )
+        ]

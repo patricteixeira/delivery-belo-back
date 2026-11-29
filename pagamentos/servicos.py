@@ -469,6 +469,7 @@ def realizar_checkout(
     chave_checkout=None,
     total_conferido=None,
     dados_pagamento=None,
+    lembrar_cliente=None,
     **dados_pedido,
 ) -> Pedido:
     """Cria snapshots e cobrança juntos; indisponibilidade desfaz o checkout."""
@@ -502,7 +503,9 @@ def realizar_checkout(
             )
     if not calcular_aberto_agora(unidade):
         raise TipoAtendimentoIndisponivel("A unidade está fechada para novos pedidos.")
-    pedido = criar_pedido(unidade=unidade, itens=itens, **dados_pedido)
+    pedido = criar_pedido(
+        unidade=unidade, itens=itens, lembrar_cliente=lembrar_cliente, **dados_pedido
+    )
     if total_conferido is not None and pedido.total != total_conferido:
         raise ItemPedidoInvalido(
             "O preço ou o frete mudou. Volte ao carrinho e confira o total atualizado."

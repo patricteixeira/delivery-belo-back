@@ -74,6 +74,8 @@ class Pedido(ModeloComEscopoDeUnidade):
     tipo_entrega = models.CharField(max_length=16, choices=TipoEntrega.choices)
     cliente_nome = models.CharField(max_length=160)
     cliente_telefone = models.CharField(max_length=16)
+    # Nulo somente para pedidos anteriores ao registro desta preferência.
+    lembrar_cliente = models.BooleanField(null=True, default=None)
     endereco = models.JSONField(default=dict, blank=True)
     observacoes = models.TextField(blank=True, default="")
     subtotal = models.DecimalField(max_digits=8, decimal_places=2)

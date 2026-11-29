@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from rest_framework.test import APIClient
 
+from clientes.cookies import NOME_COOKIE
 from clientes.models import AcessoCliente
 from clientes.servicos import emitir_link_bot
 from mensagens.models import Contato
@@ -24,7 +25,7 @@ def contato(compra_bh):
 
 def _codigo(contato) -> str:
     caminho = emitir_link_bot(contato=contato)
-    assert caminho.startswith("/bh/identificar#cliente=")
+    assert caminho.startswith("/bh#cliente=")
     return caminho.split("#cliente=")[1]
 
 
@@ -51,6 +52,7 @@ def test_link_do_bot_preenche_so_o_telefone_na_primeira_compra(contato):
         "nome": "",
         "telefone": "+5531999990000",
         "endereco": {},
+        "enderecos": [],
         "tipo_entrega": "entrega",
     }
 
@@ -59,19 +61,168 @@ def test_link_do_bot_preenche_dados_da_ultima_compra_paga_do_numero(
     compra_bh, contato, settings
 ):
     settings.AMBIENTE_HOMOLOGACAO = True
-    _, dados = compra_bh
+    unidade, dados = compra_bh
     codigo_pedido = comprar(
         APIClient(), dados, tipo_entrega="entrega", endereco=ENDERECO
     ).json()["codigo_publico"]
+    Pedido.objetos.por_unidade(unidade).filter(codigo_publico=codigo_pedido).update(
+        lembrar_cliente=None
+    )
     APIClient().post(f"/api/unidades/bh/pedidos/{codigo_pedido}/simular-pagamento/")
     cliente = APIClient()
 
     _entrar(cliente, _codigo(contato))
 
-    assert cliente.get(URL).json()["cliente"] == {
+    perfil = cliente.get(URL).json()["cliente"]
+    assert perfil == {
         "nome": "Pessoa Teste",
         "telefone": "+5531999990000",
         "endereco": ENDERECO,
+        "enderecos": [{"id": perfil["enderecos"][0]["id"], "endereco": ENDERECO}],
+        "tipo_entrega": "entrega",
+    }
+
+
+def test_novo_link_recupera_enderecos_do_contato_mesmo_com_telefone_de_entrega_editado(
+    compra_bh, contato
+):
+    _, dados = compra_bh
+    cliente = APIClient()
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    extras = {
+        "lembrar_cliente": True,
+        "tipo_entrega": "entrega",
+        "cliente_telefone": "31988887777",
+    }
+    assert comprar(cliente, dados, **extras, endereco=ENDERECO).status_code == 201
+    outro_endereco = {**ENDERECO, "numero": "82"}
+    assert comprar(cliente, dados, **extras, endereco=outro_endereco).status_code == 201
+
+    outro_dispositivo = APIClient()
+    assert _entrar(outro_dispositivo, _codigo(contato)).status_code == 204
+    perfil = outro_dispositivo.get(URL).json()["cliente"]
+    assert perfil == cliente.get(URL).json()["cliente"]
+    assert perfil["nome"] == dados["cliente_nome"]
+    assert perfil["telefone"] == "+5531988887777"
+    assert [escolha["endereco"] for escolha in perfil["enderecos"]] == [
+        outro_endereco,
+        ENDERECO,
+    ]
+    assert APIClient().get(URL, {"telefone": contato.numero_e164}).json() == {
+        "cliente": None
+    }
+
+
+def test_link_adota_enderecos_do_navegador_que_ja_comprou_com_o_mesmo_numero(
+    compra_bh, contato
+):
+    _, dados = compra_bh
+    cliente = APIClient()
+    enderecos = [ENDERECO, {**ENDERECO, "numero": "82"}]
+    for endereco in enderecos:
+        assert (
+            comprar(
+                cliente,
+                dados,
+                lembrar_cliente=True,
+                tipo_entrega="entrega",
+                endereco=endereco,
+            ).status_code
+            == 201
+        )
+    perfil = cliente.get(URL).json()["cliente"]
+    cookie_anterior = cliente.cookies[NOME_COOKIE].value
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    assert cliente.get(URL).json()["cliente"] == perfil
+
+    outro_dispositivo = APIClient()
+    assert _entrar(outro_dispositivo, _codigo(contato)).status_code == 204
+    assert outro_dispositivo.get(URL).json()["cliente"] == perfil
+    acesso_anterior = APIClient()
+    acesso_anterior.cookies[NOME_COOKIE] = cookie_anterior
+    assert acesso_anterior.get(URL).json() == {"cliente": None}
+
+
+def test_link_nao_adota_perfil_de_outro_telefone_no_mesmo_navegador(compra_bh, contato):
+    _, dados = compra_bh
+    cliente = APIClient()
+    assert (
+        comprar(
+            cliente,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            cliente_telefone="31988887777",
+            endereco=ENDERECO,
+        ).status_code
+        == 201
+    )
+
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    assert cliente.get(URL).json()["cliente"]["telefone"] == contato.numero_e164
+    assert cliente.get(URL).json()["cliente"]["enderecos"] == []
+
+
+def test_link_mantem_perfil_verificado_quando_navegador_tem_outros_dados(
+    compra_bh, contato
+):
+    _, dados = compra_bh
+    verificado = APIClient()
+    assert _entrar(verificado, _codigo(contato)).status_code == 204
+    assert (
+        comprar(
+            verificado,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            endereco=ENDERECO,
+        ).status_code
+        == 201
+    )
+    perfil = verificado.get(URL).json()["cliente"]
+    cliente = APIClient()
+    outro_endereco = {**ENDERECO, "numero": "82"}
+    assert (
+        comprar(
+            cliente,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            endereco=outro_endereco,
+        ).status_code
+        == 201
+    )
+
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    assert cliente.get(URL).json()["cliente"] == perfil
+
+
+def test_novo_link_nao_recupera_pedido_que_cliente_pediu_para_nao_lembrar(
+    compra_bh, contato, settings
+):
+    settings.AMBIENTE_HOMOLOGACAO = True
+    _, dados = compra_bh
+    cliente = APIClient()
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    resposta = comprar(
+        cliente, dados, lembrar_cliente=False, tipo_entrega="entrega", endereco=ENDERECO
+    )
+    assert resposta.status_code == 201
+    codigo = resposta.json()["codigo_publico"]
+    assert (
+        cliente.post(
+            f"/api/unidades/bh/pedidos/{codigo}/simular-pagamento/"
+        ).status_code
+        == 200
+    )
+
+    assert cliente.get(URL).json() == {"cliente": None}
+    assert _entrar(cliente, _codigo(contato)).status_code == 204
+    assert cliente.get(URL).json()["cliente"] == {
+        "nome": "",
+        "telefone": contato.numero_e164,
+        "endereco": {},
+        "enderecos": [],
         "tipo_entrega": "entrega",
     }
 

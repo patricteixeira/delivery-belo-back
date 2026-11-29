@@ -14,11 +14,7 @@ from django.utils import timezone
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
-from unidades.servicos import (
-    RecursoPublicoNaoEncontrado,
-    calcular_aberto_agora,
-    calcular_proxima_abertura,
-)
+from unidades.servicos import RecursoPublicoNaoEncontrado, calcular_aberto_agora
 
 from . import textos
 from .agendamento import agendar_mensagens_pagamento
@@ -163,7 +159,7 @@ def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -
 
     if _tratar_codigo_de_vinculo(unidade, contato, entrada):
         return
-    _saudar(unidade, contato, entrada)
+    _enviar_cardapio(unidade, contato, entrada)
 
 
 def _registrar_uma_vez(
@@ -248,38 +244,27 @@ def _horario_local(unidade: Unidade, momento: datetime) -> datetime:
     return momento.astimezone(ZoneInfo(unidade.fuso_horario))
 
 
-def _saudar(unidade: Unidade, contato: Contato, entrada: MensagemEntrada) -> None:
+def _enviar_cardapio(
+    unidade: Unidade, contato: Contato, entrada: MensagemEntrada
+) -> None:
     from clientes.servicos import emitir_link_bot
 
     momento = entrada.recebida_em
-    local = _horario_local(unidade, momento)
-    saudacao = textos.saudacao_do_horario(local)
-    if entrada.primeiro_nome_perfil:
-        saudacao = f"{saudacao}, {entrada.primeiro_nome_perfil}"
     caminho = emitir_link_bot(contato=contato)
     link = settings.ORIGEM_SITE_PUBLICO + caminho
     # O código do link só existe no texto enviado; o banco guarda o hash dele.
-    link_mascarado = f"{settings.ORIGEM_SITE_PUBLICO}{caminho.split('#')[0]}#cliente=…"
-    if calcular_aberto_agora(unidade, momento):
-        tipo = TipoMensagem.SAUDACAO
-
-        def escrever(endereco: str) -> str:
-            return textos.texto_saudacao_aberta(saudacao, endereco)
-    else:
-        tipo = TipoMensagem.SAUDACAO_FECHADA
-        abertura = calcular_proxima_abertura(unidade, momento)
-        abertura_local = _horario_local(unidade, abertura) if abertura else None
-
-        def escrever(endereco: str) -> str:
-            return textos.texto_saudacao_fechada(
-                saudacao, local, abertura_local, endereco
-            )
+    link_mascarado = f"{link.split('#', 1)[0]}#cliente=…"
+    tipo = (
+        TipoMensagem.SAUDACAO
+        if calcular_aberto_agora(unidade, momento)
+        else TipoMensagem.SAUDACAO_FECHADA
+    )
 
     enviar_mensagem(
         contato=contato,
         tipo=tipo,
-        texto=escrever(link),
-        texto_registrado=escrever(link_mascarado),
+        texto=link,
+        texto_registrado=link_mascarado,
         chave=f"saudacao:{entrada.identificador}",
         momento=momento,
     )
