@@ -2,7 +2,7 @@ name: Imagem de homologação
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   empacotar:
     runs-on: ubuntu-latest
@@ -27,9 +27,13 @@ jobs:
         run: |
           docker save belo-api:${{ github.sha }} | gzip > belo-api.tar.gz
           sha256sum belo-api.tar.gz > belo-api.tar.gz.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: belo-api-${{ github.sha }}
-          path: belo-api.tar.gz*
-          retention-days: 7
-          compression-level: 0
+      - name: Guardar pacote privado para publicação
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "pacote-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}" \
+            --draft --target "$GITHUB_SHA" \
+            --title "Imagem de entrega $GITHUB_SHA" \
+            --notes "Pacote privado de implantação da revisão $GITHUB_SHA." \
+            belo-api.tar.gz belo-api.tar.gz.sha256
