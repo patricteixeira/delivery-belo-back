@@ -59,6 +59,7 @@ class DadosPagamentoSerializer(serializers.Serializer):
 
 class CheckoutSerializer(serializers.Serializer):
     lembrar_cliente = serializers.BooleanField(required=False)
+    endereco_salvo_id = serializers.UUIDField(required=False, allow_null=True)
     chave_checkout = serializers.UUIDField(required=False)
     total_conferido = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=0, required=False

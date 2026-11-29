@@ -452,6 +452,7 @@ def criar_pedido(
     endereco: dict | None = None,
     observacoes: str = "",
     data_referencia: date | None = None,
+    lembrar_cliente: bool | None = None,
 ) -> Pedido:
     unidade_publica = _validar_unidade(unidade)
     _validar_tipo_atendimento(unidade_publica, tipo_entrega)
@@ -475,6 +476,7 @@ def criar_pedido(
         tipo_entrega=tipo_entrega,
         cliente_nome=nome_validado,
         cliente_telefone=telefone_validado,
+        lembrar_cliente=lembrar_cliente,
         endereco=endereco_validado,
         observacoes=observacoes.strip(),
         subtotal=subtotal,

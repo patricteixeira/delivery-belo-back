@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -143,44 +144,27 @@ def test_post_valido_responde_200_e_processa(settings, bh_whatsapp):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("tipo", "horas_depois", "contatos", "saudacao_esperada"),
+    ("tipo", "contatos"),
     [
         (
             "text",
-            0,
             [
                 {"wa_id": "553199990002", "profile": {"name": "Beatriz Costa"}},
                 {"wa_id": "553199990001", "profile": {"name": "  Lívia Rocha  "}},
             ],
-            "Boa tarde, Lívia!",
         ),
         (
             "audio",
-            11,
             [{"wa_id": "553199990001", "profile": {"name": "Ana-Clara Luz"}}],
-            "Boa noite, Ana-Clara!",
         ),
-        (
-            "text",
-            0,
-            [{"wa_id": "553199990002", "profile": {"name": "Beatriz Costa"}}],
-            "Boa tarde!",
-        ),
-        ("text", 0, [], "Boa tarde!"),
-        (
-            "text",
-            0,
-            [{"wa_id": "553199990001", "profile": {"name": "*oferta* Ana"}}],
-            "Boa tarde!",
-        ),
+        ("text", []),
     ],
 )
-def test_primeiro_contato_usa_o_nome_do_perfil_da_pessoa_certa(
-    settings, bh_whatsapp, relogio, tipo, horas_depois, contatos, saudacao_esperada
+def test_webhook_envia_apenas_o_link_do_cardapio(
+    settings, bh_whatsapp, relogio, tipo, contatos
 ):
     bh_whatsapp.identificador_whatsapp = NUMERO_NEGOCIO
     bh_whatsapp.save(update_fields=["identificador_whatsapp"])
-    relogio.avancar(hours=horas_depois)
     carga = _mensagem(tipo=tipo)
     valor = carga["entry"][0]["changes"][0]["value"]
     valor["contacts"] = contatos
@@ -190,12 +174,11 @@ def test_primeiro_contato_usa_o_nome_do_perfil_da_pessoa_certa(
     resposta = _postar(carga, settings.SEGREDO_WEBHOOK_WHATSAPP)
 
     assert resposta.status_code == 200
-    [saudacao] = MensagemEnviada.objetos.por_unidade(bh_whatsapp)
-    texto = obter_texto_enviado_falso(saudacao.identificador_externo)
-    assert texto is not None
-    assert texto.splitlines()[0] == f"{saudacao_esperada} Que bom ter você por aqui."
-    assert "cardápio" in texto
-    assert "#cliente=" in texto
+    [mensagem] = MensagemEnviada.objetos.por_unidade(bh_whatsapp)
+    texto = obter_texto_enviado_falso(mensagem.identificador_externo)
+    assert re.fullmatch(
+        r"https://belo\.teste/bh#cliente=[A-Za-z0-9_-]{43}", texto or ""
+    )
 
 
 def test_mensagem_sem_texto_abre_conversa():

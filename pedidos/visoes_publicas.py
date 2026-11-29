@@ -78,6 +78,7 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
         lembrar = dados.pop("lembrar_cliente", None)
+        endereco_salvo_id = dados.pop("endereco_salvo_id", None)
         if lembrar is not None:
             SessionAuthentication().enforce_csrf(request)
         dados["itens"] = [ItemSolicitado(**item) for item in dados["itens"]]
@@ -88,7 +89,10 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         gateway = GatewayPagBank() if dados_pagamento else None
 
         pedido, codigo = finalizar_compra_com_cliente(
-            dados, lembrar, request.COOKIES.get(NOME_COOKIE, "")
+            dados,
+            lembrar,
+            request.COOKIES.get(NOME_COOKIE, ""),
+            endereco_salvo_id=endereco_salvo_id,
         )
         if gateway is not None:
             pedido = pagar_checkout_pagbank(pedido, dados_pagamento, cartao, gateway)
