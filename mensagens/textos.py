@@ -10,7 +10,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 ASSINATURA = "— Equipe Belô BH."
-ASSINATURA_SAUDACAO = "— Equipe Belô BH."
 DIAS_DA_SEMANA = (
     "na segunda-feira",
     "na terça-feira",
@@ -30,14 +29,6 @@ class LinhaResumo:
     adicionais: tuple[str, ...] = ()
 
 
-def saudacao_do_horario(momento_local: datetime) -> str:
-    if momento_local.hour < 12:
-        return "Bom dia" if momento_local.hour >= 5 else "Boa noite"
-    if momento_local.hour < 18:
-        return "Boa tarde"
-    return "Boa noite"
-
-
 def formatar_hora(momento_local: datetime) -> str:
     if momento_local.minute == 0:
         return f"{momento_local.hour}h"
@@ -55,39 +46,6 @@ def descrever_reabertura(agora_local: datetime, abertura_local: datetime) -> str
     if abertura_local.date() == agora_local.date() + timedelta(days=1):
         return f"amanhã às {hora}"
     return f"{DIAS_DA_SEMANA[abertura_local.weekday()]} às {hora}"
-
-
-def texto_saudacao_aberta(saudacao: str, link: str) -> str:
-    return (
-        f"{saudacao}! Que bom ter você por aqui.\n\n"
-        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
-        f"{link}\n\n"
-        f"{ASSINATURA_SAUDACAO}"
-    )
-
-
-def texto_saudacao_fechada(
-    saudacao: str,
-    agora_local: datetime,
-    abertura_local: datetime | None,
-    link: str,
-) -> str:
-    if abertura_local is None:
-        situacao = "A casa da Savassi está fechada no momento."
-    elif abertura_local.date() == agora_local.date():
-        situacao = f"A casa da Savassi abre hoje às {formatar_hora(abertura_local)}."
-    else:
-        situacao = (
-            "A casa da Savassi já fechou por hoje e volta a receber pedidos "
-            f"{descrever_reabertura(agora_local, abertura_local)}."
-        )
-    return (
-        f"{saudacao}! Que bom ter você por aqui.\n\n"
-        f"{situacao}\n"
-        "O cardápio fica aberto para olhar com calma:\n"
-        f"{link}\n\n"
-        f"{ASSINATURA_SAUDACAO}"
-    )
 
 
 def texto_aviso_fechado(agora_local: datetime, abertura_local: datetime | None) -> str:

@@ -51,7 +51,11 @@ class EntradaClienteView(BasePedidoPublicoView):
     def post(self, request, slug_unidade):
         entrada = CodigoClienteSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        codigo = entrar_por_link(slug_unidade, entrada.validated_data["codigo"])
+        codigo = entrar_por_link(
+            slug_unidade,
+            entrada.validated_data["codigo"],
+            token_anterior=request.COOKIES.get(NOME_COOKIE, ""),
+        )
         resposta = Response(status=204)
         aplicar_cookie_cliente(resposta, codigo)
         return resposta

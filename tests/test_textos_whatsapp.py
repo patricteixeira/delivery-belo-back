@@ -7,15 +7,12 @@ from mensagens.textos import (
     descrever_reabertura,
     formatar_hora,
     formatar_valor,
-    saudacao_do_horario,
     texto_aviso_fechado,
     texto_codigo_invalido,
     texto_pagamento_confirmado,
     texto_pronto_retirada,
     texto_resumo_pedido,
     texto_saiu_para_entrega,
-    texto_saudacao_aberta,
-    texto_saudacao_fechada,
     texto_vinculo_pendente,
 )
 
@@ -30,40 +27,6 @@ def _local(dia: int, hora: int, minuto: int = 0) -> datetime:
 SEX_23H = _local(25, 23)
 SAB_2H = _local(26, 2)
 SAB_8H = _local(26, 8)
-
-
-def test_saudacao_aberta():
-    assert texto_saudacao_aberta("Boa tarde", "https://x/bh/identificar#cliente=A") == (
-        "Boa tarde! Que bom ter você por aqui.\n\n"
-        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
-        "https://x/bh/identificar#cliente=A\n\n"
-        "— Equipe Belô BH."
-    )
-
-
-def test_saudacao_fechada_depois_do_expediente():
-    assert texto_saudacao_fechada("Boa noite", SEX_23H, SAB_8H, "L") == (
-        "Boa noite! Que bom ter você por aqui.\n\n"
-        "A casa da Savassi já fechou por hoje e volta a receber pedidos "
-        "amanhã às 8h.\n"
-        "O cardápio fica aberto para olhar com calma:\n"
-        "L\n\n"
-        "— Equipe Belô BH."
-    )
-
-
-def test_saudacao_fechada_de_madrugada():
-    texto = texto_saudacao_fechada("Bom dia", SAB_2H, SAB_8H, "L")
-
-    assert texto.split("\n\n")[1].split("\n")[0] == "A casa da Savassi abre hoje às 8h."
-
-
-def test_saudacao_fechada_sem_expediente():
-    texto = texto_saudacao_fechada("Boa noite", SEX_23H, None, "L")
-
-    assert texto.split("\n\n")[1].split("\n")[0] == (
-        "A casa da Savassi está fechada no momento."
-    )
 
 
 def test_aviso_fechado():
@@ -182,14 +145,6 @@ def test_descrever_reabertura():
     assert descrever_reabertura(_local(24, 23), _local(26, 8, 30)) == (
         "no sábado às 8h30"
     )
-
-
-def test_saudacao_por_horario():
-    assert saudacao_do_horario(_local(25, 11, 59)) == "Bom dia"
-    assert saudacao_do_horario(_local(25, 12)) == "Boa tarde"
-    assert saudacao_do_horario(_local(25, 17, 59)) == "Boa tarde"
-    assert saudacao_do_horario(_local(25, 18)) == "Boa noite"
-    assert saudacao_do_horario(_local(25, 0, 30)) == "Boa noite"
 
 
 def test_formatacao_de_hora_e_valor():

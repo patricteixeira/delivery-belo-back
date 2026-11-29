@@ -54,10 +54,12 @@ def test_lembra_nome_telefone_e_endereco_sem_expor_dados_no_cookie(compra_bh, se
     lembrado = cliente.get(URL)
     assert lembrado.status_code == 200
     assert "no-store" in lembrado["Cache-Control"]
-    assert lembrado.json()["cliente"] == {
+    perfil = lembrado.json()["cliente"]
+    assert perfil == {
         "nome": "Pessoa Teste",
         "telefone": "+5531999990000",
         "endereco": ENDERECO,
+        "enderecos": [{"id": perfil["enderecos"][0]["id"], "endereco": ENDERECO}],
         "tipo_entrega": "entrega",
     }
 
@@ -99,6 +101,108 @@ def test_retirada_preserva_endereco_anterior_e_edicao_nao_muda_pedido_antigo(com
         .cliente_nome
         == "Pessoa Teste"
     )
+
+
+def test_adicionar_e_editar_enderecos_preserva_as_opcoes_e_os_pedidos(compra_bh):
+    unidade, dados = compra_bh
+    cliente = APIClient()
+    primeira = comprar(
+        cliente, dados, lembrar_cliente=True, tipo_entrega="entrega", endereco=ENDERECO
+    )
+    assert primeira.status_code == 201
+    casa = cliente.get(URL).json()["cliente"]["enderecos"][0]
+    trabalho = {**ENDERECO, "numero": "45", "complemento": "Recepção"}
+    segunda = comprar(
+        cliente, dados, lembrar_cliente=True, tipo_entrega="entrega", endereco=trabalho
+    )
+    assert segunda.status_code == 201
+    perfil = cliente.get(URL).json()["cliente"]
+    assert perfil["endereco"] == trabalho
+    assert [escolha["endereco"] for escolha in perfil["enderecos"]] == [
+        trabalho,
+        ENDERECO,
+    ]
+    trabalho_salvo = perfil["enderecos"][0]
+    casa_editada = {**ENDERECO, "complemento": "Apartamento 301"}
+    assert (
+        comprar(
+            cliente,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            endereco=casa_editada,
+            endereco_salvo_id=casa["id"],
+        ).status_code
+        == 201
+    )
+    perfil = cliente.get(URL).json()["cliente"]
+    assert perfil["endereco"] == casa_editada
+    assert perfil["enderecos"] == [
+        {"id": casa["id"], "endereco": casa_editada},
+        trabalho_salvo,
+    ]
+    assert (
+        Pedido.objetos.por_unidade(unidade)
+        .get(codigo_publico=primeira.json()["codigo_publico"])
+        .endereco
+        == ENDERECO
+    )
+
+
+def test_id_de_endereco_de_outro_navegador_nao_da_acesso_ao_endereco(compra_bh):
+    _, dados = compra_bh
+    cliente = APIClient()
+    assert (
+        comprar(
+            cliente,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            endereco=ENDERECO,
+        ).status_code
+        == 201
+    )
+    outro = APIClient()
+    outro_endereco = {**ENDERECO, "numero": "10"}
+    casa = cliente.get(URL).json()["cliente"]["enderecos"][0]
+    assert (
+        comprar(
+            outro,
+            dados,
+            lembrar_cliente=True,
+            tipo_entrega="entrega",
+            endereco=outro_endereco,
+            endereco_salvo_id=casa["id"],
+        ).status_code
+        == 201
+    )
+    assert cliente.get(URL).json()["cliente"]["enderecos"] == [casa]
+    perfil = outro.get(URL).json()["cliente"]
+    assert [escolha["endereco"] for escolha in perfil["enderecos"]] == [outro_endereco]
+    assert perfil["enderecos"][0]["id"] != casa["id"]
+
+
+def test_repeticao_da_adicao_nao_duplica_nem_troca_o_ultimo_endereco(compra_bh):
+    _, dados = compra_bh
+    cliente = APIClient()
+    extras = {"lembrar_cliente": True, "tipo_entrega": "entrega"}
+    chave = str(uuid4())
+    primeira = comprar(
+        cliente, dados, **extras, chave_checkout=chave, endereco=ENDERECO
+    )
+    trabalho = {**ENDERECO, "numero": "45"}
+    assert comprar(cliente, dados, **extras, endereco=trabalho).status_code == 201
+    repeticao = comprar(
+        cliente, dados, **extras, chave_checkout=chave, endereco=ENDERECO
+    )
+    assert repeticao.status_code == primeira.status_code == 201
+    assert repeticao.json()["codigo_publico"] == primeira.json()["codigo_publico"]
+    perfil = cliente.get(URL).json()["cliente"]
+    assert perfil["endereco"] == trabalho
+    assert [escolha["endereco"] for escolha in perfil["enderecos"]] == [
+        trabalho,
+        ENDERECO,
+    ]
 
 
 def test_outro_telefone_nao_herda_endereco_e_opt_out_esquece_dispositivo(compra_bh):

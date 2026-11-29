@@ -13,16 +13,14 @@ IDs, correção de acesso, foto, migração e evidências estão na
 
 | Gatilho | Mensagem | Onde |
 |---|---|---|
-| Cada mensagem distinta do cliente, sem código de vínculo | saudação do horário + link pessoal; casa fechada diz quando reabre, inclusive em retomadas | `servicos._saudar` |
+| Cada mensagem distinta do cliente, sem código de vínculo | somente o link do cardápio de BH, em qualquer horário | `servicos._enviar_cardapio` |
 | Código do botão "Receber no WhatsApp" | liga o pedido ao número; comprovante se já pago, senão "aviso por aqui" | `servicos._tratar_codigo_de_vinculo` |
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |
 
-Desde o primeiro contato, a saudação pode dizer “Boa tarde, Lívia!”. O bot usa
-o primeiro nome do perfil informado pela Meta para o mesmo remetente da mensagem.
-Quando o evento vem sem um nome utilizável, envia a saudação padrão e o cardápio.
-O nome compõe a saudação e seu registro de envio. O cadastro do contato continua
-identificado pelo número e pela unidade.
+O link abre diretamente em `/bh`. O fragmento `#cliente=<codigo>` identifica o
+remetente no cardápio com um código de uso único, válido por 24 horas. O contato
+é identificado pelo número recebido do WhatsApp e pela unidade.
 
 **Revisão de 03/11/2026:** não há espera de seis horas ou termos obrigatórios.
 `oi boa noite fazer pedido`, `fazer pedido`, abreviações, emoji, áudio e texto livre
@@ -31,10 +29,8 @@ ou confirmação de pagamento pelo texto do cliente. A confirmação vem do sist
 pagamentos; comprovante, detalhes, pronto e saída foram preservados. A página de
 acompanhamento continua disponível como consulta opcional.
 
-O acolhimento usa: "Que bom ter você por aqui. Nosso cardápio está aqui, pra você
-escolher com calma o que mais gostar". Não explica ao cliente que o link reconhece
-seu número. Códigos de vínculo têm prioridade e não recebem saudação adicional;
-ecos da equipe e o mesmo identificador reentregue não geram outra resposta.
+Códigos do botão para acompanhar pedidos têm prioridade e recebem a resposta
+do vínculo. O bot ignora ecos da equipe e reentregas do mesmo identificador.
 
 Dúvidas específicas continuam sob responsabilidade da equipe. O atendimento humano no mesmo número requer
 WhatsApp Business em coexistência, ainda sem aceite real. O código reconhece

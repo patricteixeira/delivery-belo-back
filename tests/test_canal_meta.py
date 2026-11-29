@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 from unittest.mock import Mock
 
 import pytest
@@ -186,8 +187,9 @@ def test_webhook_real_responde_ao_identificador_da_meta_sem_repetir(
     fabrica.assert_called_once()
     enviado = json.loads(conexao.request.call_args.kwargs["body"])
     assert enviado["to"] == "553199990001"
-    assert "Que bom ter você por aqui" in enviado["text"]["body"]
-    assert "https://belo.teste/bh/identificar#cliente=" in enviado["text"]["body"]
+    assert re.fullmatch(
+        r"https://belo\.teste/bh#cliente=[A-Za-z0-9_-]{43}", enviado["text"]["body"]
+    )
     assert (
         Contato.objetos.por_unidade(bh_whatsapp).get().numero_e164 == "+5531999990001"
     )
