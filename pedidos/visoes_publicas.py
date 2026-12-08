@@ -1,6 +1,8 @@
+from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -52,6 +54,12 @@ ERROS_VALIDACAO = (
 )
 
 
+def _verificar_unidade_checkout(slug_unidade):
+    permitidas = settings.UNIDADES_CHECKOUT_PUBLICO
+    if permitidas and slug_unidade not in permitidas:
+        raise RecursoPublicoNaoEncontrado
+
+
 class LimiteDeCheckout(AnonRateThrottle):
     scope = "checkout"
 
@@ -96,6 +104,11 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         entrada = CheckoutSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
+        _verificar_unidade_checkout(dados["slug_unidade"])
+        if settings.UNIDADES_CHECKOUT_PUBLICO and not dados.get("dados_pagamento"):
+            raise ValidationError(
+                {"dados_pagamento": "Escolha a forma de pagamento para finalizar."}
+            )
         lembrar = dados.pop("lembrar_cliente", None)
         endereco_salvo_id = dados.pop("endereco_salvo_id", None)
         if lembrar is not None:
@@ -130,7 +143,9 @@ class CotacaoCheckoutView(BasePedidoPublicoView):
         entrada = CotacaoCheckoutSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
-        unidade = obter_unidade_publica(dados.pop("slug_unidade"))
+        slug_unidade = dados.pop("slug_unidade")
+        _verificar_unidade_checkout(slug_unidade)
+        unidade = obter_unidade_publica(slug_unidade)
         if not calcular_aberto_agora(unidade):
             raise TipoAtendimentoIndisponivel(
                 "A unidade está fechada para novos pedidos."

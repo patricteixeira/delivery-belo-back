@@ -64,6 +64,26 @@ ENDERECO_ENTREGA = {
 
 
 @pytest.mark.django_db
+def test_checkout_respeita_limite_de_unidades_publicadas(carrinho, settings):
+    unidade, dados = carrinho
+    settings.UNIDADES_CHECKOUT_PUBLICO = ["bh"]
+    assert unidade.slug != "bh"
+    assert (
+        APIClient().post("/api/pedidos/cotar/", dados, format="json").status_code == 404
+    )
+    assert APIClient().post("/api/pedidos/", dados, format="json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_checkout_publicado_exige_dados_de_pagamento(carrinho, settings):
+    unidade, dados = carrinho
+    settings.UNIDADES_CHECKOUT_PUBLICO = [unidade.slug]
+    resposta = APIClient().post("/api/pedidos/", dados, format="json")
+    assert resposta.status_code == 400
+    assert Pedido.objetos.por_unidade(unidade).count() == 0
+
+
+@pytest.mark.django_db
 def test_checkout_reserva_cupom_para_a_primeira_compra(carrinho):
     unidade, dados = carrinho
     unidade.codigo_cupom_primeira_compra = "BELO10"
