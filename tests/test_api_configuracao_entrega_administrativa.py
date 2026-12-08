@@ -47,6 +47,51 @@ def _obter_token_csrf(cliente: Client) -> str:
 
 
 @pytest.mark.django_db
+def test_gerente_mantem_tabela_de_trajeto_com_entrega_gratis():
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-frete-trajeto")
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    cliente = _cliente_autenticado(gerente)
+    token = _obter_token_csrf(cliente)
+    tabela = [
+        {"ate_km": "1.00", "valor": "7.99", "tempo_minutos": 23},
+        {"ate_km": "2.00", "valor": "9.99", "tempo_minutos": 27},
+    ]
+    resposta = cliente.patch(
+        _rota_configuracao(unidade),
+        data=json.dumps(
+            {
+                "modo_frete": "por_distancia",
+                "faixas_distancia": tabela,
+                "frete_gratis_distancia": True,
+            }
+        ),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert resposta.status_code == 200
+    assert resposta.json()["faixas_distancia"] == tabela
+    assert resposta.json()["frete_gratis_distancia"] is True
+    assert cliente.get(_rota_configuracao(unidade)).json()["faixas_distancia"] == tabela
+
+
+@pytest.mark.django_db
+def test_gerente_configura_codigo_de_primeira_compra():
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-cupom")
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    cliente = _cliente_autenticado(gerente)
+    token = _obter_token_csrf(cliente)
+    rota = f"/api/administracao/unidades/{unidade.slug}/cupom-primeira-compra/"
+    resposta = cliente.patch(
+        rota,
+        data='{"codigo":" belo10 "}',
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert resposta.status_code == 200
+    assert cliente.get(rota).json() == {"codigo": "BELO10", "percentual": 10}
+
+
+@pytest.mark.django_db
 def test_configuracao_entrega_exige_gerente_ou_administrador_da_unidade() -> None:
     unidade = Unidade.objects.create(nome="Belô Café BH", slug="bh-entrega")
     atendente = _criar_operador(unidade, PapelUsuarioUnidade.ATENDENTE)

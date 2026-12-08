@@ -106,11 +106,16 @@ def alterar_configuracao_entrega(
         "modo_frete": unidade.modo_frete,
         "valor_frete": unidade.valor_frete,
         "faixas_frete": unidade.faixas_frete,
+        "faixas_distancia": unidade.faixas_distancia,
+        "frete_gratis_distancia": unidade.frete_gratis_distancia,
         "tempo_estimado_retirada_min": unidade.tempo_estimado_retirada_min,
         "tempo_estimado_entrega_min": unidade.tempo_estimado_entrega_min,
     }
     valores.update(alteracoes)
     valores["faixas_frete"] = _normalizar_faixas_frete(valores["faixas_frete"])
+    valores["faixas_distancia"] = _normalizar_faixas_distancia(
+        valores["faixas_distancia"]
+    )
     _validar_coerencia_frete(valores)
 
     for campo, valor in valores.items():
@@ -162,6 +167,16 @@ def _validar_coerencia_frete(valores: dict) -> None:
     valor = valores["valor_frete"]
     faixas = valores["faixas_frete"]
 
+    if modo == ModoFrete.POR_DISTANCIA:
+        if not valores["faixas_distancia"]:
+            raise ConfiguracaoEntregaInvalida(
+                "faixas_distancia", "Cadastre ao menos uma faixa de distância."
+            )
+        if valor != 0:
+            raise ConfiguracaoEntregaInvalida(
+                "valor_frete", "O frete por distância não usa valor fixo."
+            )
+
     if modo == ModoFrete.POR_FAIXA:
         if valor != Decimal("0.00"):
             raise ConfiguracaoEntregaInvalida(
@@ -187,6 +202,40 @@ def _validar_coerencia_frete(valores: dict) -> None:
         )
 
 
+def _normalizar_faixas_distancia(faixas):
+    normalizadas = []
+    try:
+        for faixa in faixas:
+            limite, taxa = (Decimal(str(faixa[campo])) for campo in ("ate_km", "valor"))
+            tempo = faixa["tempo_minutos"]
+            if not (
+                limite.is_finite()
+                and Decimal("0.01") <= limite <= Decimal("999.99")
+                and taxa.is_finite()
+                and 0 <= taxa <= Decimal("999999.99")
+                and type(tempo) is int
+                and 1 <= tempo <= 1440
+            ):
+                raise ValueError
+            normalizadas.append(
+                {
+                    "ate_km": f"{limite:.2f}",
+                    "valor": f"{taxa:.2f}",
+                    "tempo_minutos": tempo,
+                }
+            )
+    except (InvalidOperation, KeyError, TypeError, ValueError) as erro:
+        raise ConfiguracaoEntregaInvalida(
+            "faixas_distancia", "Informe a distância, a taxa e o prazo de cada faixa."
+        ) from erro
+    normalizadas.sort(key=lambda faixa: Decimal(faixa["ate_km"]))
+    if len({faixa["ate_km"] for faixa in normalizadas}) != len(normalizadas):
+        raise ConfiguracaoEntregaInvalida(
+            "faixas_distancia", "Cada limite de distância deve ser único."
+        )
+    return normalizadas
+
+
 @transaction.atomic
 def alterar_perfil_publico(*, unidade: Unidade, alteracoes: dict) -> Unidade:
     """Valida e persiste o que o público vê sobre a casa: endereço e expediente."""
@@ -196,7 +245,7 @@ def alterar_perfil_publico(*, unidade: Unidade, alteracoes: dict) -> Unidade:
     }
     valores.update(alteracoes)
     valores["endereco"] = _normalizar_endereco_unidade(valores["endereco"])
-    valores["horarios_funcionamento"] = _normalizar_horarios_funcionamento(
+    valores["horarios_funcionamento"] = normalizar_horarios_semanais(
         valores["horarios_funcionamento"]
     )
 
@@ -206,7 +255,7 @@ def alterar_perfil_publico(*, unidade: Unidade, alteracoes: dict) -> Unidade:
     return unidade
 
 
-def _normalizar_horarios_funcionamento(horarios) -> list[dict]:
+def normalizar_horarios_semanais(horarios) -> list[dict]:
     if not isinstance(horarios, list):
         raise PerfilPublicoInvalido(
             "horarios_funcionamento",

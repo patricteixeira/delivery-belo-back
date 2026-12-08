@@ -3,10 +3,13 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
+PERCENTUAL_CUPOM_PRIMEIRA_COMPRA = 10
+
 
 class ModoFrete(models.TextChoices):
     FIXO = "fixo", "Fixo"
     POR_FAIXA = "por_faixa", "Por faixa"
+    POR_DISTANCIA = "por_distancia", "Por distância do trajeto"
     GRATIS = "gratis", "Grátis"
 
 
@@ -46,6 +49,11 @@ class Unidade(models.Model):
         default=Decimal("0.00"),
     )
     faixas_frete = models.JSONField(default=list, blank=True)
+    faixas_distancia = models.JSONField(default=list, blank=True)
+    frete_gratis_distancia = models.BooleanField(default=False)
+    codigo_cupom_primeira_compra = models.CharField(
+        max_length=40, blank=True, default=""
+    )
     # Um intervalo por dia da semana, no formato
     # {"dia_semana": 0..6, "abre": "HH:MM", "fecha": "HH:MM"}, com 0 na segunda.
     # Dia ausente significa fechado; lista vazia significa que a unidade não

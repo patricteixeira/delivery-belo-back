@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from rest_framework import serializers
 
@@ -71,6 +73,12 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
             "sandbox": settings.PAGBANK_AMBIENTE == "sandbox",
         }
 
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if unidade.codigo_cupom_primeira_compra:
+            dados["cupom_primeira_compra_disponivel"] = True
+        return dados
+
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):
     ate_subtotal = serializers.DecimalField(
@@ -85,6 +93,14 @@ class FaixaFreteAdministrativaSerializer(serializers.Serializer):
     )
 
 
+class FaixaDistanciaSerializer(serializers.Serializer):
+    ate_km = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.01")
+    )
+    valor = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=0)
+    tempo_minutos = serializers.IntegerField(min_value=1, max_value=1440)
+
+
 class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
     aceita_retirada = serializers.BooleanField(required=False)
     aceita_entrega = serializers.BooleanField(required=False)
@@ -96,16 +112,35 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
         required=False,
     )
     faixas_frete = FaixaFreteAdministrativaSerializer(many=True, required=False)
+    faixas_distancia = FaixaDistanciaSerializer(
+        many=True, required=False, max_length=100
+    )
+    frete_gratis_distancia = serializers.BooleanField(required=False)
     tempo_estimado_retirada_min = serializers.IntegerField(
-        min_value=1,
-        max_value=1440,
-        required=False,
+        min_value=1, max_value=1440, required=False
     )
     tempo_estimado_entrega_min = serializers.IntegerField(
-        min_value=1,
-        max_value=1440,
-        required=False,
+        min_value=1, max_value=1440, required=False
     )
+
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if (
+            not unidade.faixas_distancia
+            and unidade.modo_frete != ModoFrete.POR_DISTANCIA
+        ):
+            dados.pop("faixas_distancia")
+            dados.pop("frete_gratis_distancia")
+        return dados
+
+
+class CupomPrimeiraCompraSerializer(serializers.Serializer):
+    codigo = serializers.RegexField(
+        r"^[A-Za-z0-9_-]+$", max_length=40, allow_blank=True
+    )
+
+    def validate_codigo(self, valor):
+        return valor.upper()
 
 
 class ConfiguracaoProducaoSerializer(serializers.Serializer):

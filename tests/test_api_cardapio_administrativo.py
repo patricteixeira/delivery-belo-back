@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -94,6 +95,238 @@ def _criar_cardapio(unidade: Unidade):
         acrescimo_preco=Decimal("0.00"),
     )
     return categoria, produto, grupo, adicional
+
+
+@pytest.mark.django_db
+def test_equipe_cria_modelo_de_adicionais_e_replica_em_lote():
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-modelos")
+    categoria, primeiro, _, _ = _criar_cardapio(unidade)
+    segundo = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Açaí Belô",
+        descricao="",
+        preco=Decimal("38.00"),
+    )
+    outro = Unidade.objects.create(nome="Belô SP", slug="sp-modelos")
+    _, produto_externo, _, _ = _criar_cardapio(outro)
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    modelo = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "grupos-adicionais"),
+        {
+            "produto_id": None,
+            "nome": "Deseja talheres?",
+            "maximo_selecoes": 1,
+        },
+        token,
+    )
+    assert modelo.status_code == 201
+    rota_modelo = _rota(unidade, "grupos-adicionais", modelo.json()["id"])
+    opcao = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "adicionais"),
+        {
+            "grupo_id": modelo.json()["id"],
+            "nome": "Sim",
+            "acrescimo_preco": "0.00",
+        },
+        token,
+    )
+    assert opcao.status_code == 201
+    invalido = _requisicao_json(
+        cliente,
+        "post",
+        rota_modelo + "replicar/",
+        {
+            "produtos_ids": [primeiro.id, produto_externo.id],
+        },
+        token,
+    )
+    assert invalido.status_code == 404
+    for quantidade in (2, 0):
+        replica = _requisicao_json(
+            cliente,
+            "post",
+            rota_modelo + "replicar/",
+            {
+                "produtos_ids": [primeiro.id, segundo.id],
+            },
+            token,
+        )
+        assert replica.status_code == 200
+        assert replica.json()["criados"] == quantidade
+    for produto in (primeiro, segundo):
+        resposta = cliente.get(f"/api/unidades/{unidade.slug}/produtos/{produto.id}/")
+        talheres = next(
+            grupo
+            for grupo in resposta.json()["grupos_adicionais"]
+            if grupo["nome"] == "Deseja talheres?"
+        )
+        assert talheres["minimo_selecoes"] == 0
+        assert talheres["adicionais"][0]["nome"] == "Sim"
+        assert talheres["adicionais"][0]["id"] != opcao.json()["id"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "alteracao", ["autorrelacao", "mover_para_combo", "converter_em_combo"]
+)
+def test_rejeita_edicao_que_invalidaria_produtos_do_grupo(alteracao):
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-vinculos")
+    categoria, espresso, grupo, _ = _criar_cardapio(unidade)
+    coado = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Coado",
+        descricao="",
+        preco=Decimal("9.00"),
+    )
+    combo = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Combo",
+        descricao="",
+        preco=Decimal("15.00"),
+        eh_combo=True,
+    )
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    resposta = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "adicionais"),
+        {
+            "grupo_id": grupo.id,
+            "produto_componente_id": coado.id,
+            "acrescimo_preco": "9.00",
+        },
+        token,
+    )
+    assert resposta.status_code == 201
+    rota = _rota(unidade, "grupos-adicionais", grupo.id)
+    if alteracao == "autorrelacao":
+        dados = {"produto_id": coado.id}
+    elif alteracao == "mover_para_combo":
+        dados = {"produto_id": combo.id}
+    else:
+        rota = _rota(unidade, "produtos", espresso.id)
+        dados = {"eh_combo": True}
+    resposta = _requisicao_json(cliente, "patch", rota, dados, token)
+    assert resposta.status_code == 400
+
+
+@pytest.mark.django_db
+def test_equipe_monta_combo_com_produtos_e_preco_total(monkeypatch):
+    monkeypatch.setattr(
+        "unidades.servicos.timezone.now", lambda: datetime(2026, 12, 7, 15, tzinfo=UTC)
+    )
+    unidade = Unidade.objects.create(
+        nome="Belô BH",
+        slug="bh-combos",
+        horarios_funcionamento=[{"dia_semana": 0, "abre": "08:00", "fecha": "18:00"}],
+    )
+    categoria, espresso, _, _ = _criar_cardapio(unidade)
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    combo = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "produtos"),
+        {
+            "categoria_id": categoria.id,
+            "nome": "Combo da semana",
+            "preco": "20.00",
+            "eh_combo": True,
+        },
+        token,
+    )
+    assert combo.status_code == 201
+    combo_id = combo.json()["id"]
+    rota_publica = f"/api/unidades/{unidade.slug}/produtos/{combo_id}/"
+    assert cliente.get(rota_publica).status_code == 404
+    grupo = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "grupos-adicionais"),
+        {
+            "produto_id": combo_id,
+            "nome": "Bebida",
+            "minimo_selecoes": 1,
+            "maximo_selecoes": 1,
+        },
+        token,
+    )
+    assert grupo.status_code == 201
+    opcao = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "adicionais"),
+        {
+            "grupo_id": grupo.json()["id"],
+            "produto_componente_id": espresso.id,
+        },
+        token,
+    )
+    assert opcao.status_code == 201
+    publico = cliente.get(rota_publica)
+    assert publico.json()["eh_combo"] is True
+    assert publico.json()["grupos_adicionais"][0]["adicionais"][0]["nome"] == "Espresso"
+    dados = {
+        "slug_unidade": unidade.slug,
+        "tipo_entrega": "retirada",
+        "cliente_nome": "Cliente Teste",
+        "cliente_telefone": "31900000001",
+        "itens": [{"produto_id": combo_id, "adicionais_ids": [opcao.json()["id"]]}],
+    }
+    checkout = _requisicao_json(cliente, "post", "/api/pedidos/", dados, token)
+    assert checkout.status_code == 201
+    assert checkout.json()["total"] == "20.00"
+    espresso.disponivel = False
+    espresso.save(update_fields=["disponivel"])
+    assert cliente.get(rota_publica).status_code == 404
+    assert (
+        _requisicao_json(cliente, "post", "/api/pedidos/", dados, token).status_code
+        == 400
+    )
+
+
+@pytest.mark.django_db
+def test_produto_publica_selos_e_preco_promocional_so_no_horario(monkeypatch):
+    agora = datetime(2026, 12, 7, 15, tzinfo=UTC)
+    monkeypatch.setattr("unidades.servicos.timezone.now", lambda: agora)
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-promocao")
+    _, produto, _, _ = _criar_cardapio(unidade)
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    intervalo = {"dia_semana": 0, "abre": "11:00", "fecha": "13:00"}
+    resposta = _requisicao_json(
+        cliente,
+        "patch",
+        _rota(unidade, "produtos", produto.id),
+        {
+            "selos": ["Recomendação"],
+            "preco_promocional": "7.50",
+            "horarios_promocao": [intervalo],
+            "horarios_disponibilidade": [
+                {"dia_semana": 0, "abre": "08:00", "fecha": "18:00"}
+            ],
+        },
+        token,
+    )
+    assert resposta.status_code == 200
+    rota = f"/api/unidades/{unidade.slug}/produtos/{produto.id}/"
+    corpo = cliente.get(rota).json()
+    assert corpo["selos"] == ["Recomendação"]
+    assert corpo["preco"] == "7.50"
+    assert corpo["preco_regular"] == "8.50"
+    agora = agora.replace(hour=16)
+    assert cliente.get(rota).json()["preco"] == "8.50"
+    agora = agora.replace(hour=21)
+    assert cliente.get(rota).status_code == 404
 
 
 @pytest.mark.django_db

@@ -13,6 +13,7 @@ from .visoes import (
     GruposAdicionaisAdministrativosView,
     ProdutoAdministrativoView,
     ProdutosAdministrativosView,
+    ReplicarGrupoAdicionalView,
 )
 
 urlpatterns = [
@@ -63,6 +64,11 @@ urlpatterns = [
         "unidades/<slug:slug_unidade>/grupos-adicionais/<int:recurso_id>/",
         GrupoAdicionalAdministrativoView.as_view(),
         name="grupo-adicional-administrativo",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/grupos-adicionais/<int:recurso_id>/replicar/",
+        ReplicarGrupoAdicionalView.as_view(),
+        name="replicar-grupo-adicional",
     ),
     path(
         "unidades/<slug:slug_unidade>/adicionais/",

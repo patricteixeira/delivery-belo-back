@@ -64,6 +64,90 @@ ENDERECO_ENTREGA = {
 
 
 @pytest.mark.django_db
+def test_checkout_reserva_cupom_para_a_primeira_compra(carrinho):
+    unidade, dados = carrinho
+    unidade.codigo_cupom_primeira_compra = "BELO10"
+    unidade.save(update_fields=["codigo_cupom_primeira_compra"])
+    dados["cupom_codigo"] = "belo10"
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto"] == "2.00"
+    assert cotacao.json()["total"] == "18.00"
+    primeira = criar_checkout(dados)
+    assert primeira.status_code == 201
+    assert primeira.json()["pagamento"]["valor"] == "18.00"
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    assert pedido.cupom_codigo_snapshot == "BELO10"
+    assert criar_checkout(dados).status_code == 400
+    Pagamento.objetos.por_unidade(unidade).filter(pedido=pedido).update(
+        estado=EstadoPagamento.APROVADO
+    )
+    dados["cliente_telefone"] = "+55 (31) 99999-0000"
+    assert criar_checkout(dados).status_code == 400
+
+
+@pytest.mark.django_db
+def test_cotacao_por_distancia_usa_trajeto_no_servidor_e_limite_de_entrega(
+    carrinho,
+    monkeypatch,
+    settings,
+):
+    from io import BytesIO
+
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.endereco = {
+        **ENDERECO_ENTREGA,
+        "logradouro": "Rua Sergipe",
+        "numero": "1329",
+    }
+    unidade.faixas_distancia = [
+        {"ate_km": "1.00", "valor": "7.99", "tempo_minutos": 23},
+        {"ate_km": "2.00", "valor": "9.99", "tempo_minutos": 27},
+    ]
+    unidade.save(update_fields=["modo_frete", "endereco", "faixas_distancia"])
+    settings.GOOGLE_ROUTES_CHAVE = "chave-de-teste"
+    distancia = 1210
+    chamadas = []
+
+    def resposta_rotas(requisicao, **_opcoes):
+        chamadas.append(requisicao)
+        import json
+
+        local = {"geocoderStatus": {}, "type": ["street_address"]}
+        return BytesIO(
+            json.dumps(
+                {
+                    "routes": [{"distanceMeters": distancia}],
+                    "geocodingResults": {"origin": local, "destination": local},
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr(
+        "urllib.request.OpenerDirector.open",
+        lambda _self, *args, **opcoes: resposta_rotas(*args, **opcoes),
+    )
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA, distancia_km="0.10")
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["taxa_entrega"] == "9.99"
+    assert cotacao.json()["tempo_estimado_min"] == 27
+    assert (
+        chamadas[0].full_url
+        == "https://routes.googleapis.com/directions/v2:computeRoutes"
+    )
+    unidade.frete_gratis_distancia = True
+    unidade.save(update_fields=["frete_gratis_distancia"])
+    pedido = criar_checkout(dados)
+    assert pedido.status_code == 201
+    assert pedido.json()["taxa_entrega"] == "0.00"
+    assert pedido.json()["tempo_estimado_min"] == 27
+    distancia = 2001
+    assert criar_checkout(dados).status_code == 400
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("campo", "valor"),
     [

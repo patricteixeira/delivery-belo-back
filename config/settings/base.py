@@ -103,6 +103,7 @@ PAGBANK_AMBIENTE = env("PAGBANK_AMBIENTE", default="sandbox")
 PAGBANK_TOKEN = env("PAGBANK_TOKEN", default="")
 PAGBANK_URL_WEBHOOK = env("PAGBANK_URL_WEBHOOK", default="")
 PAGBANK_CHAVE_PUBLICA_CARTAO = env("PAGBANK_CHAVE_PUBLICA_CARTAO", default="")
+GOOGLE_ROUTES_CHAVE = env("GOOGLE_ROUTES_CHAVE", default="")
 PAGBANK_CHAVE_PUBLICA_WEBHOOK = env("PAGBANK_CHAVE_PUBLICA_WEBHOOK", default="")
 PERMITIR_PAGBANK_SANDBOX = False
 PERMITIR_GATEWAY_PIX_FALSO = False
@@ -140,6 +141,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "autenticacao": "5/min",
         "checkout": "10/min",
+        "cotacao_checkout": "20/min",
         "cliente": "20/min",
     },
     "EXCEPTION_HANDLER": "config.excecoes.tratar_excecao_api",

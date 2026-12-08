@@ -10,11 +10,12 @@ from rest_framework.views import APIView
 from config.respostas import responder_recurso_nao_encontrado
 from contas.autenticacao import AutenticacaoSessao
 
-from .models import Unidade
+from .models import PERCENTUAL_CUPOM_PRIMEIRA_COMPRA, Unidade
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     ConfiguracaoEntregaAdministrativaSerializer,
     ConfiguracaoProducaoSerializer,
+    CupomPrimeiraCompraSerializer,
     InformacoesPublicasUnidadeSerializer,
     PerfilPublicoAdministrativoSerializer,
     UnidadePublicaResumoSerializer,
@@ -103,6 +104,29 @@ class ConfiguracaoEntregaAdministrativaView(APIView):
             raise ValidationError({erro.campo: [str(erro)]}) from erro
 
         return Response(ConfiguracaoEntregaAdministrativaSerializer(unidade).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class CupomPrimeiraCompraView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def get(self, request, **_kwargs):
+        return Response(
+            {
+                "codigo": request.unidade_administrativa.codigo_cupom_primeira_compra,
+                "percentual": PERCENTUAL_CUPOM_PRIMEIRA_COMPRA,
+            }
+        )
+
+    def patch(self, request, **_kwargs):
+        entrada = CupomPrimeiraCompraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        unidade = request.unidade_administrativa
+        unidade.codigo_cupom_primeira_compra = entrada.validated_data["codigo"]
+        unidade.save(update_fields=["codigo_cupom_primeira_compra", "atualizado_em"])
+        return self.get(request)
 
 
 @method_decorator(never_cache, name="dispatch")
