@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client
 
-from cardapio.models import Categoria
+from cardapio.models import Categoria, Produto
 from cardapio.servicos import criar_adicional, criar_grupo_adicional, criar_produto
 from unidades.models import (
     PapelUsuarioUnidade,
@@ -221,7 +221,10 @@ def test_rejeita_edicao_que_invalidaria_produtos_do_grupo(alteracao):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("como_combo", [False, True])
-def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(como_combo):
+@pytest.mark.parametrize("venda_avulsa", [False, True])
+def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(
+    como_combo, venda_avulsa
+):
     unidade = Unidade.objects.create(nome="Belô BH", slug="bh-copias")
     _, original, grupo, opcao = _criar_cardapio(unidade)
     destino = Categoria.objetos.por_unidade(unidade).create(
@@ -229,7 +232,8 @@ def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(como_combo)
     )
     original.chave_foto = "cafes/espresso.webp"
     original.selos = ["Recomendação"]
-    original.save(update_fields=["chave_foto", "selos"])
+    original.venda_avulsa = venda_avulsa
+    original.save(update_fields=["chave_foto", "selos", "venda_avulsa"])
     cliente = _cliente_autenticado(_criar_operador(unidade))
     token = _obter_token_csrf(cliente)
     resposta = _requisicao_json(
@@ -258,6 +262,8 @@ def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(como_combo)
     assert copia["selos"] == original.selos
     assert copia["ativo"] is False
     assert copia.get("eh_combo", False) is como_combo
+    registro = Produto.objetos.por_unidade(unidade).get(pk=copia["id"])
+    assert registro.venda_avulsa is (como_combo or venda_avulsa)
     copiado = next(
         valor for valor in copia["grupos_adicionais"] if valor["nome"] == grupo.nome
     )
@@ -362,6 +368,8 @@ def test_equipe_monta_combo_com_produtos_e_preco_total(monkeypatch):
         horarios_funcionamento=[{"dia_semana": 0, "abre": "08:00", "fecha": "18:00"}],
     )
     categoria, espresso, _, _ = _criar_cardapio(unidade)
+    espresso.chave_foto = "cafes/espresso.webp"
+    espresso.save(update_fields=["chave_foto"])
     cliente = _cliente_autenticado(_criar_operador(unidade))
     token = _obter_token_csrf(cliente)
     combo = _requisicao_json(
@@ -406,7 +414,15 @@ def test_equipe_monta_combo_com_produtos_e_preco_total(monkeypatch):
     assert opcao.status_code == 201
     publico = cliente.get(rota_publica)
     assert publico.json()["eh_combo"] is True
-    assert publico.json()["grupos_adicionais"][0]["adicionais"][0]["nome"] == "Espresso"
+    item_combo = publico.json()["grupos_adicionais"][0]["adicionais"][0]
+    assert item_combo["nome"] == "Espresso"
+    assert item_combo["chave_foto"] == "cafes/espresso.webp"
+
+    espresso.chave_foto = "cafes/espresso-novo.webp"
+    espresso.save(update_fields=["chave_foto"])
+    grupos_atualizados = cliente.get(rota_publica).json()["grupos_adicionais"]
+    item_combo = grupos_atualizados[0]["adicionais"][0]
+    assert item_combo["chave_foto"] == "cafes/espresso-novo.webp"
     dados = {
         "slug_unidade": unidade.slug,
         "tipo_entrega": "retirada",

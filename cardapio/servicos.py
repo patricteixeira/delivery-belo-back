@@ -285,8 +285,6 @@ def duplicar_produto_administrativo(
     original = _obter_recurso(Produto, unidade, recurso_id)
     destino = _obter_recurso(Categoria, unidade, categoria_id)
     converter = como_combo and not original.eh_combo
-    if converter and not original.venda_avulsa:
-        raise DadosCardapioInvalidos("como_combo", "Escolha um produto vendido avulso.")
 
     campos_originais = (
         "descricao",
@@ -300,7 +298,6 @@ def duplicar_produto_administrativo(
         "preco_promocional",
         "horarios_promocao",
         "percentual_desconto_combo",
-        "venda_avulsa",
         "informacoes",
     )
     copia = _persistir(
@@ -311,6 +308,7 @@ def duplicar_produto_administrativo(
             nome=nome,
             ativo=False,
             eh_combo=original.eh_combo or converter,
+            venda_avulsa=original.venda_avulsa or converter,
             **{campo: getattr(original, campo) for campo in campos_originais},
         ),
     )

@@ -108,6 +108,8 @@ class AdicionalPublicoSerializer(serializers.ModelSerializer):
         dados = super().to_representation(opcao)
         if opcao.preco_avulso is not None:
             dados["preco_avulso"] = f"{opcao.preco_avulso:.2f}"
+        if opcao.produto_componente_id and opcao.produto_componente.chave_foto:
+            dados["chave_foto"] = opcao.produto_componente.chave_foto
         return dados
 
     class Meta:
