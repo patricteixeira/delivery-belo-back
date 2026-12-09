@@ -54,6 +54,7 @@ class Produto(ModeloComEscopoDeUnidade):
     ativo = models.BooleanField(default=True)
     disponivel = models.BooleanField(default=True)
     eh_combo = models.BooleanField(default=False)
+    percentual_desconto_combo = models.PositiveSmallIntegerField(null=True, blank=True)
     selos = models.JSONField(default=list, blank=True)
     horarios_disponibilidade = models.JSONField(default=list, blank=True)
     preco_promocional = models.DecimalField(
@@ -76,6 +77,17 @@ class Produto(ModeloComEscopoDeUnidade):
                 condition=Q(preco_promocional__isnull=True)
                 | Q(preco_promocional__gte=0, preco_promocional__lt=F("preco")),
                 name="produto_preco_promocional_valido",
+            ),
+            models.CheckConstraint(
+                condition=Q(percentual_desconto_combo__isnull=True)
+                | Q(
+                    eh_combo=True,
+                    preco=0,
+                    preco_promocional__isnull=True,
+                    percentual_desconto_combo__gte=1,
+                    percentual_desconto_combo__lte=99,
+                ),
+                name="produto_desconto_combo_valido",
             ),
             models.UniqueConstraint(
                 fields=["unidade", "categoria", "nome"],

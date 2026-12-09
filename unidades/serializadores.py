@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
-from .models import ModoFrete, Unidade
+from .models import CupomPromocional, ModoFrete, Unidade
 from .servicos import calcular_aberto_agora
 
 
@@ -77,6 +77,10 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
         dados = super().to_representation(unidade)
         if unidade.codigo_cupom_primeira_compra:
             dados["cupom_primeira_compra_disponivel"] = True
+        if unidade.desconto_primeira_compra_automatico:
+            dados["desconto_primeira_compra_automatico"] = True
+        if CupomPromocional.objetos.por_unidade(unidade).filter(ativo=True).exists():
+            dados["cupom_promocional_disponivel"] = True
         return dados
 
 
@@ -132,6 +136,28 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
             dados.pop("faixas_distancia")
             dados.pop("frete_gratis_distancia")
         return dados
+
+
+class CupomPromocionalSerializer(serializers.ModelSerializer):
+    codigo = serializers.RegexField(r"^[A-Za-z0-9_-]+$", max_length=40)
+    percentual = serializers.IntegerField(min_value=1, max_value=99)
+
+    class Meta:
+        model = CupomPromocional
+        fields = ("id", "codigo", "percentual", "ativo")
+
+    def validate_codigo(self, codigo):
+        return codigo.upper()
+
+    def create(self, dados):
+        unidade = dados["unidade"]
+        return CupomPromocional.objetos.por_unidade(unidade).create(**dados)
+
+    def update(self, cupom, dados):
+        for campo, valor in dados.items():
+            setattr(cupom, campo, valor)
+        cupom.save(update_fields=[*dados, "atualizado_em"])
+        return cupom
 
 
 class CupomPrimeiraCompraSerializer(serializers.Serializer):

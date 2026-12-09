@@ -52,6 +52,8 @@ class ProdutoResumoSerializer(serializers.ModelSerializer):
         dados = super().to_representation(produto)
         if produto.eh_combo:
             dados["eh_combo"] = True
+        if produto.percentual_desconto_combo is not None:
+            dados["percentual_desconto_combo"] = produto.percentual_desconto_combo
         if produto.selos:
             dados["selos"] = produto.selos
         vigente = getattr(produto, "preco_vigente", produto.preco)
@@ -95,6 +97,12 @@ class CategoriaResumoSerializer(serializers.ModelSerializer):
 
 class AdicionalPublicoSerializer(serializers.ModelSerializer):
     nome = serializers.CharField(source="nome_exibido", read_only=True)
+
+    def to_representation(self, opcao):
+        dados = super().to_representation(opcao)
+        if opcao.preco_avulso is not None:
+            dados["preco_avulso"] = f"{opcao.preco_avulso:.2f}"
+        return dados
 
     class Meta:
         model = Adicional
@@ -174,6 +182,9 @@ class ProdutoAdministrativoSerializer(serializers.Serializer):
     ativo = serializers.BooleanField(required=False, default=True)
     disponivel = serializers.BooleanField(required=False, default=True)
     eh_combo = serializers.BooleanField(required=False)
+    percentual_desconto_combo = serializers.IntegerField(
+        min_value=1, max_value=99, allow_null=True, required=False
+    )
     selos = serializers.ListField(
         child=serializers.CharField(max_length=36), max_length=8, required=False
     )
@@ -212,6 +223,8 @@ class ProdutoAdministrativoSerializer(serializers.Serializer):
                 dados.pop(campo)
         if dados["preco_promocional"] is None:
             dados.pop("preco_promocional")
+        if dados["percentual_desconto_combo"] is None:
+            dados.pop("percentual_desconto_combo")
         return dados
 
 

@@ -11,7 +11,7 @@ from django.db.models import Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from cardapio.models import Adicional, Produto
-from cardapio.servicos import obter_produto_publico
+from cardapio.servicos import obter_produto_publico, preco_base_combo_percentual
 from contas.models import Usuario
 from mensagens.agendamento import (
     agendar_aviso_estado,
@@ -20,6 +20,7 @@ from mensagens.agendamento import (
 from pagamentos.models import EstadoPagamento
 from unidades.models import (
     PERCENTUAL_CUPOM_PRIMEIRA_COMPRA,
+    CupomPromocional,
     ModoFrete,
     PapelUsuarioUnidade,
     Unidade,
@@ -166,6 +167,7 @@ class AdicionalCalculado:
 @dataclass(frozen=True, slots=True)
 class ItemCalculado:
     produto: Produto
+    preco_base: Decimal
     quantidade: int
     adicionais: tuple[AdicionalCalculado, ...]
     observacao: str
@@ -180,6 +182,7 @@ class ResumoCheckout:
     taxa_entrega: Decimal
     tempo_estimado_min: int
     cupom_codigo: str
+    desconto_primeira_compra: bool
 
     @property
     def total(self) -> Decimal:
@@ -517,6 +520,7 @@ def criar_pedido(
         taxa_entrega=resumo.taxa_entrega,
         total=resumo.total,
         cupom_codigo_snapshot=resumo.cupom_codigo,
+        desconto_primeira_compra=resumo.desconto_primeira_compra,
         tempo_estimado_min=resumo.tempo_estimado_min,
     )
     _persistir_itens(pedido, resumo.itens)
@@ -533,7 +537,11 @@ def cotar_checkout(
 ):
     _validar_tipo_atendimento(unidade, tipo_entrega)
     endereco_validado = _validar_endereco(tipo_entrega, endereco)
-    telefone = _normalizar_telefone(cliente_telefone) if cupom_codigo else ""
+    telefone = (
+        _normalizar_telefone(cliente_telefone)
+        if cliente_telefone or cupom_codigo
+        else ""
+    )
     return _calcular_resumo(
         unidade, tipo_entrega, itens, endereco_validado, telefone, cupom_codigo
     )
@@ -543,35 +551,72 @@ def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_cod
     itens_calculados = _calcular_itens(unidade, itens)
     subtotal = sum((item.total for item in itens_calculados), start=ZERO)
     codigo = cupom_codigo.strip().upper()
-    desconto = _calcular_cupom_primeira_compra(unidade, telefone, codigo, subtotal)
+    desconto, codigo_aplicado, primeira_compra = _calcular_desconto(
+        unidade, telefone, codigo, subtotal
+    )
     taxa_entrega, tempo = _calcular_entrega(unidade, tipo_entrega, subtotal, endereco)
     resumo = ResumoCheckout(
-        itens_calculados, subtotal, desconto, taxa_entrega, tempo, codigo
+        itens_calculados,
+        subtotal,
+        desconto,
+        taxa_entrega,
+        tempo,
+        codigo_aplicado,
+        primeira_compra,
     )
     if max(resumo.total, resumo.subtotal) > Decimal("999999.99"):
         raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
     return resumo
 
 
-def _calcular_cupom_primeira_compra(unidade, telefone, codigo, subtotal):
-    if not codigo:
-        return ZERO
-    if codigo != unidade.codigo_cupom_primeira_compra:
-        raise CupomInvalido("Cupom inválido para esta unidade.")
+def _calcular_desconto(unidade, telefone, codigo, subtotal):
+    promocional = None
+    if codigo:
+        promocional = (
+            CupomPromocional.objetos.por_unidade(unidade)
+            .filter(codigo=codigo, ativo=True)
+            .first()
+        )
+        if promocional is None and codigo != unidade.codigo_cupom_primeira_compra:
+            raise CupomInvalido("Cupom inválido para esta unidade.")
+
+    legado = bool(codigo and promocional is None)
+    desconto_promocional = (
+        _desconto_percentual(subtotal, promocional.percentual) if promocional else ZERO
+    )
+    if telefone and (unidade.desconto_primeira_compra_automatico or legado):
+        if _pode_usar_desconto_primeira_compra(unidade, telefone):
+            desconto_inicial = _desconto_percentual(
+                subtotal, PERCENTUAL_CUPOM_PRIMEIRA_COMPRA
+            )
+            if desconto_inicial and desconto_inicial >= desconto_promocional:
+                return desconto_inicial, codigo if legado else "", True
+        elif legado:
+            raise CupomInvalido(
+                "O cupom é exclusivo da primeira compra e já está em uso "
+                "ou foi utilizado."
+            )
+    return desconto_promocional, codigo if desconto_promocional else "", False
+
+
+def _pode_usar_desconto_primeira_compra(unidade, telefone):
     pedidos = Pedido.objetos.por_unidade(unidade).filter(cliente_telefone=telefone)
-    if pedidos.filter(
+    return not pedidos.filter(
         Q(pagamentos__estado__in=(EstadoPagamento.APROVADO, EstadoPagamento.ESTORNADO))
-        | (
-            ~Q(cupom_codigo_snapshot="")
-            & Q(estado=EstadoPedido.CRIADO, pagamentos__estado=EstadoPagamento.PENDENTE)
+        | Q(
+            desconto_primeira_compra=True,
+            estado=EstadoPedido.CRIADO,
+            pagamentos__estado=EstadoPagamento.PENDENTE,
         )
-    ).exists():
-        raise CupomInvalido(
-            "O cupom é exclusivo da primeira compra e já está em uso ou foi utilizado."
-        )
-    return (subtotal * Decimal(PERCENTUAL_CUPOM_PRIMEIRA_COMPRA) / 100).quantize(
+    ).exists()
+
+
+def _desconto_percentual(subtotal, percentual):
+    centavo = Decimal("0.01")
+    desconto = (subtotal * percentual / 100).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
+    return min(desconto, max(ZERO, subtotal - centavo))
 
 
 @transaction.atomic
@@ -747,12 +792,21 @@ def _calcular_item(unidade: Unidade, item: ItemSolicitado) -> ItemCalculado:
         raise ItemPedidoInvalido("Este produto não permite venda avulsa.")
 
     adicionais = _validar_adicionais(produto, item.adicionais_ids)
-    valor_unitario = produto.preco_vigente + sum(
+    preco_base = produto.preco_vigente
+    if produto.percentual_desconto_combo is not None:
+        opcoes = [escolha.adicional for escolha in adicionais]
+        if not any(opcao.preco_avulso is not None for opcao in opcoes):
+            raise SelecaoAdicionaisInvalida("Escolha ao menos um produto para o combo.")
+        preco_base = preco_base_combo_percentual(
+            opcoes, produto.percentual_desconto_combo
+        )
+    valor_unitario = preco_base + sum(
         (adicional.adicional.acrescimo_preco for adicional in adicionais),
         start=ZERO,
     )
     return ItemCalculado(
         produto=produto,
+        preco_base=preco_base,
         quantidade=item.quantidade,
         adicionais=adicionais,
         observacao=item.observacao.strip(),
@@ -906,7 +960,7 @@ def _persistir_itens(
             produto=item_calculado.produto,
             nome_snapshot=item_calculado.produto.nome,
             categoria_nome_snapshot=item_calculado.produto.categoria.nome,
-            preco_unitario_snapshot=item_calculado.produto.preco_vigente,
+            preco_unitario_snapshot=item_calculado.preco_base,
             quantidade=item_calculado.quantidade,
             observacao=item_calculado.observacao,
         )

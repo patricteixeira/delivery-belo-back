@@ -75,6 +75,36 @@ def test_gerente_mantem_tabela_de_trajeto_com_entrega_gratis():
 
 
 @pytest.mark.django_db
+def test_gerente_cria_pausa_e_lista_cupons_promocionais_da_unidade():
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-cupons")
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    cliente = _cliente_autenticado(gerente)
+    token = _obter_token_csrf(cliente)
+    rota = f"/api/administracao/unidades/{unidade.slug}/cupons/"
+    dados = {"codigo": " brunch15 ", "percentual": 15}
+
+    def enviar(metodo, destino, campos):
+        return getattr(cliente, metodo)(
+            destino,
+            data=json.dumps(campos),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+
+    resposta = enviar("post", rota, dados)
+    assert resposta.status_code == 201
+    cupom = resposta.json()
+    assert cupom["codigo"] == "BRUNCH15"
+    assert cupom["ativo"] is True
+    assert enviar("post", rota, dados).status_code == 400
+    alteracoes = {"ativo": False, "percentual": 20, "codigo": "brunch20"}
+    assert enviar("patch", f"{rota}{cupom['id']}/", alteracoes).status_code == 200
+    assert cliente.get(rota).json() == [
+        {"id": cupom["id"], "ativo": False, "percentual": 20, "codigo": "BRUNCH20"}
+    ]
+
+
+@pytest.mark.django_db
 def test_gerente_configura_codigo_de_primeira_compra():
     unidade = Unidade.objects.create(nome="Belô BH", slug="bh-cupom")
     gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)

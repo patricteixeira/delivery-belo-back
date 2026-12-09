@@ -135,9 +135,12 @@ class PedidoPublicoSerializer(serializers.ModelSerializer):
 
     def to_representation(self, pedido):
         dados = super().to_representation(pedido)
-        if pedido.cupom_codigo_snapshot:
+        if pedido.desconto > 0:
             dados["desconto"] = f"{pedido.desconto:.2f}"
+        if pedido.cupom_codigo_snapshot:
             dados["cupom_codigo"] = pedido.cupom_codigo_snapshot
+        if pedido.desconto_primeira_compra:
+            dados["desconto_primeira_compra"] = True
         return dados
 
     class Meta:

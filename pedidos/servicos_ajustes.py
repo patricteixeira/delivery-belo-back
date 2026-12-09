@@ -39,7 +39,7 @@ def _dados_substituto(unidade, item, entrada):
         )
     return {
         "nome": calculado.produto.nome,
-        "preco_unitario": str(calculado.produto.preco_vigente),
+        "preco_unitario": str(calculado.preco_base),
         "adicionais": [
             {
                 "id": opcao.adicional.id,

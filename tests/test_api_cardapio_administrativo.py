@@ -220,6 +220,83 @@ def test_rejeita_edicao_que_invalidaria_produtos_do_grupo(alteracao):
 
 
 @pytest.mark.django_db
+def test_combo_percentual_usa_precos_avulsos_dos_itens_escolhidos(monkeypatch):
+    monkeypatch.setattr(
+        "unidades.servicos.timezone.now", lambda: datetime(2026, 12, 7, 15, tzinfo=UTC)
+    )
+    unidade = Unidade.objects.create(
+        nome="Belô BH",
+        slug="bh-combo-percentual",
+        horarios_funcionamento=[{"dia_semana": 0, "abre": "08:00", "fecha": "18:00"}],
+    )
+    categoria, espresso, _, _ = _criar_cardapio(unidade)
+    coado = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Coado",
+        descricao="",
+        preco=Decimal("11.50"),
+    )
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    combo = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "produtos"),
+        {
+            "categoria_id": categoria.id,
+            "nome": "Cafés juntos",
+            "preco": "0.00",
+            "eh_combo": True,
+            "percentual_desconto_combo": 30,
+        },
+        token,
+    ).json()
+    assert combo["percentual_desconto_combo"] == 30
+    grupo = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "grupos-adicionais"),
+        {
+            "produto_id": combo["id"],
+            "nome": "Cafés",
+            "minimo_selecoes": 1,
+            "maximo_selecoes": 2,
+        },
+        token,
+    ).json()
+    opcoes = [
+        _requisicao_json(
+            cliente,
+            "post",
+            _rota(unidade, "adicionais"),
+            {"grupo_id": grupo["id"], "produto_componente_id": produto.id},
+            token,
+        ).json()["id"]
+        for produto in (espresso, coado)
+    ]
+    publico = cliente.get(
+        f"/api/unidades/{unidade.slug}/produtos/{combo['id']}/"
+    ).json()
+    assert publico["preco_minimo"] == "5.95"
+    assert publico["grupos_adicionais"][0]["adicionais"][0]["preco_avulso"] in {
+        "8.50",
+        "11.50",
+    }
+    dados = {
+        "slug_unidade": unidade.slug,
+        "tipo_entrega": "retirada",
+        "cliente_nome": "Cliente Teste",
+        "cliente_telefone": "31999990000",
+        "itens": [{"produto_id": combo["id"], "adicionais_ids": opcoes}],
+        "total_conferido": "14.00",
+    }
+    checkout = _requisicao_json(cliente, "post", "/api/pedidos/", dados, token)
+    assert checkout.status_code == 201
+    assert checkout.json()["total"] == "14.00"
+
+
+@pytest.mark.django_db
 def test_equipe_monta_combo_com_produtos_e_preco_total(monkeypatch):
     monkeypatch.setattr(
         "unidades.servicos.timezone.now", lambda: datetime(2026, 12, 7, 15, tzinfo=UTC)

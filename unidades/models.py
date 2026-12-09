@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
+from .escopo import ModeloComEscopoDeUnidade
+
 PERCENTUAL_CUPOM_PRIMEIRA_COMPRA = 10
 
 
@@ -54,6 +56,9 @@ class Unidade(models.Model):
     codigo_cupom_primeira_compra = models.CharField(
         max_length=40, blank=True, default=""
     )
+    desconto_primeira_compra_automatico = models.BooleanField(
+        default=False, db_default=False
+    )
     # Um intervalo por dia da semana, no formato
     # {"dia_semana": 0..6, "abre": "HH:MM", "fecha": "HH:MM"}, com 0 na segunda.
     # Dia ausente significa fechado; lista vazia significa que a unidade não
@@ -73,6 +78,24 @@ class Unidade(models.Model):
 
     def __str__(self) -> str:
         return self.nome
+
+
+class CupomPromocional(ModeloComEscopoDeUnidade):
+    codigo = models.CharField(max_length=40)
+    percentual = models.PositiveSmallIntegerField()
+    ativo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["codigo"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["unidade", "codigo"], name="cupom_promocional_codigo_na_unidade"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(percentual__gte=1, percentual__lte=99),
+                name="cupom_promocional_percentual_valido",
+            ),
+        ]
 
 
 class VinculoUsuarioUnidade(models.Model):

@@ -91,6 +91,7 @@ class Pedido(ModeloComEscopoDeUnidade):
     )
     total = models.DecimalField(max_digits=8, decimal_places=2)
     cupom_codigo_snapshot = models.CharField(max_length=80, blank=True, default="")
+    desconto_primeira_compra = models.BooleanField(default=False, db_default=False)
     tempo_estimado_min = models.PositiveSmallIntegerField()
     # Número de WhatsApp verificado que recebe os avisos deste pedido, quando houver.
     contato_whatsapp = models.ForeignKey(

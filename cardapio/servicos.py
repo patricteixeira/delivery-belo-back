@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -121,6 +121,7 @@ def criar_produto(
     ativo: bool = True,
     disponivel: bool = True,
     eh_combo: bool = False,
+    percentual_desconto_combo: int | None = None,
     selos: list | None = None,
     horarios_disponibilidade: list | None = None,
     preco_promocional: Decimal | None = None,
@@ -129,6 +130,7 @@ def criar_produto(
     _garantir_pertencimento(unidade, categoria, "categoria")
     _garantir_valor_nao_negativo(preco, "preço")
     _validar_promocao(preco, preco_promocional, horarios_promocao)
+    _validar_desconto_combo(eh_combo, percentual_desconto_combo, preco)
 
     # O escopo global é deliberado: a unidade já foi exigida e validada na entrada.
     return Produto.objetos.sem_escopo().create(
@@ -142,6 +144,7 @@ def criar_produto(
         ativo=ativo,
         disponivel=disponivel,
         eh_combo=eh_combo,
+        percentual_desconto_combo=percentual_desconto_combo,
         selos=selos or [],
         horarios_disponibilidade=horarios_disponibilidade or [],
         preco_promocional=preco_promocional,
@@ -340,6 +343,11 @@ def alterar_produto_administrativo(
         dados.get("preco_promocional", produto.preco_promocional),
         dados.get("horarios_promocao", produto.horarios_promocao),
     )
+    _validar_desconto_combo(
+        dados.get("eh_combo", produto.eh_combo),
+        dados.get("percentual_desconto_combo", produto.percentual_desconto_combo),
+        dados.get("preco", produto.preco),
+    )
     if dados.get("eh_combo") and not produto.eh_combo:
         adicionais = Adicional.objetos.por_unidade(unidade)
         if adicionais.filter(produto_componente=produto).exists():
@@ -437,6 +445,14 @@ def _preparar_adicional(unidade, grupo, dados, adicional=None):
             "O valor dos produtos incluídos faz parte do preço do combo.",
         )
     dados["acrescimo_preco"] = valor
+
+
+def _validar_desconto_combo(eh_combo, percentual, preco):
+    if percentual is not None and (not eh_combo or preco != 0):
+        raise DadosCardapioInvalidos(
+            "percentual_desconto_combo",
+            "O desconto sobre os itens exige um combo sem preço fixo.",
+        )
 
 
 def _validar_promocao(preco, preco_promocional, horarios_promocao):
@@ -610,11 +626,56 @@ def preco_minimo_publico(produto: Produto) -> Decimal | None:
     """Menor montagem válida com os adicionais públicos, sem alterar o preço-base."""
     if not produto.venda_avulsa:
         return None
+    percentual = produto.percentual_desconto_combo
+    if percentual is not None:
+        return _preco_minimo_combo_percentual(produto, percentual)
     minimo = produto.preco_vigente
     for grupo in produto.grupos_publicos:
         precos = sorted(a.acrescimo_preco for a in grupo.adicionais_publicos)
         minimo += sum(precos[: grupo.minimo_selecoes], start=Decimal("0.00"))
     return minimo
+
+
+def preco_base_combo_percentual(opcoes, percentual):
+    preco_avulso = sum(
+        (opcao.preco_avulso for opcao in opcoes if opcao.preco_avulso is not None),
+        start=Decimal("0.00"),
+    )
+    return (preco_avulso * (100 - percentual) / 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _preco_minimo_combo_percentual(produto, percentual):
+    def valor_com_opcoes(opcoes):
+        return preco_base_combo_percentual(opcoes, percentual) + sum(
+            opcao.acrescimo_preco for opcao in opcoes
+        )
+
+    def custo(opcao):
+        base = opcao.preco_avulso or Decimal("0.00")
+        return opcao.acrescimo_preco + base * (100 - percentual) / 100
+
+    escolhas = [
+        sorted(grupo.adicionais_publicos, key=custo)[: grupo.minimo_selecoes]
+        for grupo in produto.grupos_publicos
+    ]
+    opcoes = [opcao for grupo in escolhas for opcao in grupo]
+    if any(opcao.preco_avulso is not None for opcao in opcoes):
+        return valor_com_opcoes(opcoes)
+
+    alternativas = []
+    for grupo, selecionadas in zip(produto.grupos_publicos, escolhas, strict=True):
+        componentes = (
+            opcao
+            for opcao in grupo.adicionais_publicos
+            if opcao.preco_avulso is not None
+        )
+        componente = min(componentes, key=custo, default=None)
+        if componente is not None:
+            restantes = [opcao for opcao in opcoes if opcao not in selecionadas[-1:]]
+            alternativas.append(valor_com_opcoes([*restantes, componente]))
+    return min(alternativas, default=None)
 
 
 def _no_horario(campo, agora):
@@ -650,8 +711,21 @@ def _opcao_disponivel(unidade, agora, prefixo=""):
 
 
 def _adicionais_publicos(unidade, agora):
-    return Adicional.objetos.por_unidade(unidade).filter(
-        _opcao_disponivel(unidade, agora)
+    return (
+        Adicional.objetos.por_unidade(unidade)
+        .filter(_opcao_disponivel(unidade, agora))
+        .annotate(preco_avulso=_expressao_preco_vigente(agora, "produto_componente__"))
+    )
+
+
+def _expressao_preco_vigente(agora, prefixo=""):
+    return Case(
+        When(
+            Q(**{f"{prefixo}preco_promocional__isnull": False})
+            & _no_horario(f"{prefixo}horarios_promocao", agora),
+            then=F(f"{prefixo}preco_promocional"),
+        ),
+        default=F(f"{prefixo}preco"),
     )
 
 
@@ -687,16 +761,7 @@ def _produtos_publicos_da_unidade(unidade, agora) -> QuerySet[Produto]:
                 )
             )
         )
-        .annotate(
-            preco_vigente=Case(
-                When(
-                    Q(preco_promocional__isnull=False)
-                    & _no_horario("horarios_promocao", agora),
-                    then=F("preco_promocional"),
-                ),
-                default=F("preco"),
-            )
-        )
+        .annotate(preco_vigente=_expressao_preco_vigente(agora))
     )
 
 

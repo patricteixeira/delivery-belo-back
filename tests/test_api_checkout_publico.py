@@ -11,7 +11,7 @@ from pagamentos.gateway import GatewayPixFalso, GatewayPixIndisponivel
 from pagamentos.models import CobrancaFalsa, EstadoPagamento, Pagamento
 from pagamentos.servicos import expirar_pagamento
 from pedidos.models import EstadoPedido, Pedido
-from unidades.models import Unidade
+from unidades.models import CupomPromocional, Unidade
 
 
 @pytest.fixture(autouse=True)
@@ -81,6 +81,57 @@ def test_checkout_publicado_exige_dados_de_pagamento(carrinho, settings):
     resposta = APIClient().post("/api/pedidos/", dados, format="json")
     assert resposta.status_code == 400
     assert Pedido.objetos.por_unidade(unidade).count() == 0
+
+
+@pytest.mark.django_db
+def test_primeira_compra_bh_aplica_desconto_sem_codigo_e_reserva_ate_pagamento(
+    carrinho,
+):
+    unidade, dados = carrinho
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.save(update_fields=["desconto_primeira_compra_automatico"])
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA)
+    unidade.valor_frete = Decimal("5.00")
+    unidade.save(update_fields=["valor_frete"])
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto_primeira_compra"] is True
+    assert cotacao.json()["taxa_entrega"] == "5.00"
+    assert cotacao.json()["total"] == "23.00"
+    primeira = criar_checkout({**dados, "total_conferido": "23.00"})
+    assert primeira.status_code == 201
+    assert primeira.json()["pagamento"]["valor"] == "23.00"
+    assert primeira.json()["desconto_primeira_compra"] is True
+    assert criar_checkout({**dados, "total_conferido": "23.00"}).status_code == 400
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    Pagamento.objetos.por_unidade(unidade).filter(pedido=pedido).update(
+        estado=EstadoPagamento.APROVADO
+    )
+    dados["cliente_telefone"] = "+55 31 999990000"
+    posterior = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert posterior.json()["desconto"] == "0.00"
+    assert posterior.json()["total"] == "25.00"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("percentual", "desconto", "codigo"), [(5, "2.00", ""), (15, "3.00", "BRUNCH")]
+)
+def test_cupom_promocional_concorre_com_desconto_automatico_sem_somar(
+    carrinho, percentual, desconto, codigo
+):
+    unidade, dados = carrinho
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.save(update_fields=["desconto_primeira_compra_automatico"])
+    CupomPromocional.objetos.por_unidade(unidade).create(
+        unidade=unidade, codigo="BRUNCH", percentual=percentual
+    )
+    cotacao = APIClient().post(
+        "/api/pedidos/cotar/", {**dados, "cupom_codigo": "brunch"}, format="json"
+    )
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto"] == desconto
+    assert cotacao.json()["cupom_codigo"] == codigo
 
 
 @pytest.mark.django_db
