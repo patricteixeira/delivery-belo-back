@@ -220,6 +220,61 @@ def test_rejeita_edicao_que_invalidaria_produtos_do_grupo(alteracao):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("como_combo", [False, True])
+def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(como_combo):
+    unidade = Unidade.objects.create(nome="Belô BH", slug="bh-copias")
+    _, original, grupo, opcao = _criar_cardapio(unidade)
+    destino = Categoria.objetos.por_unidade(unidade).create(
+        unidade=unidade, nome="Promoções"
+    )
+    original.chave_foto = "cafes/espresso.webp"
+    original.selos = ["Recomendação"]
+    original.save(update_fields=["chave_foto", "selos"])
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    resposta = _requisicao_json(
+        cliente,
+        "post",
+        f"{_rota(unidade, 'produtos', original.id)}duplicar/",
+        {
+            "categoria_id": destino.id,
+            "nome": "Espresso da semana",
+            "como_combo": como_combo,
+        },
+        token,
+    )
+    assert resposta.status_code == 201
+    cardapio = cliente.get(_rota(unidade, "cardapio")).json()
+    categoria = next(
+        categoria
+        for categoria in cardapio["categorias"]
+        if categoria["id"] == destino.id
+    )
+    copia = categoria["produtos"][0]
+    assert copia["id"] != original.id
+    assert copia["nome"] == "Espresso da semana"
+    assert copia["chave_foto"] == original.chave_foto
+    assert copia["descricao"] == original.descricao
+    assert copia["selos"] == original.selos
+    assert copia["ativo"] is False
+    assert copia.get("eh_combo", False) is como_combo
+    copiado = next(
+        valor for valor in copia["grupos_adicionais"] if valor["nome"] == grupo.nome
+    )
+    assert copiado["id"] != grupo.id
+    assert copiado["adicionais"][0]["nome"] == opcao.nome
+    assert copiado["adicionais"][0]["id"] != opcao.id
+    if como_combo:
+        principal = next(
+            valor
+            for valor in copia["grupos_adicionais"]
+            if valor["nome"] == "Item principal"
+        )
+        assert principal["minimo_selecoes"] == principal["maximo_selecoes"] == 1
+        assert principal["adicionais"][0]["produto_componente_id"] == original.id
+
+
+@pytest.mark.django_db
 def test_combo_percentual_usa_precos_avulsos_dos_itens_escolhidos(monkeypatch):
     monkeypatch.setattr(
         "unidades.servicos.timezone.now", lambda: datetime(2026, 12, 7, 15, tzinfo=UTC)

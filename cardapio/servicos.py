@@ -278,6 +278,93 @@ def criar_produto_administrativo(*, unidade: Unidade, dados: dict) -> Produto:
     )
 
 
+@transaction.atomic
+def duplicar_produto_administrativo(
+    *, unidade, recurso_id, nome, categoria_id, como_combo
+):
+    original = _obter_recurso(Produto, unidade, recurso_id)
+    destino = _obter_recurso(Categoria, unidade, categoria_id)
+    converter = como_combo and not original.eh_combo
+    if converter and not original.venda_avulsa:
+        raise DadosCardapioInvalidos("como_combo", "Escolha um produto vendido avulso.")
+
+    campos_originais = (
+        "descricao",
+        "preco",
+        "chave_foto",
+        "foto_personalizada",
+        "ordem",
+        "disponivel",
+        "selos",
+        "horarios_disponibilidade",
+        "preco_promocional",
+        "horarios_promocao",
+        "percentual_desconto_combo",
+        "venda_avulsa",
+        "informacoes",
+    )
+    copia = _persistir(
+        "nome",
+        lambda: Produto.objetos.por_unidade(unidade).create(
+            unidade=unidade,
+            categoria=destino,
+            nome=nome,
+            ativo=False,
+            eh_combo=original.eh_combo or converter,
+            **{campo: getattr(original, campo) for campo in campos_originais},
+        ),
+    )
+    grupos = list(_grupos_administrativos_com_opcoes(unidade).filter(produto=original))
+    for grupo in grupos:
+        novo = criar_grupo_adicional(
+            unidade=unidade,
+            produto=copia,
+            nome=grupo.nome,
+            ordem=grupo.ordem,
+            minimo_selecoes=grupo.minimo_selecoes,
+            maximo_selecoes=grupo.maximo_selecoes,
+        )
+        Adicional.objetos.por_unidade(unidade).bulk_create(
+            [
+                Adicional(
+                    unidade=unidade,
+                    grupo=novo,
+                    nome=opcao.nome_exibido,
+                    acrescimo_preco=opcao.acrescimo_preco,
+                    disponivel=opcao.disponivel,
+                    # Um extra pago permanece como extra quando o original vira combo.
+                    produto_componente_id=None
+                    if converter and opcao.acrescimo_preco
+                    else opcao.produto_componente_id,
+                )
+                for opcao in grupo.adicionais_administrativos
+            ]
+        )
+
+    if converter:
+        existentes = {grupo.nome for grupo in grupos}
+        nome_principal = "Item principal"
+        sufixo = 2
+        while nome_principal in existentes:
+            nome_principal = f"Item principal ({sufixo})"
+            sufixo += 1
+        principal = criar_grupo_adicional(
+            unidade=unidade,
+            produto=copia,
+            nome=nome_principal,
+            minimo_selecoes=1,
+            maximo_selecoes=1,
+        )
+        criar_adicional(
+            unidade=unidade,
+            grupo=principal,
+            nome=original.nome,
+            acrescimo_preco=Decimal("0.00"),
+            produto_componente=original,
+        )
+    return copia
+
+
 def criar_grupo_adicional_administrativo(
     *,
     unidade: Unidade,

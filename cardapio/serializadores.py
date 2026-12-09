@@ -23,6 +23,12 @@ class FotoProdutoSerializer(serializers.Serializer):
     chave_foto_atual = serializers.CharField(allow_blank=True, max_length=240)
 
 
+class DuplicarProdutoSerializer(serializers.Serializer):
+    nome = serializers.CharField(max_length=140)
+    categoria_id = serializers.IntegerField(min_value=1)
+    como_combo = serializers.BooleanField(default=False)
+
+
 class RemocaoFotoProdutoSerializer(serializers.Serializer):
     chave_foto_atual = serializers.CharField(allow_blank=True, max_length=240)
 

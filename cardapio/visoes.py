@@ -25,6 +25,7 @@ from .serializadores import (
     CategoriaNoCardapioAdministrativoSerializer,
     CategoriaPublicaSerializer,
     DisponibilidadeProdutoSerializer,
+    DuplicarProdutoSerializer,
     FotoProdutoSerializer,
     GrupoAdicionalAdministrativoSerializer,
     GrupoNoCardapioAdministrativoSerializer,
@@ -58,6 +59,7 @@ from .servicos import (
     criar_categoria_administrativa,
     criar_grupo_adicional_administrativo,
     criar_produto_administrativo,
+    duplicar_produto_administrativo,
     obter_adicional_administrativo,
     obter_categoria_administrativa,
     obter_grupo_adicional_administrativo,
@@ -231,6 +233,18 @@ class ProdutoAdministrativoView(DetalheCardapioAdministrativoView):
     obter = staticmethod(obter_produto_administrativo)
     alterar = staticmethod(alterar_produto_administrativo)
     remover = staticmethod(remover_produto_administrativo)
+
+
+class DuplicarProdutoView(BaseCardapioAdministrativoView):
+    def post(self, request, recurso_id, **_kwargs):
+        entrada = DuplicarProdutoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        copia = self._executar(
+            duplicar_produto_administrativo,
+            recurso_id=recurso_id,
+            **entrada.validated_data,
+        )
+        return Response(ProdutoAdministrativoSerializer(copia).data, status=201)
 
 
 class FotoProdutoAdministrativaView(BaseCardapioAdministrativoView):

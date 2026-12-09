@@ -8,6 +8,7 @@ from .visoes import (
     CategoriasAdministrativasView,
     DisponibilidadeCardapioView,
     DisponibilidadeProdutoView,
+    DuplicarProdutoView,
     FotoProdutoAdministrativaView,
     GrupoAdicionalAdministrativoView,
     GruposAdicionaisAdministrativosView,
@@ -29,6 +30,11 @@ urlpatterns = [
         "unidades/<slug:slug_unidade>/produtos/<int:recurso_id>/foto/",
         FotoProdutoAdministrativaView.as_view(),
         name="foto-produto-administrativa",
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/produtos/<int:recurso_id>/duplicar/",
+        DuplicarProdutoView.as_view(),
+        name="duplicar-produto",
     ),
     path(
         "unidades/<slug:slug_unidade>/cardapio/",
