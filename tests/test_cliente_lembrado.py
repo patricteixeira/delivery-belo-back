@@ -80,6 +80,49 @@ def test_telefone_digitado_nao_autoriza_consulta_em_outro_navegador(compra_bh):
     assert outro.get("/api/unidades/sp/cliente/").status_code == 404
 
 
+def test_historico_mostra_so_pedidos_pagos_do_perfil_lembrado(compra_bh, settings):
+    settings.AMBIENTE_HOMOLOGACAO = True
+    _, dados = compra_bh
+    cliente = APIClient()
+    outro_navegador = APIClient()
+
+    def comprar_e_pagar(navegador):
+        resposta = comprar(navegador, dados, lembrar_cliente=True)
+        assert resposta.status_code == 201
+        criado = resposta.json()
+        pagamento = (
+            f"/api/unidades/bh/pedidos/{criado['codigo_publico']}/simular-pagamento/"
+        )
+        assert navegador.post(pagamento, {}, format="json").status_code == 200
+        return criado
+
+    primeiro = comprar_e_pagar(cliente)
+    segundo = comprar_e_pagar(cliente)
+    mesmo_telefone = comprar_e_pagar(outro_navegador)
+    assert comprar(cliente, dados, lembrar_cliente=True).status_code == 201
+
+    historico = cliente.get(URL).json()["cliente"]["pedidos_recentes"]
+    assert [pedido["numero"] for pedido in historico] == [
+        segundo["numero"],
+        primeiro["numero"],
+    ]
+    assert historico[0]["itens"] == [
+        {
+            "produto_id": dados["itens"][0]["produto_id"],
+            "nome": "Espresso",
+            "preco": "10.00",
+            "quantidade": 2,
+            "observacao": "",
+            "adicionais": [],
+        }
+    ]
+    assert "codigo_publico" not in historico[0]
+    assert "pagamento" not in historico[0]
+    outros = outro_navegador.get(URL).json()["cliente"]["pedidos_recentes"]
+    assert [pedido["numero"] for pedido in outros] == [mesmo_telefone["numero"]]
+    assert APIClient().get(URL).json() == {"cliente": None}
+
+
 def test_retirada_preserva_endereco_anterior_e_edicao_nao_muda_pedido_antigo(compra_bh):
     unidade, dados = compra_bh
     cliente = APIClient()

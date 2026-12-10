@@ -8,8 +8,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from mensagens.models import Contato
+from pagamentos.models import EstadoPagamento
 from pagamentos.servicos import realizar_checkout
-from pedidos.models import Pedido, TipoEntrega
+from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
 from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
 
@@ -93,6 +94,48 @@ def _enderecos_lembrados(acesso, perfil):
     return [{"id": str(identificador), "endereco": pedido.endereco}]
 
 
+def _serializar_pedido_recente(pedido):
+    return {
+        "id": pedido.id,
+        "numero": pedido.numero,
+        "criado_em": pedido.criado_em.isoformat(),
+        "itens": [
+            {
+                "produto_id": item.produto_id,
+                "nome": item.nome_snapshot,
+                "preco": f"{item.preco_unitario_snapshot:.2f}",
+                "quantidade": item.quantidade,
+                "observacao": item.observacao,
+                "adicionais": [
+                    {
+                        "id": adicional.adicional_id,
+                        "nome": adicional.nome_snapshot,
+                        "acrescimo_preco": f"{adicional.acrescimo_preco_snapshot:.2f}",
+                    }
+                    for adicional in item.adicionais.all()
+                ],
+            }
+            for item in pedido.itens.all()
+        ],
+    }
+
+
+def _pedidos_recentes(unidade, acesso, perfil):
+    autorizados = Q(pk=acesso.pedido_id)
+    if perfil is not None:
+        # O pedido mais recente de um perfil anterior à migração já era lembrado.
+        autorizados |= Q(pk=perfil.pedido_id) | Q(perfis_de_recompra=perfil)
+    pedidos = (
+        Pedido.objetos.por_unidade(unidade)
+        .filter(autorizados, pagamentos__estado=EstadoPagamento.APROVADO)
+        .exclude(estado=EstadoPedido.CANCELADO)
+        .distinct()
+        .order_by("-criado_em", "-id")
+        .prefetch_related("itens__adicionais")[:5]
+    )
+    return [_serializar_pedido_recente(pedido) for pedido in pedidos]
+
+
 def consultar_cliente(slug_unidade, token):
     unidade = _unidade(slug_unidade)
     acesso = (
@@ -114,12 +157,14 @@ def consultar_cliente(slug_unidade, token):
             "tipo_entrega": "entrega",
         }
     enderecos = _enderecos_lembrados(acesso, perfil)
+    pedidos_recentes = _pedidos_recentes(unidade, acesso, perfil)
     return {
         "nome": pedido.cliente_nome,
         "telefone": pedido.cliente_telefone,
         "endereco": enderecos[0]["endereco"] if enderecos else {},
         "enderecos": enderecos,
         "tipo_entrega": pedido.tipo_entrega,
+        **({"pedidos_recentes": pedidos_recentes} if pedidos_recentes else {}),
     }
 
 
@@ -160,6 +205,7 @@ def _salvar_perfil(acesso, perfil, pedido, endereco_salvo_id):
     # Um retry de uma compra anterior não troca o endereço do pedido mais recente.
     if perfil is not None and perfil.pedido_id >= pedido.id:
         return
+    pedido_anterior = perfil.pedido_id if perfil is not None else acesso.pedido_id
     enderecos = _enderecos_lembrados(acesso, perfil)
     if pedido.tipo_entrega == TipoEntrega.ENTREGA:
         enderecos = _atualizar_enderecos(enderecos, pedido.endereco, endereco_salvo_id)
@@ -172,6 +218,9 @@ def _salvar_perfil(acesso, perfil, pedido, endereco_salvo_id):
     perfil.pedido = pedido
     perfil.enderecos = enderecos
     perfil.save()
+    perfil.pedidos_lembrados.add(pedido)
+    if pedido_anterior and pedido_anterior != pedido.id:
+        perfil.pedidos_lembrados.add(pedido_anterior)
 
 
 def _vincular_ao_contato(pedido, acesso):
