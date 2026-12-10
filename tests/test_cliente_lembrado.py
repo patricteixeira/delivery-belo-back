@@ -101,7 +101,10 @@ def test_historico_mostra_so_pedidos_pagos_do_perfil_lembrado(compra_bh, setting
     mesmo_telefone = comprar_e_pagar(outro_navegador)
     assert comprar(cliente, dados, lembrar_cliente=True).status_code == 201
 
-    historico = cliente.get(URL).json()["cliente"]["pedidos_recentes"]
+    assert "pedidos_recentes" not in cliente.get(URL).json()["cliente"]
+    historico = cliente.get(URL, {"incluir_pedidos": "1"}).json()["cliente"][
+        "pedidos_recentes"
+    ]
     assert [pedido["numero"] for pedido in historico] == [
         segundo["numero"],
         primeiro["numero"],
@@ -118,9 +121,11 @@ def test_historico_mostra_so_pedidos_pagos_do_perfil_lembrado(compra_bh, setting
     ]
     assert "codigo_publico" not in historico[0]
     assert "pagamento" not in historico[0]
-    outros = outro_navegador.get(URL).json()["cliente"]["pedidos_recentes"]
+    outros = outro_navegador.get(URL, {"incluir_pedidos": "1"}).json()["cliente"][
+        "pedidos_recentes"
+    ]
     assert [pedido["numero"] for pedido in outros] == [mesmo_telefone["numero"]]
-    assert APIClient().get(URL).json() == {"cliente": None}
+    assert APIClient().get(URL, {"incluir_pedidos": "1"}).json() == {"cliente": None}
 
 
 def test_retirada_preserva_endereco_anterior_e_edicao_nao_muda_pedido_antigo(compra_bh):

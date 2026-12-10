@@ -136,7 +136,7 @@ def _pedidos_recentes(unidade, acesso, perfil):
     return [_serializar_pedido_recente(pedido) for pedido in pedidos]
 
 
-def consultar_cliente(slug_unidade, token):
+def consultar_cliente(slug_unidade, token, *, incluir_pedidos=False):
     unidade = _unidade(slug_unidade)
     acesso = (
         _acesso(unidade, token)
@@ -157,7 +157,9 @@ def consultar_cliente(slug_unidade, token):
             "tipo_entrega": "entrega",
         }
     enderecos = _enderecos_lembrados(acesso, perfil)
-    pedidos_recentes = _pedidos_recentes(unidade, acesso, perfil)
+    pedidos_recentes = (
+        _pedidos_recentes(unidade, acesso, perfil) if incluir_pedidos else []
+    )
     return {
         "nome": pedido.cliente_nome,
         "telefone": pedido.cliente_telefone,
