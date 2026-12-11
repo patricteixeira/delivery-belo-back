@@ -144,7 +144,7 @@ def test_post_valido_responde_200_e_processa(settings, bh_whatsapp):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("tipo", "contatos"),
+    ("tipo", "contatos", "chamamento"),
     [
         (
             "text",
@@ -152,33 +152,52 @@ def test_post_valido_responde_200_e_processa(settings, bh_whatsapp):
                 {"wa_id": "553199990002", "profile": {"name": "Beatriz Costa"}},
                 {"wa_id": "553199990001", "profile": {"name": "  Lívia Rocha  "}},
             ],
+            ", Lívia",
         ),
         (
             "audio",
             [{"wa_id": "553199990001", "profile": {"name": "Ana-Clara Luz"}}],
+            ", Ana-Clara",
         ),
-        ("text", []),
+        ("text", [], ""),
     ],
 )
-def test_webhook_envia_apenas_o_link_do_cardapio(
-    settings, bh_whatsapp, relogio, tipo, contatos
+def test_cada_novo_pedido_recebe_a_saudacao_completa(
+    settings, bh_whatsapp, relogio, tipo, contatos, chamamento
 ):
     bh_whatsapp.identificador_whatsapp = NUMERO_NEGOCIO
     bh_whatsapp.save(update_fields=["identificador_whatsapp"])
-    carga = _mensagem(tipo=tipo)
+    carga = _mensagem(tipo=tipo, corpo="Fazer Pedido")
     valor = carga["entry"][0]["changes"][0]["value"]
     valor["contacts"] = contatos
-    valor["messages"][0]["timestamp"] = str(int(relogio.agora.timestamp()))
+    relogio.avancar(hours=-1)
+    for numero, intervalo in enumerate(({}, {"hours": 3}, {"days": 14})):
+        relogio.avancar(**intervalo)
+        valor["messages"][0]["id"] = f"wamid.pedido.{numero}"
+        valor["messages"][0]["timestamp"] = str(int(relogio.agora.timestamp()))
+        resposta = _postar(carga, settings.SEGREDO_WEBHOOK_WHATSAPP)
+        assert resposta.status_code == 200
 
-    assert not Contato.objetos.por_unidade(bh_whatsapp).exists()
-    resposta = _postar(carga, settings.SEGREDO_WEBHOOK_WHATSAPP)
+    mensagens = list(MensagemEnviada.objetos.por_unidade(bh_whatsapp).order_by("id"))
+    assert len(mensagens) == 3
+    links = []
+    saudacoes = ("Bom dia", "Boa tarde", "Boa tarde")
+    for mensagem, saudacao in zip(mensagens, saudacoes, strict=True):
+        texto = obter_texto_enviado_falso(mensagem.identificador_externo) or ""
+        resultado = re.fullmatch(
+            re.escape(
+                f"{saudacao}{chamamento}! Que bom ter você por aqui.\n\n"
+                "Nosso cardápio está aqui, pra você escolher com calma "
+                "o que mais gostar:\n"
+            )
+            + r"(https://belo\.teste/bh#cliente=[A-Za-z0-9_-]{43})"
+            + re.escape("\n\n— Equipe Belô BH."),
+            texto,
+        )
+        assert resultado is not None
+        links.append(resultado[1])
 
-    assert resposta.status_code == 200
-    [mensagem] = MensagemEnviada.objetos.por_unidade(bh_whatsapp)
-    texto = obter_texto_enviado_falso(mensagem.identificador_externo)
-    assert re.fullmatch(
-        r"https://belo\.teste/bh#cliente=[A-Za-z0-9_-]{43}", texto or ""
-    )
+    assert len(set(links)) == 3
 
 
 def test_mensagem_sem_texto_abre_conversa():

@@ -13,7 +13,7 @@ IDs, correção de acesso, foto, migração e evidências estão na
 
 | Gatilho | Mensagem | Onde |
 |---|---|---|
-| Cada mensagem distinta do cliente, sem código de vínculo | somente o link do cardápio de BH, em qualquer horário | `servicos._enviar_cardapio` |
+| Cada mensagem distinta do cliente, sem código de vínculo | saudação conforme o horário de BH, primeiro nome quando informado pelo WhatsApp, link do cardápio e assinatura da equipe | `servicos._enviar_cardapio` |
 | Código do botão "Receber no WhatsApp" | liga o pedido ao número; comprovante se já pago, senão "aviso por aqui" | `servicos._tratar_codigo_de_vinculo` |
 | Pagamento aprovado de pedido com contato | comprovante e resumo com previsão | `servicos.enviar_mensagens_pagamento` |
 | Pronto (retirada) ou saída para entrega | aviso depois de 10 s, se não desfeito | `servicos.enviar_aviso_estado` |

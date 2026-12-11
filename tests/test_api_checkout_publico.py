@@ -11,7 +11,7 @@ from pagamentos.gateway import GatewayPixFalso, GatewayPixIndisponivel
 from pagamentos.models import CobrancaFalsa, EstadoPagamento, Pagamento
 from pagamentos.servicos import expirar_pagamento
 from pedidos.models import EstadoPedido, Pedido
-from unidades.models import Unidade
+from unidades.models import CupomPromocional, Unidade
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +61,199 @@ ENDERECO_ENTREGA = {
     "cidade": "Belo Horizonte",
     "complemento": "",
 }
+
+
+@pytest.mark.django_db
+def test_checkout_respeita_limite_de_unidades_publicadas(carrinho, settings):
+    unidade, dados = carrinho
+    settings.UNIDADES_CHECKOUT_PUBLICO = ["bh"]
+    assert unidade.slug != "bh"
+    assert (
+        APIClient().post("/api/pedidos/cotar/", dados, format="json").status_code == 404
+    )
+    assert APIClient().post("/api/pedidos/", dados, format="json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_checkout_publicado_exige_dados_de_pagamento(carrinho, settings):
+    unidade, dados = carrinho
+    settings.UNIDADES_CHECKOUT_PUBLICO = [unidade.slug]
+    resposta = APIClient().post("/api/pedidos/", dados, format="json")
+    assert resposta.status_code == 400
+    assert Pedido.objetos.por_unidade(unidade).count() == 0
+
+
+@pytest.mark.django_db
+def test_primeira_compra_bh_aplica_desconto_sem_codigo_e_reserva_ate_pagamento(
+    carrinho,
+):
+    unidade, dados = carrinho
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.save(update_fields=["desconto_primeira_compra_automatico"])
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA)
+    unidade.valor_frete = Decimal("5.00")
+    unidade.save(update_fields=["valor_frete"])
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto_primeira_compra"] is True
+    assert cotacao.json()["taxa_entrega"] == "5.00"
+    assert cotacao.json()["total"] == "23.00"
+    primeira = criar_checkout({**dados, "total_conferido": "23.00"})
+    assert primeira.status_code == 201
+    assert primeira.json()["pagamento"]["valor"] == "23.00"
+    assert primeira.json()["desconto_primeira_compra"] is True
+    assert criar_checkout({**dados, "total_conferido": "23.00"}).status_code == 400
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    Pagamento.objetos.por_unidade(unidade).filter(pedido=pedido).update(
+        estado=EstadoPagamento.APROVADO
+    )
+    dados["cliente_telefone"] = "+55 31 999990000"
+    posterior = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert posterior.json()["desconto"] == "0.00"
+    assert posterior.json()["total"] == "25.00"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("percentual", "desconto", "codigo"), [(5, "2.00", ""), (15, "3.00", "BRUNCH")]
+)
+def test_cupom_promocional_concorre_com_desconto_automatico_sem_somar(
+    carrinho, percentual, desconto, codigo
+):
+    unidade, dados = carrinho
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.save(update_fields=["desconto_primeira_compra_automatico"])
+    CupomPromocional.objetos.por_unidade(unidade).create(
+        unidade=unidade, codigo="BRUNCH", percentual=percentual
+    )
+    cotacao = APIClient().post(
+        "/api/pedidos/cotar/", {**dados, "cupom_codigo": "brunch"}, format="json"
+    )
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto"] == desconto
+    assert cotacao.json()["cupom_codigo"] == codigo
+
+
+@pytest.mark.django_db
+def test_checkout_reserva_cupom_para_a_primeira_compra(carrinho):
+    unidade, dados = carrinho
+    unidade.codigo_cupom_primeira_compra = "BELO10"
+    unidade.save(update_fields=["codigo_cupom_primeira_compra"])
+    dados["cupom_codigo"] = "belo10"
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["desconto"] == "2.00"
+    assert cotacao.json()["total"] == "18.00"
+    primeira = criar_checkout(dados)
+    assert primeira.status_code == 201
+    assert primeira.json()["pagamento"]["valor"] == "18.00"
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    assert pedido.cupom_codigo_snapshot == "BELO10"
+    assert criar_checkout(dados).status_code == 400
+    Pagamento.objetos.por_unidade(unidade).filter(pedido=pedido).update(
+        estado=EstadoPagamento.APROVADO
+    )
+    dados["cliente_telefone"] = "+55 (31) 99999-0000"
+    assert criar_checkout(dados).status_code == 400
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("subtotal", "metros", "taxa", "prazo"),
+    [
+        ("70.00", 5000, "13.99", 32),
+        ("70.01", 5000, "0.00", 32),
+        ("80.00", 5001, "14.99", 33),
+    ],
+)
+def test_cotacao_aplica_frete_gratis_so_acima_do_subtotal_e_ate_o_limite(
+    carrinho,
+    monkeypatch,
+    subtotal,
+    metros,
+    taxa,
+    prazo,
+):
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.faixas_distancia = [
+        {"ate_km": "5.00", "valor": "13.99", "tempo_minutos": 32},
+        {"ate_km": "5.50", "valor": "14.99", "tempo_minutos": 33},
+    ]
+    unidade.frete_gratis_condicionado = {"ate_km": "5.00", "acima_subtotal": "70.00"}
+    unidade.save()
+    Produto.objetos.por_unidade(unidade).update(preco=Decimal(subtotal))
+    dados["itens"][0]["quantidade"] = 1
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA)
+    monkeypatch.setattr("pedidos.servicos.distancia_por_trajeto", lambda *_: metros)
+
+    resposta = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert resposta.status_code == 200
+    assert resposta.json()["taxa_entrega"] == taxa
+    assert resposta.json()["tempo_estimado_min"] == prazo
+    assert resposta.json()["desconto_primeira_compra"] is True
+
+
+@pytest.mark.django_db
+def test_cotacao_por_distancia_usa_trajeto_no_servidor_e_limite_de_entrega(
+    carrinho,
+    monkeypatch,
+    settings,
+):
+    from io import BytesIO
+
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.endereco = {
+        **ENDERECO_ENTREGA,
+        "logradouro": "Rua Sergipe",
+        "numero": "1329",
+    }
+    unidade.faixas_distancia = [
+        {"ate_km": "1.00", "valor": "7.99", "tempo_minutos": 23},
+        {"ate_km": "2.00", "valor": "9.99", "tempo_minutos": 27},
+    ]
+    unidade.save(update_fields=["modo_frete", "endereco", "faixas_distancia"])
+    settings.GOOGLE_ROUTES_CHAVE = "chave-de-teste"
+    distancia = 1210
+    chamadas = []
+
+    def resposta_rotas(requisicao, **_opcoes):
+        chamadas.append(requisicao)
+        import json
+
+        local = {"geocoderStatus": {}, "type": ["street_address"]}
+        return BytesIO(
+            json.dumps(
+                {
+                    "routes": [{"distanceMeters": distancia}],
+                    "geocodingResults": {"origin": local, "destination": local},
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr(
+        "urllib.request.OpenerDirector.open",
+        lambda _self, *args, **opcoes: resposta_rotas(*args, **opcoes),
+    )
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA, distancia_km="0.10")
+    cotacao = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert cotacao.status_code == 200
+    assert cotacao.json()["taxa_entrega"] == "9.99"
+    assert cotacao.json()["tempo_estimado_min"] == 27
+    assert (
+        chamadas[0].full_url
+        == "https://routes.googleapis.com/directions/v2:computeRoutes"
+    )
+    unidade.frete_gratis_distancia = True
+    unidade.save(update_fields=["frete_gratis_distancia"])
+    pedido = criar_checkout(dados)
+    assert pedido.status_code == 201
+    assert pedido.json()["taxa_entrega"] == "0.00"
+    assert pedido.json()["tempo_estimado_min"] == 27
+    distancia = 2001
+    assert criar_checkout(dados).status_code == 400
 
 
 @pytest.mark.django_db

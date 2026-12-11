@@ -57,20 +57,29 @@ class DadosPagamentoSerializer(serializers.Serializer):
         return attrs
 
 
-class CheckoutSerializer(serializers.Serializer):
+class CotacaoCheckoutSerializer(serializers.Serializer):
+    slug_unidade = serializers.SlugField()
+    tipo_entrega = serializers.ChoiceField(choices=TipoEntrega.choices)
+    cliente_telefone = serializers.CharField(
+        max_length=32, required=False, allow_blank=True
+    )
+    endereco = serializers.JSONField(allow_null=True, default=None)
+    itens = ItemDoCheckoutSerializer(many=True, allow_empty=False, max_length=200)
+    cupom_codigo = serializers.CharField(
+        max_length=40, allow_blank=True, required=False
+    )
+
+
+class CheckoutSerializer(CotacaoCheckoutSerializer):
     lembrar_cliente = serializers.BooleanField(required=False)
     endereco_salvo_id = serializers.UUIDField(required=False, allow_null=True)
     chave_checkout = serializers.UUIDField(required=False)
     total_conferido = serializers.DecimalField(
         max_digits=8, decimal_places=2, min_value=0, required=False
     )
-    slug_unidade = serializers.SlugField()
-    tipo_entrega = serializers.ChoiceField(choices=TipoEntrega.choices)
     cliente_nome = serializers.CharField(max_length=160)
     cliente_telefone = serializers.CharField(max_length=32)
-    endereco = serializers.JSONField(allow_null=True, default=None)
     observacoes = serializers.CharField(allow_blank=True, default="", max_length=2000)
-    itens = ItemDoCheckoutSerializer(many=True, allow_empty=False, max_length=200)
     dados_pagamento = DadosPagamentoSerializer(required=False, write_only=True)
 
     def validate(self, attrs):
@@ -123,6 +132,16 @@ class PedidoPublicoSerializer(serializers.ModelSerializer):
 
     def get_whatsapp_vinculado(self, pedido) -> bool:
         return pedido.contato_whatsapp_id is not None
+
+    def to_representation(self, pedido):
+        dados = super().to_representation(pedido)
+        if pedido.desconto > 0:
+            dados["desconto"] = f"{pedido.desconto:.2f}"
+        if pedido.cupom_codigo_snapshot:
+            dados["cupom_codigo"] = pedido.cupom_codigo_snapshot
+        if pedido.desconto_primeira_compra:
+            dados["desconto_primeira_compra"] = True
+        return dados
 
     class Meta:
         model = Pedido

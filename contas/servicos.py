@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest
@@ -49,6 +50,10 @@ def autenticar_usuario(
         raise CredenciaisInvalidas("Credenciais inválidas.")
 
     login(requisicao, usuario)
+    if usuario.groups.filter(name="Sessão da cozinha").exists():
+        requisicao.session.set_expiry(timedelta(days=30))
+    else:
+        requisicao.session.set_expiry(None)
     return usuario
 
 

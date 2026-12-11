@@ -1,23 +1,26 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import partial
 from zoneinfo import ZoneInfo
 
 from django.core.paginator import EmptyPage, Page, Paginator
 from django.db import transaction
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from cardapio.models import Adicional, Produto
-from cardapio.servicos import obter_produto_publico
+from cardapio.servicos import obter_produto_publico, preco_base_combo_percentual
 from contas.models import Usuario
 from mensagens.agendamento import (
     agendar_aviso_estado,
     agendar_mensagens_pagamento,
 )
+from pagamentos.models import EstadoPagamento
 from unidades.models import (
+    PERCENTUAL_CUPOM_PRIMEIRA_COMPRA,
+    CupomPromocional,
     ModoFrete,
     PapelUsuarioUnidade,
     Unidade,
@@ -34,6 +37,7 @@ from .models import (
     SequenciaPedido,
     TipoEntrega,
 )
+from .rotas_entrega import TrajetoNaoEncontrado, distancia_por_trajeto
 
 ZERO = Decimal("0.00")
 LIMITES_ENDERECO = {
@@ -107,6 +111,10 @@ class ConfiguracaoFreteInvalida(ValueError):
     pass
 
 
+class CupomInvalido(ValueError):
+    pass
+
+
 class PedidoOperacionalNaoEncontrado(LookupError):
     pass
 
@@ -159,10 +167,26 @@ class AdicionalCalculado:
 @dataclass(frozen=True, slots=True)
 class ItemCalculado:
     produto: Produto
+    preco_base: Decimal
     quantidade: int
     adicionais: tuple[AdicionalCalculado, ...]
     observacao: str
     total: Decimal
+
+
+@dataclass(frozen=True)
+class ResumoCheckout:
+    itens: tuple[ItemCalculado, ...]
+    subtotal: Decimal
+    desconto: Decimal
+    taxa_entrega: Decimal
+    tempo_estimado_min: int
+    cupom_codigo: str
+    desconto_primeira_compra: bool
+
+    @property
+    def total(self) -> Decimal:
+        return self.subtotal - self.desconto + self.taxa_entrega
 
 
 def consultar_fila_pedidos(
@@ -320,10 +344,18 @@ def transicionar_pedido(
         ator=ator,
         tipo_evento="estado_alterado",
     )
-    if pedido.contato_whatsapp_id and obter_transicao_desfazivel(pedido) is not None:
-        # Pronto (retirada) e saída avisam o cliente depois do prazo de desfazer.
+    concluido = para_estado == EstadoPedido.CONCLUIDO
+    if pedido.contato_whatsapp_id and (
+        concluido or obter_transicao_desfazivel(pedido) is not None
+    ):
         transaction.on_commit(
-            partial(agendar_aviso_estado, pedido.id, evento.id), robust=True
+            partial(
+                agendar_aviso_estado,
+                pedido.id,
+                evento.id,
+                aguardar_desfazer=not concluido,
+            ),
+            robust=True,
         )
     return pedido
 
@@ -453,17 +485,21 @@ def criar_pedido(
     observacoes: str = "",
     data_referencia: date | None = None,
     lembrar_cliente: bool | None = None,
+    cupom_codigo: str = "",
 ) -> Pedido:
     unidade_publica = _validar_unidade(unidade)
     _validar_tipo_atendimento(unidade_publica, tipo_entrega)
     endereco_validado = _validar_endereco(tipo_entrega, endereco)
     nome_validado = _validar_nome_cliente(cliente_nome)
     telefone_validado = _normalizar_telefone(cliente_telefone)
-    itens_calculados = _calcular_itens(unidade_publica, itens)
-    subtotal = sum((item.total for item in itens_calculados), start=ZERO)
-    taxa_entrega = _calcular_taxa_entrega(unidade_publica, tipo_entrega, subtotal)
-    if subtotal + taxa_entrega > Decimal("999999.99"):
-        raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
+    resumo = _calcular_resumo(
+        unidade_publica,
+        tipo_entrega,
+        itens,
+        endereco_validado,
+        telefone_validado,
+        cupom_codigo,
+    )
     data_operacional = data_referencia or timezone.localdate(
         timezone=ZoneInfo(unidade_publica.fuso_horario)
     )
@@ -479,19 +515,108 @@ def criar_pedido(
         lembrar_cliente=lembrar_cliente,
         endereco=endereco_validado,
         observacoes=observacoes.strip(),
-        subtotal=subtotal,
-        desconto=ZERO,
-        taxa_entrega=taxa_entrega,
-        total=subtotal + taxa_entrega,
-        tempo_estimado_min=_obter_tempo_estimado(unidade_publica, tipo_entrega),
+        subtotal=resumo.subtotal,
+        desconto=resumo.desconto,
+        taxa_entrega=resumo.taxa_entrega,
+        total=resumo.total,
+        cupom_codigo_snapshot=resumo.cupom_codigo,
+        desconto_primeira_compra=resumo.desconto_primeira_compra,
+        tempo_estimado_min=resumo.tempo_estimado_min,
     )
-    _persistir_itens(pedido, itens_calculados)
+    _persistir_itens(pedido, resumo.itens)
     EventoPedido.objects.create(
         pedido=pedido,
         tipo="pedido_criado",
         para_estado=EstadoPedido.CRIADO,
     )
     return pedido
+
+
+def cotar_checkout(
+    *, unidade, tipo_entrega, itens, endereco=None, cliente_telefone="", cupom_codigo=""
+):
+    _validar_tipo_atendimento(unidade, tipo_entrega)
+    endereco_validado = _validar_endereco(tipo_entrega, endereco)
+    telefone = (
+        _normalizar_telefone(cliente_telefone)
+        if cliente_telefone or cupom_codigo
+        else ""
+    )
+    return _calcular_resumo(
+        unidade, tipo_entrega, itens, endereco_validado, telefone, cupom_codigo
+    )
+
+
+def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_codigo):
+    itens_calculados = _calcular_itens(unidade, itens)
+    subtotal = sum((item.total for item in itens_calculados), start=ZERO)
+    codigo = cupom_codigo.strip().upper()
+    desconto, codigo_aplicado, primeira_compra = _calcular_desconto(
+        unidade, telefone, codigo, subtotal
+    )
+    taxa_entrega, tempo = _calcular_entrega(unidade, tipo_entrega, subtotal, endereco)
+    resumo = ResumoCheckout(
+        itens_calculados,
+        subtotal,
+        desconto,
+        taxa_entrega,
+        tempo,
+        codigo_aplicado,
+        primeira_compra,
+    )
+    if max(resumo.total, resumo.subtotal) > Decimal("999999.99"):
+        raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
+    return resumo
+
+
+def _calcular_desconto(unidade, telefone, codigo, subtotal):
+    promocional = None
+    if codigo:
+        promocional = (
+            CupomPromocional.objetos.por_unidade(unidade)
+            .filter(codigo=codigo, ativo=True)
+            .first()
+        )
+        if promocional is None and codigo != unidade.codigo_cupom_primeira_compra:
+            raise CupomInvalido("Cupom inválido para esta unidade.")
+
+    legado = bool(codigo and promocional is None)
+    desconto_promocional = (
+        _desconto_percentual(subtotal, promocional.percentual) if promocional else ZERO
+    )
+    if telefone and (unidade.desconto_primeira_compra_automatico or legado):
+        if _pode_usar_desconto_primeira_compra(unidade, telefone):
+            desconto_inicial = _desconto_percentual(
+                subtotal, PERCENTUAL_CUPOM_PRIMEIRA_COMPRA
+            )
+            if desconto_inicial and desconto_inicial >= desconto_promocional:
+                return desconto_inicial, codigo if legado else "", True
+        elif legado:
+            raise CupomInvalido(
+                "O cupom é exclusivo da primeira compra e já está em uso "
+                "ou foi utilizado."
+            )
+    return desconto_promocional, codigo if desconto_promocional else "", False
+
+
+def _pode_usar_desconto_primeira_compra(unidade, telefone):
+    pedidos = Pedido.objetos.por_unidade(unidade).filter(cliente_telefone=telefone)
+    return not pedidos.filter(
+        Q(pagamentos__estado__in=(EstadoPagamento.APROVADO, EstadoPagamento.ESTORNADO))
+        | Q(
+            desconto_primeira_compra=True,
+            estado=EstadoPedido.CRIADO,
+            pagamentos__estado=EstadoPagamento.PENDENTE,
+        )
+    ).exists()
+
+
+def _desconto_percentual(subtotal, percentual):
+    centavo = Decimal("0.01")
+    desconto = (subtotal * percentual / 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return min(desconto, max(ZERO, subtotal - centavo))
 
 
 @transaction.atomic
@@ -667,12 +792,21 @@ def _calcular_item(unidade: Unidade, item: ItemSolicitado) -> ItemCalculado:
         raise ItemPedidoInvalido("Este produto não permite venda avulsa.")
 
     adicionais = _validar_adicionais(produto, item.adicionais_ids)
-    valor_unitario = produto.preco + sum(
+    preco_base = produto.preco_vigente
+    if produto.percentual_desconto_combo is not None:
+        opcoes = [escolha.adicional for escolha in adicionais]
+        if not any(opcao.preco_avulso is not None for opcao in opcoes):
+            raise SelecaoAdicionaisInvalida("Escolha ao menos um produto para o combo.")
+        preco_base = preco_base_combo_percentual(
+            opcoes, produto.percentual_desconto_combo
+        )
+    valor_unitario = preco_base + sum(
         (adicional.adicional.acrescimo_preco for adicional in adicionais),
         start=ZERO,
     )
     return ItemCalculado(
         produto=produto,
+        preco_base=preco_base,
         quantidade=item.quantidade,
         adicionais=adicionais,
         observacao=item.observacao.strip(),
@@ -720,6 +854,42 @@ def _validar_adicionais(
         AdicionalCalculado(adicionais_por_id[adicional_id])
         for adicional_id in adicionais_ids
     )
+
+
+def _calcular_entrega(unidade, tipo_entrega, subtotal, endereco):
+    if (
+        tipo_entrega != TipoEntrega.ENTREGA
+        or unidade.modo_frete != ModoFrete.POR_DISTANCIA
+    ):
+        return _calcular_taxa_entrega(
+            unidade, tipo_entrega, subtotal
+        ), _obter_tempo_estimado(unidade, tipo_entrega)
+
+    try:
+        distancia = Decimal(distancia_por_trajeto(unidade.endereco, endereco)) / 1000
+    except TrajetoNaoEncontrado as erro:
+        raise EnderecoEntregaInvalido(str(erro)) from erro
+    try:
+        faixas = sorted(
+            unidade.faixas_distancia, key=lambda faixa: Decimal(faixa["ate_km"])
+        )
+        for faixa in faixas:
+            if distancia <= Decimal(faixa["ate_km"]):
+                taxa = Decimal(faixa["valor"])
+                if not taxa.is_finite() or taxa < ZERO:
+                    raise ValueError
+                regra = unidade.frete_gratis_condicionado
+                frete_gratis = unidade.frete_gratis_distancia or (
+                    regra is not None
+                    and distancia <= Decimal(regra["ate_km"])
+                    and subtotal > Decimal(regra["acima_subtotal"])
+                )
+                return (ZERO if frete_gratis else taxa), faixa["tempo_minutos"]
+    except (InvalidOperation, KeyError, TypeError, ValueError) as erro:
+        raise ConfiguracaoFreteInvalida(
+            "A tabela de distância da unidade é inválida."
+        ) from erro
+    raise EnderecoEntregaInvalido("O endereço está fora da área de entrega da unidade.")
 
 
 def _calcular_taxa_entrega(
@@ -794,7 +964,7 @@ def _persistir_itens(
             produto=item_calculado.produto,
             nome_snapshot=item_calculado.produto.nome,
             categoria_nome_snapshot=item_calculado.produto.categoria.nome,
-            preco_unitario_snapshot=item_calculado.produto.preco,
+            preco_unitario_snapshot=item_calculado.preco_base,
             quantidade=item_calculado.quantidade,
             observacao=item_calculado.observacao,
         )
@@ -803,7 +973,7 @@ def _persistir_itens(
                 AdicionalItemPedido(
                     item=item,
                     adicional=adicional_calculado.adicional,
-                    nome_snapshot=adicional_calculado.adicional.nome,
+                    nome_snapshot=adicional_calculado.adicional.nome_exibido,
                     acrescimo_preco_snapshot=(
                         adicional_calculado.adicional.acrescimo_preco
                     ),

@@ -29,15 +29,15 @@ def _enviadas(unidade) -> list[MensagemEnviada]:
     return list(MensagemEnviada.objetos.por_unidade(unidade).order_by("id"))
 
 
-def test_primeira_mensagem_recebe_apenas_link_do_cardapio(bh_whatsapp):
+def test_primeira_mensagem_recebe_saudacao_e_link_do_cardapio(bh_whatsapp):
     _receber(bh_whatsapp, "boa tarde! vcs entregam?")
 
     [resposta] = _enviadas(bh_whatsapp)
     assert resposta.tipo == TipoMensagem.SAUDACAO
     assert resposta.contato.numero_e164 == "+5531999990001"
-    assert LINK_CARDAPIO.fullmatch(
-        obter_texto_enviado_falso(resposta.identificador_externo) or ""
-    )
+    texto = obter_texto_enviado_falso(resposta.identificador_externo) or ""
+    assert texto.startswith("Boa tarde! Que bom ter você por aqui.")
+    assert LINK_CARDAPIO.search(texto)
 
 
 def test_cada_mensagem_distinta_do_cliente_recebe_cardapio(bh_whatsapp, relogio):
@@ -143,16 +143,16 @@ def test_novo_oi_com_a_casa_fechada_reenvia_o_cardapio(bh_whatsapp, relogio):
     assert all(m.texto == "https://belo.teste/bh#cliente=…" for m in respostas)
 
 
-def test_casa_fechada_recebe_apenas_link_do_cardapio(bh_whatsapp, relogio):
+def test_casa_fechada_recebe_saudacao_e_link_do_cardapio(bh_whatsapp, relogio):
     relogio.agora = _local(25, 23, 30)
 
     _receber(bh_whatsapp, "boa noite")
 
     [resposta] = _enviadas(bh_whatsapp)
     assert resposta.tipo == TipoMensagem.SAUDACAO_FECHADA
-    assert LINK_CARDAPIO.fullmatch(
-        obter_texto_enviado_falso(resposta.identificador_externo) or ""
-    )
+    texto = obter_texto_enviado_falso(resposta.identificador_externo) or ""
+    assert texto.startswith("Boa noite! Que bom ter você por aqui.")
+    assert LINK_CARDAPIO.search(texto)
 
 
 def test_retorno_do_cardapio_registra_horario_do_atendimento(bh_whatsapp, relogio):
@@ -234,7 +234,7 @@ def test_resposta_do_cardapio_nao_guarda_o_codigo_do_link_no_banco(bh_whatsapp):
     _receber(bh_whatsapp)
 
     [resposta] = _enviadas(bh_whatsapp)
-    link = LINK_CARDAPIO.fullmatch(
+    link = LINK_CARDAPIO.search(
         obter_texto_enviado_falso(resposta.identificador_externo) or ""
     )
     assert link is not None

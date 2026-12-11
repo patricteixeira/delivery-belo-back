@@ -333,6 +333,60 @@ def test_detalhe_omite_grupo_opcional_sem_adicionais_disponiveis() -> None:
 
 
 @pytest.mark.django_db
+def test_detalhe_mostra_adicional_sem_preco_sem_oferecer_compra() -> None:
+    unidade = Unidade.objects.create(nome="Casa BH", slug="bh-preco-pendente")
+    categoria = Categoria.objetos.por_unidade(unidade).create(
+        unidade=unidade, nome="Brunch"
+    )
+    produto = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Açaí",
+        descricao="",
+        preco=Decimal("34.00"),
+    )
+    grupo = criar_grupo_adicional(
+        unidade=unidade,
+        produto=produto,
+        nome="Adicionais",
+        minimo_selecoes=0,
+        maximo_selecoes=2,
+    )
+    adicional = criar_adicional(
+        unidade=unidade,
+        grupo=grupo,
+        nome="Paçoca",
+        acrescimo_preco=Decimal("0.00"),
+        disponivel=False,
+    )
+    adicional.exige_preco = True
+    adicional.save()
+
+    cliente = Client()
+    rota = f"/api/unidades/{unidade.slug}/produtos/{produto.id}/"
+    assert cliente.get(rota).json()["grupos_adicionais"] == []
+    assert cliente.get(rota).json().get("grupos_com_preco_pendente", []) == [
+        {
+            "id": grupo.id,
+            "nome": grupo.nome,
+            "adicionais": [{"id": adicional.id, "nome": adicional.nome}],
+        }
+    ]
+
+    adicional.disponivel = True
+    adicional.save()
+    assert cliente.get(rota).json()["grupos_adicionais"] == []
+
+    adicional.acrescimo_preco = Decimal("3.50")
+    adicional.save()
+    atualizado = cliente.get(rota).json()
+    assert atualizado.get("grupos_com_preco_pendente", []) == []
+    assert atualizado["grupos_adicionais"][0]["adicionais"] == [
+        {"id": adicional.id, "nome": adicional.nome, "acrescimo_preco": "3.50"}
+    ]
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "estado",
     ["outra_unidade", "categoria_inativa", "inativo", "indisponivel"],
