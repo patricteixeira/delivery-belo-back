@@ -29,6 +29,25 @@ class LinhaResumo:
     adicionais: tuple[str, ...] = ()
 
 
+def texto_saudacao_cardapio(
+    momento_local: datetime, primeiro_nome: str, link: str
+) -> str:
+    if 5 <= momento_local.hour < 12:
+        saudacao = "Bom dia"
+    elif 12 <= momento_local.hour < 18:
+        saudacao = "Boa tarde"
+    else:
+        saudacao = "Boa noite"
+
+    chamamento = f"{saudacao}, {primeiro_nome}" if primeiro_nome else saudacao
+    return (
+        f"{chamamento}! Que bom ter você por aqui.\n\n"
+        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
+        f"{link}\n\n"
+        f"{ASSINATURA}"
+    )
+
+
 def formatar_hora(momento_local: datetime) -> str:
     if momento_local.minute == 0:
         return f"{momento_local.hour}h"

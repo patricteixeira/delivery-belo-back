@@ -263,7 +263,9 @@ def _enviar_cardapio(
     enviar_mensagem(
         contato=contato,
         tipo=tipo,
-        texto=link,
+        texto=textos.texto_saudacao_cardapio(
+            _horario_local(unidade, momento), entrada.primeiro_nome_perfil, link
+        ),
         texto_registrado=link_mascarado,
         chave=f"saudacao:{entrada.identificador}",
         momento=momento,
