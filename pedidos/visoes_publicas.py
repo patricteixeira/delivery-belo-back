@@ -1,6 +1,8 @@
+from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -18,17 +20,28 @@ from pagamentos.servicos import (
     regenerar_pix,
     simular_pagamento,
 )
-from unidades.servicos import RecursoPublicoNaoEncontrado
+from unidades.servicos import (
+    RecursoPublicoNaoEncontrado,
+    calcular_aberto_agora,
+    obter_unidade_publica,
+)
 
-from .serializadores_publicos import CheckoutSerializer, PedidoPublicoSerializer
+from .rotas_entrega import ServicoDeRotasIndisponivel
+from .serializadores_publicos import (
+    CheckoutSerializer,
+    CotacaoCheckoutSerializer,
+    PedidoPublicoSerializer,
+)
 from .servicos import (
     ConfiguracaoFreteInvalida,
+    CupomInvalido,
     DadosClienteInvalidos,
     EnderecoEntregaInvalido,
     ItemPedidoInvalido,
     ItemSolicitado,
     SelecaoAdicionaisInvalida,
     TipoAtendimentoIndisponivel,
+    cotar_checkout,
 )
 
 ERROS_VALIDACAO = (
@@ -41,8 +54,18 @@ ERROS_VALIDACAO = (
 )
 
 
+def _verificar_unidade_checkout(slug_unidade):
+    permitidas = settings.UNIDADES_CHECKOUT_PUBLICO
+    if permitidas and slug_unidade not in permitidas:
+        raise RecursoPublicoNaoEncontrado
+
+
 class LimiteDeCheckout(AnonRateThrottle):
     scope = "checkout"
+
+
+class LimiteDeCotacaoCheckout(AnonRateThrottle):
+    scope = "cotacao_checkout"
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -53,6 +76,10 @@ class BasePedidoPublicoView(APIView):
     def handle_exception(self, exc):
         if isinstance(exc, ERROS_VALIDACAO):
             codigo, mensagem, status = "VALIDACAO", str(exc), 400
+        elif isinstance(exc, CupomInvalido):
+            codigo, mensagem, status = "CUPOM_INVALIDO", str(exc), 400
+        elif isinstance(exc, ServicoDeRotasIndisponivel):
+            codigo, mensagem, status = "FRETE_INDISPONIVEL", str(exc), 503
         elif isinstance(exc, RecursoPublicoNaoEncontrado):
             codigo, mensagem, status = "NAO_ENCONTRADO", "Recurso não encontrado.", 404
         elif isinstance(exc, PedidoNaoAceitaCobranca):
@@ -77,6 +104,11 @@ class CheckoutPublicoView(BasePedidoPublicoView):
         entrada = CheckoutSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = dict(entrada.validated_data)
+        _verificar_unidade_checkout(dados["slug_unidade"])
+        if settings.UNIDADES_CHECKOUT_PUBLICO and not dados.get("dados_pagamento"):
+            raise ValidationError(
+                {"dados_pagamento": "Escolha a forma de pagamento para finalizar."}
+            )
         lembrar = dados.pop("lembrar_cliente", None)
         endereco_salvo_id = dados.pop("endereco_salvo_id", None)
         if lembrar is not None:
@@ -102,6 +134,35 @@ class CheckoutPublicoView(BasePedidoPublicoView):
             # Só o aparelho da compra pode pedir o código "Receber no WhatsApp".
             registrar_pedido_no_aparelho(resposta, request, pedido.codigo_publico)
         return resposta
+
+
+class CotacaoCheckoutView(BasePedidoPublicoView):
+    throttle_classes = (LimiteDeCotacaoCheckout,)
+
+    def post(self, request):
+        entrada = CotacaoCheckoutSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        dados = dict(entrada.validated_data)
+        slug_unidade = dados.pop("slug_unidade")
+        _verificar_unidade_checkout(slug_unidade)
+        unidade = obter_unidade_publica(slug_unidade)
+        if not calcular_aberto_agora(unidade):
+            raise TipoAtendimentoIndisponivel(
+                "A unidade está fechada para novos pedidos."
+            )
+        dados["itens"] = [ItemSolicitado(**item) for item in dados["itens"]]
+        resumo = cotar_checkout(unidade=unidade, **dados)
+        return Response(
+            {
+                "subtotal": f"{resumo.subtotal:.2f}",
+                "desconto": f"{resumo.desconto:.2f}",
+                "taxa_entrega": f"{resumo.taxa_entrega:.2f}",
+                "total": f"{resumo.total:.2f}",
+                "tempo_estimado_min": resumo.tempo_estimado_min,
+                "cupom_codigo": resumo.cupom_codigo,
+                "desconto_primeira_compra": resumo.desconto_primeira_compra,
+            }
+        )
 
 
 class AcompanhamentoPublicoView(BasePedidoPublicoView):

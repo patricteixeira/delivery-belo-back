@@ -46,6 +46,9 @@ class PerfilCliente(ModeloComEscopoDeUnidade):
     pedido = models.ForeignKey(
         "pedidos.Pedido", on_delete=models.CASCADE, related_name="+"
     )
+    pedidos_lembrados = models.ManyToManyField(
+        "pedidos.Pedido", related_name="perfis_de_recompra", blank=True
+    )
     enderecos = models.JSONField(default=list, blank=True)
 
     class Meta:

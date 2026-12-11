@@ -47,6 +47,21 @@ def test_producao_recusa_iniciar_sem_chave_secreta() -> None:
     assert "SECRET_KEY" in resultado.stderr
 
 
+def test_producao_usa_o_volume_de_estaticos():
+    resultado = executar_verificacao_producao(
+        {
+            "SECRET_KEY": secrets.token_urlsafe(48),
+            "STATIC_ROOT": "/aplicacao/estaticos",
+        },
+        comando=[
+            "-c",
+            "from django.conf import settings; "
+            "assert settings.STATIC_ROOT == '/aplicacao/estaticos'",
+        ],
+    )
+    assert resultado.returncode == 0, resultado.stderr
+
+
 def test_producao_atende_verificacoes_de_seguranca_do_django() -> None:
     resultado = executar_verificacao_producao(
         {

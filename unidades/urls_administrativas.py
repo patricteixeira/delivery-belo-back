@@ -3,10 +3,22 @@ from django.urls import path
 from .visoes import (
     ConfiguracaoEntregaAdministrativaView,
     ConfiguracaoProducaoView,
+    CupomPrimeiraCompraView,
+    CupomPromocionalView,
     PerfilPublicoAdministrativoView,
 )
 
 urlpatterns = [
+    path("unidades/<slug:slug_unidade>/cupons/", CupomPromocionalView.as_view()),
+    path(
+        "unidades/<slug:slug_unidade>/cupons/<int:cupom_id>/",
+        CupomPromocionalView.as_view(http_method_names=["patch", "options"]),
+    ),
+    path(
+        "unidades/<slug:slug_unidade>/cupom-primeira-compra/",
+        CupomPrimeiraCompraView.as_view(),
+        name="cupom-primeira-compra",
+    ),
     path(
         "unidades/<slug:slug_unidade>/configuracao-producao/",
         ConfiguracaoProducaoView.as_view(),

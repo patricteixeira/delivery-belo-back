@@ -1,3 +1,5 @@
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view
@@ -10,11 +12,13 @@ from rest_framework.views import APIView
 from config.respostas import responder_recurso_nao_encontrado
 from contas.autenticacao import AutenticacaoSessao
 
-from .models import Unidade
+from .models import PERCENTUAL_CUPOM_PRIMEIRA_COMPRA, CupomPromocional, Unidade
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     ConfiguracaoEntregaAdministrativaSerializer,
     ConfiguracaoProducaoSerializer,
+    CupomPrimeiraCompraSerializer,
+    CupomPromocionalSerializer,
     InformacoesPublicasUnidadeSerializer,
     PerfilPublicoAdministrativoSerializer,
     UnidadePublicaResumoSerializer,
@@ -103,6 +107,63 @@ class ConfiguracaoEntregaAdministrativaView(APIView):
             raise ValidationError({erro.campo: [str(erro)]}) from erro
 
         return Response(ConfiguracaoEntregaAdministrativaSerializer(unidade).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class CupomPromocionalView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def get(self, request, **_kwargs):
+        cupons = CupomPromocional.objetos.por_unidade(request.unidade_administrativa)
+        return Response(CupomPromocionalSerializer(cupons, many=True).data)
+
+    def post(self, request, **_kwargs):
+        entrada = CupomPromocionalSerializer(data=request.data)
+        self._salvar(entrada, unidade=request.unidade_administrativa)
+        return Response(entrada.data, status=201)
+
+    def patch(self, request, cupom_id, **_kwargs):
+        cupons = CupomPromocional.objetos.por_unidade(request.unidade_administrativa)
+        cupom = get_object_or_404(cupons, pk=cupom_id)
+        entrada = CupomPromocionalSerializer(cupom, data=request.data, partial=True)
+        self._salvar(entrada)
+        return Response(entrada.data)
+
+    @staticmethod
+    def _salvar(entrada, **atributos):
+        entrada.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                entrada.save(**atributos)
+        except IntegrityError as erro:
+            raise ValidationError(
+                {"codigo": "Esse código já existe na unidade."}
+            ) from erro
+
+
+@method_decorator(never_cache, name="dispatch")
+class CupomPrimeiraCompraView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
+    def get(self, request, **_kwargs):
+        return Response(
+            {
+                "codigo": request.unidade_administrativa.codigo_cupom_primeira_compra,
+                "percentual": PERCENTUAL_CUPOM_PRIMEIRA_COMPRA,
+            }
+        )
+
+    def patch(self, request, **_kwargs):
+        entrada = CupomPrimeiraCompraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        unidade = request.unidade_administrativa
+        unidade.codigo_cupom_primeira_compra = entrada.validated_data["codigo"]
+        unidade.save(update_fields=["codigo_cupom_primeira_compra", "atualizado_em"])
+        return self.get(request)
 
 
 @method_decorator(never_cache, name="dispatch")

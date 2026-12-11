@@ -24,7 +24,9 @@ class ClienteLembradoView(BasePedidoPublicoView):
         return Response(
             {
                 "cliente": consultar_cliente(
-                    slug_unidade, request.COOKIES.get(NOME_COOKIE, "")
+                    slug_unidade,
+                    request.COOKIES.get(NOME_COOKIE, ""),
+                    incluir_pedidos=request.query_params.get("incluir_pedidos") == "1",
                 )
             }
         )

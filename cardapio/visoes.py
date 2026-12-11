@@ -25,11 +25,14 @@ from .serializadores import (
     CategoriaNoCardapioAdministrativoSerializer,
     CategoriaPublicaSerializer,
     DisponibilidadeProdutoSerializer,
+    DuplicarProdutoSerializer,
     FotoProdutoSerializer,
     GrupoAdicionalAdministrativoSerializer,
+    GrupoNoCardapioAdministrativoSerializer,
     ProdutoAdministrativoSerializer,
     ProdutoPublicoSerializer,
     RemocaoFotoProdutoSerializer,
+    ReplicarGrupoAdicionalSerializer,
     UnidadeCardapioAdministrativoSerializer,
     UnidadePublicaSerializer,
 )
@@ -50,11 +53,13 @@ from .servicos import (
     consultar_cardapio_publico,
     consultar_categorias_administrativas,
     consultar_grupos_adicionais_administrativos,
+    consultar_modelos_adicionais,
     consultar_produtos_administrativos,
     criar_adicional_administrativo,
     criar_categoria_administrativa,
     criar_grupo_adicional_administrativo,
     criar_produto_administrativo,
+    duplicar_produto_administrativo,
     obter_adicional_administrativo,
     obter_categoria_administrativa,
     obter_grupo_adicional_administrativo,
@@ -64,6 +69,7 @@ from .servicos import (
     remover_categoria_administrativa,
     remover_grupo_adicional_administrativo,
     remover_produto_administrativo,
+    replicar_grupo_adicional,
 )
 
 
@@ -95,7 +101,9 @@ def detalhar_produto_publico(
     produto_id: int,
 ) -> Response:
     try:
-        produto = obter_produto_publico(slug_unidade, produto_id)
+        produto = obter_produto_publico(
+            slug_unidade, produto_id, incluir_adicionais_sem_preco=True
+        )
     except RecursoPublicoNaoEncontrado:
         return responder_recurso_nao_encontrado()
 
@@ -124,18 +132,21 @@ class BaseCardapioAdministrativoView(APIView):
 
 class CardapioAdministrativoView(BaseCardapioAdministrativoView):
     def get(self, request, **_kwargs) -> Response:
-        categorias = consultar_cardapio_administrativo(request.unidade_administrativa)
-        return Response(
-            {
-                "unidade": UnidadeCardapioAdministrativoSerializer(
-                    request.unidade_administrativa
-                ).data,
-                "categorias": CategoriaNoCardapioAdministrativoSerializer(
-                    categorias,
-                    many=True,
-                ).data,
-            }
-        )
+        unidade = request.unidade_administrativa
+        dados = {
+            "unidade": UnidadeCardapioAdministrativoSerializer(unidade).data,
+            "categorias": CategoriaNoCardapioAdministrativoSerializer(
+                consultar_cardapio_administrativo(unidade),
+                many=True,
+            ).data,
+        }
+        if self.papeis_unidade_permitidos == PAPEIS_GESTAO_UNIDADE:
+            modelos = GrupoNoCardapioAdministrativoSerializer(
+                consultar_modelos_adicionais(unidade), many=True
+            ).data
+            if modelos:
+                dados["modelos_adicionais"] = modelos
+        return Response(dados)
 
 
 class DisponibilidadeCardapioView(CardapioAdministrativoView):
@@ -226,6 +237,18 @@ class ProdutoAdministrativoView(DetalheCardapioAdministrativoView):
     remover = staticmethod(remover_produto_administrativo)
 
 
+class DuplicarProdutoView(BaseCardapioAdministrativoView):
+    def post(self, request, recurso_id, **_kwargs):
+        entrada = DuplicarProdutoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        copia = self._executar(
+            duplicar_produto_administrativo,
+            recurso_id=recurso_id,
+            **entrada.validated_data,
+        )
+        return Response(ProdutoAdministrativoSerializer(copia).data, status=201)
+
+
 class FotoProdutoAdministrativaView(BaseCardapioAdministrativoView):
     parser_classes = (MultiPartParser, JSONParser)
 
@@ -282,6 +305,19 @@ class GrupoAdicionalAdministrativoView(DetalheCardapioAdministrativoView):
     obter = staticmethod(obter_grupo_adicional_administrativo)
     alterar = staticmethod(alterar_grupo_adicional_administrativo)
     remover = staticmethod(remover_grupo_adicional_administrativo)
+
+
+class ReplicarGrupoAdicionalView(BaseCardapioAdministrativoView):
+    def post(self, request, recurso_id, **_kwargs):
+        entrada = ReplicarGrupoAdicionalSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(
+            self._executar(
+                replicar_grupo_adicional,
+                recurso_id=recurso_id,
+                **entrada.validated_data,
+            )
+        )
 
 
 class AdicionaisAdministrativosView(ColecaoCardapioAdministrativaView):

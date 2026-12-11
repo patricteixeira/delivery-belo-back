@@ -1,7 +1,9 @@
+from decimal import Decimal
+
 from django.conf import settings
 from rest_framework import serializers
 
-from .models import ModoFrete, Unidade
+from .models import CupomPromocional, ModoFrete, Unidade
 from .servicos import calcular_aberto_agora
 
 
@@ -21,6 +23,16 @@ class FretePublicoSerializer(serializers.Serializer):
         read_only=True,
     )
     faixas = serializers.JSONField(source="faixas_frete", read_only=True)
+
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if (
+            unidade.modo_frete == ModoFrete.POR_DISTANCIA
+            and not unidade.frete_gratis_distancia
+            and unidade.frete_gratis_condicionado
+        ):
+            dados["frete_gratis_condicionado"] = unidade.frete_gratis_condicionado
+        return dados
 
 
 class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
@@ -71,6 +83,16 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
             "sandbox": settings.PAGBANK_AMBIENTE == "sandbox",
         }
 
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if unidade.codigo_cupom_primeira_compra:
+            dados["cupom_primeira_compra_disponivel"] = True
+        if unidade.desconto_primeira_compra_automatico:
+            dados["desconto_primeira_compra_automatico"] = True
+        if CupomPromocional.objetos.por_unidade(unidade).filter(ativo=True).exists():
+            dados["cupom_promocional_disponivel"] = True
+        return dados
+
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):
     ate_subtotal = serializers.DecimalField(
@@ -85,6 +107,23 @@ class FaixaFreteAdministrativaSerializer(serializers.Serializer):
     )
 
 
+class FaixaDistanciaSerializer(serializers.Serializer):
+    ate_km = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.01")
+    )
+    valor = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=0)
+    tempo_minutos = serializers.IntegerField(min_value=1, max_value=1440)
+
+
+class FreteGratisCondicionadoSerializer(serializers.Serializer):
+    ate_km = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.01")
+    )
+    acima_subtotal = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=0
+    )
+
+
 class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
     aceita_retirada = serializers.BooleanField(required=False)
     aceita_entrega = serializers.BooleanField(required=False)
@@ -96,16 +135,62 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
         required=False,
     )
     faixas_frete = FaixaFreteAdministrativaSerializer(many=True, required=False)
+    faixas_distancia = FaixaDistanciaSerializer(
+        many=True, required=False, max_length=100
+    )
+    frete_gratis_distancia = serializers.BooleanField(required=False)
+    frete_gratis_condicionado = FreteGratisCondicionadoSerializer(
+        required=False, allow_null=True
+    )
     tempo_estimado_retirada_min = serializers.IntegerField(
-        min_value=1,
-        max_value=1440,
-        required=False,
+        min_value=1, max_value=1440, required=False
     )
     tempo_estimado_entrega_min = serializers.IntegerField(
-        min_value=1,
-        max_value=1440,
-        required=False,
+        min_value=1, max_value=1440, required=False
     )
+
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if unidade.frete_gratis_condicionado is None:
+            dados.pop("frete_gratis_condicionado")
+        if (
+            not unidade.faixas_distancia
+            and unidade.modo_frete != ModoFrete.POR_DISTANCIA
+        ):
+            dados.pop("faixas_distancia")
+            dados.pop("frete_gratis_distancia")
+        return dados
+
+
+class CupomPromocionalSerializer(serializers.ModelSerializer):
+    codigo = serializers.RegexField(r"^[A-Za-z0-9_-]+$", max_length=40)
+    percentual = serializers.IntegerField(min_value=1, max_value=99)
+
+    class Meta:
+        model = CupomPromocional
+        fields = ("id", "codigo", "percentual", "ativo")
+
+    def validate_codigo(self, codigo):
+        return codigo.upper()
+
+    def create(self, dados):
+        unidade = dados["unidade"]
+        return CupomPromocional.objetos.por_unidade(unidade).create(**dados)
+
+    def update(self, cupom, dados):
+        for campo, valor in dados.items():
+            setattr(cupom, campo, valor)
+        cupom.save(update_fields=[*dados, "atualizado_em"])
+        return cupom
+
+
+class CupomPrimeiraCompraSerializer(serializers.Serializer):
+    codigo = serializers.RegexField(
+        r"^[A-Za-z0-9_-]+$", max_length=40, allow_blank=True
+    )
+
+    def validate_codigo(self, valor):
+        return valor.upper()
 
 
 class ConfiguracaoProducaoSerializer(serializers.Serializer):

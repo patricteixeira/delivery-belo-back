@@ -34,21 +34,19 @@ def agendar_mensagens_pagamento(pedido_id: int) -> None:
         _preservar_aviso(tarefa_enviar_mensagens_pagamento.name, [pedido_id], {})
 
 
-def agendar_aviso_estado(pedido_id: int, evento_id: int) -> None:
+def agendar_aviso_estado(
+    pedido_id: int, evento_id: int, *, aguardar_desfazer: bool = True
+) -> None:
     from pedidos.servicos import JANELA_DESFAZER
 
     from .tarefas import tarefa_enviar_aviso_estado
 
-    # O aviso espera o prazo de desfazer; a tarefa confere se a transição continua
-    # valendo antes de enviar.
+    # A tarefa confere se a transição continua valendo antes de enviar.
+    parametros = {"pedido_id": pedido_id, "evento_id": evento_id}
     try:
         tarefa_enviar_aviso_estado.apply_async(
-            kwargs={"pedido_id": pedido_id, "evento_id": evento_id},
-            countdown=int(JANELA_DESFAZER.total_seconds()),
+            kwargs=parametros,
+            countdown=int(JANELA_DESFAZER.total_seconds()) if aguardar_desfazer else 0,
         )
     except (OperationalError, ConnectionError):
-        _preservar_aviso(
-            tarefa_enviar_aviso_estado.name,
-            [],
-            {"pedido_id": pedido_id, "evento_id": evento_id},
-        )
+        _preservar_aviso(tarefa_enviar_aviso_estado.name, [], parametros)
