@@ -101,7 +101,9 @@ def detalhar_produto_publico(
     produto_id: int,
 ) -> Response:
     try:
-        produto = obter_produto_publico(slug_unidade, produto_id)
+        produto = obter_produto_publico(
+            slug_unidade, produto_id, incluir_adicionais_sem_preco=True
+        )
     except RecursoPublicoNaoEncontrado:
         return responder_recurso_nao_encontrado()
 

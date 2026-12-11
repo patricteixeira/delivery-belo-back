@@ -173,6 +173,7 @@ class Adicional(ModeloComEscopoDeUnidade):
     nome = models.CharField(max_length=140)
     acrescimo_preco = models.DecimalField(max_digits=8, decimal_places=2)
     disponivel = models.BooleanField(default=True)
+    exige_preco = models.BooleanField(default=False, db_default=False)
     produto_componente = models.ForeignKey(
         Produto,
         on_delete=models.PROTECT,

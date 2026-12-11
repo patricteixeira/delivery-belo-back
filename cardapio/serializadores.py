@@ -135,6 +135,22 @@ class GrupoAdicionalPublicoSerializer(serializers.ModelSerializer):
         )
 
 
+class AdicionalSemPrecoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Adicional
+        fields = ("id", "nome")
+
+
+class GrupoComPrecoPendenteSerializer(serializers.ModelSerializer):
+    adicionais = AdicionalSemPrecoSerializer(
+        many=True, read_only=True, source="adicionais_sem_preco"
+    )
+
+    class Meta:
+        model = GrupoAdicional
+        fields = ("id", "nome", "adicionais")
+
+
 class ProdutoPublicoSerializer(ProdutoResumoSerializer):
     categoria = CategoriaResumoSerializer(read_only=True)
     grupos_adicionais = GrupoAdicionalPublicoSerializer(
@@ -142,6 +158,15 @@ class ProdutoPublicoSerializer(ProdutoResumoSerializer):
         read_only=True,
         source="grupos_publicos",
     )
+    grupos_com_preco_pendente = GrupoComPrecoPendenteSerializer(
+        many=True, read_only=True
+    )
+
+    def to_representation(self, produto):
+        dados = super().to_representation(produto)
+        if not dados.get("grupos_com_preco_pendente"):
+            dados.pop("grupos_com_preco_pendente", None)
+        return dados
 
     class Meta:
         model = Produto
@@ -153,6 +178,7 @@ class ProdutoPublicoSerializer(ProdutoResumoSerializer):
             "chave_foto",
             "categoria",
             "grupos_adicionais",
+            "grupos_com_preco_pendente",
             "preco_minimo",
             "venda_avulsa",
             "informacoes",

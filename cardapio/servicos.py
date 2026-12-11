@@ -683,7 +683,22 @@ def _grupos_publicos_da_unidade(unidade, agora) -> QuerySet[GrupoAdicional]:
     )
 
 
-def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
+def _grupos_com_preco_pendente(unidade):
+    adicionais = Adicional.objetos.por_unidade(unidade).filter(
+        exige_preco=True, acrescimo_preco=0
+    )
+    return (
+        GrupoAdicional.objetos.por_unidade(unidade)
+        .filter(pk__in=adicionais.order_by().values("grupo_id"))
+        .prefetch_related(
+            Prefetch("adicionais", queryset=adicionais, to_attr="adicionais_sem_preco")
+        )
+    )
+
+
+def obter_produto_publico(
+    slug_unidade: str, produto_id: int, *, incluir_adicionais_sem_preco: bool = False
+) -> Produto:
     unidade = obter_unidade_publica(slug_unidade)
     agora = timezone.localtime(timezone.now(), ZoneInfo(unidade.fuso_horario))
     produtos_publicos = (
@@ -700,6 +715,15 @@ def obter_produto_publico(slug_unidade: str, produto_id: int) -> Produto:
             )
         )
     )
+
+    if incluir_adicionais_sem_preco:
+        produtos_publicos = produtos_publicos.prefetch_related(
+            Prefetch(
+                "grupos_adicionais",
+                queryset=_grupos_com_preco_pendente(unidade),
+                to_attr="grupos_com_preco_pendente",
+            )
+        )
 
     try:
         return produtos_publicos.get(id=produto_id)
@@ -789,9 +813,14 @@ def _opcao_disponivel(unidade, agora, prefixo=""):
             f"{componente}categoria__ativo": True,
         }
     )
-    return Q(**{f"{prefixo}disponivel": True, f"{prefixo}unidade": unidade}) & (
-        Q(**{f"{componente}isnull": True})
-        | (ativo & _no_horario(f"{componente}horarios_disponibilidade", agora))
+    sem_preco = Q(**{f"{prefixo}exige_preco": True, f"{prefixo}acrescimo_preco": 0})
+    return (
+        Q(**{f"{prefixo}disponivel": True, f"{prefixo}unidade": unidade})
+        & ~sem_preco
+        & (
+            Q(**{f"{componente}isnull": True})
+            | (ativo & _no_horario(f"{componente}horarios_disponibilidade", agora))
+        )
     )
 
 
