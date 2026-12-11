@@ -171,17 +171,18 @@ def test_cada_novo_pedido_recebe_a_saudacao_completa(
     valor = carga["entry"][0]["changes"][0]["value"]
     valor["contacts"] = contatos
     relogio.avancar(hours=-1)
-    for numero in range(2):
+    for numero, intervalo in enumerate(({}, {"hours": 3}, {"days": 14})):
+        relogio.avancar(**intervalo)
         valor["messages"][0]["id"] = f"wamid.pedido.{numero}"
         valor["messages"][0]["timestamp"] = str(int(relogio.agora.timestamp()))
         resposta = _postar(carga, settings.SEGREDO_WEBHOOK_WHATSAPP)
         assert resposta.status_code == 200
-        relogio.avancar(days=14, hours=3)
 
     mensagens = list(MensagemEnviada.objetos.por_unidade(bh_whatsapp).order_by("id"))
-    assert len(mensagens) == 2
+    assert len(mensagens) == 3
     links = []
-    for mensagem, saudacao in zip(mensagens, ("Bom dia", "Boa tarde"), strict=True):
+    saudacoes = ("Bom dia", "Boa tarde", "Boa tarde")
+    for mensagem, saudacao in zip(mensagens, saudacoes, strict=True):
         texto = obter_texto_enviado_falso(mensagem.identificador_externo) or ""
         resultado = re.fullmatch(
             re.escape(
@@ -196,7 +197,7 @@ def test_cada_novo_pedido_recebe_a_saudacao_completa(
         assert resultado is not None
         links.append(resultado[1])
 
-    assert links[0] != links[1]
+    assert len(set(links)) == 3
 
 
 def test_mensagem_sem_texto_abre_conversa():
