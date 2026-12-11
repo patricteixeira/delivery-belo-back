@@ -158,6 +158,44 @@ def test_checkout_reserva_cupom_para_a_primeira_compra(carrinho):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("subtotal", "metros", "taxa", "prazo"),
+    [
+        ("70.00", 5000, "13.99", 32),
+        ("70.01", 5000, "0.00", 32),
+        ("80.00", 5001, "14.99", 33),
+    ],
+)
+def test_cotacao_aplica_frete_gratis_so_acima_do_subtotal_e_ate_o_limite(
+    carrinho,
+    monkeypatch,
+    subtotal,
+    metros,
+    taxa,
+    prazo,
+):
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.faixas_distancia = [
+        {"ate_km": "5.00", "valor": "13.99", "tempo_minutos": 32},
+        {"ate_km": "5.50", "valor": "14.99", "tempo_minutos": 33},
+    ]
+    unidade.frete_gratis_condicionado = {"ate_km": "5.00", "acima_subtotal": "70.00"}
+    unidade.save()
+    Produto.objetos.por_unidade(unidade).update(preco=Decimal(subtotal))
+    dados["itens"][0]["quantidade"] = 1
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA)
+    monkeypatch.setattr("pedidos.servicos.distancia_por_trajeto", lambda *_: metros)
+
+    resposta = APIClient().post("/api/pedidos/cotar/", dados, format="json")
+    assert resposta.status_code == 200
+    assert resposta.json()["taxa_entrega"] == taxa
+    assert resposta.json()["tempo_estimado_min"] == prazo
+    assert resposta.json()["desconto_primeira_compra"] is True
+
+
+@pytest.mark.django_db
 def test_cotacao_por_distancia_usa_trajeto_no_servidor_e_limite_de_entrega(
     carrinho,
     monkeypatch,

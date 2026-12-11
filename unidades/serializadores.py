@@ -24,6 +24,16 @@ class FretePublicoSerializer(serializers.Serializer):
     )
     faixas = serializers.JSONField(source="faixas_frete", read_only=True)
 
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if (
+            unidade.modo_frete == ModoFrete.POR_DISTANCIA
+            and not unidade.frete_gratis_distancia
+            and unidade.frete_gratis_condicionado
+        ):
+            dados["frete_gratis_condicionado"] = unidade.frete_gratis_condicionado
+        return dados
+
 
 class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
     """O que a entrada editorial precisa de cada casa, numa requisição só."""
@@ -105,6 +115,15 @@ class FaixaDistanciaSerializer(serializers.Serializer):
     tempo_minutos = serializers.IntegerField(min_value=1, max_value=1440)
 
 
+class FreteGratisCondicionadoSerializer(serializers.Serializer):
+    ate_km = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.01")
+    )
+    acima_subtotal = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=0
+    )
+
+
 class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
     aceita_retirada = serializers.BooleanField(required=False)
     aceita_entrega = serializers.BooleanField(required=False)
@@ -120,6 +139,9 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
         many=True, required=False, max_length=100
     )
     frete_gratis_distancia = serializers.BooleanField(required=False)
+    frete_gratis_condicionado = FreteGratisCondicionadoSerializer(
+        required=False, allow_null=True
+    )
     tempo_estimado_retirada_min = serializers.IntegerField(
         min_value=1, max_value=1440, required=False
     )
@@ -129,6 +151,8 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
 
     def to_representation(self, unidade):
         dados = super().to_representation(unidade)
+        if unidade.frete_gratis_condicionado is None:
+            dados.pop("frete_gratis_condicionado")
         if (
             not unidade.faixas_distancia
             and unidade.modo_frete != ModoFrete.POR_DISTANCIA

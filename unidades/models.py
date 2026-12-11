@@ -53,6 +53,7 @@ class Unidade(models.Model):
     faixas_frete = models.JSONField(default=list, blank=True)
     faixas_distancia = models.JSONField(default=list, blank=True)
     frete_gratis_distancia = models.BooleanField(default=False)
+    frete_gratis_condicionado = models.JSONField(default=None, null=True, blank=True)
     codigo_cupom_primeira_compra = models.CharField(
         max_length=40, blank=True, default=""
     )

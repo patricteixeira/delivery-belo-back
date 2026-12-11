@@ -108,6 +108,7 @@ def alterar_configuracao_entrega(
         "faixas_frete": unidade.faixas_frete,
         "faixas_distancia": unidade.faixas_distancia,
         "frete_gratis_distancia": unidade.frete_gratis_distancia,
+        "frete_gratis_condicionado": unidade.frete_gratis_condicionado,
         "tempo_estimado_retirada_min": unidade.tempo_estimado_retirada_min,
         "tempo_estimado_entrega_min": unidade.tempo_estimado_entrega_min,
     }
@@ -115,6 +116,9 @@ def alterar_configuracao_entrega(
     valores["faixas_frete"] = _normalizar_faixas_frete(valores["faixas_frete"])
     valores["faixas_distancia"] = _normalizar_faixas_distancia(
         valores["faixas_distancia"]
+    )
+    valores["frete_gratis_condicionado"] = _normalizar_frete_gratis_condicionado(
+        valores["frete_gratis_condicionado"]
     )
     _validar_coerencia_frete(valores)
 
@@ -200,6 +204,25 @@ def _validar_coerencia_frete(valores: dict) -> None:
             "valor_frete",
             "O frete grátis deve ter valor zero.",
         )
+
+
+def _normalizar_frete_gratis_condicionado(regra):
+    if regra is None:
+        return None
+    try:
+        limite = Decimal(str(regra["ate_km"]))
+        subtotal = Decimal(str(regra["acima_subtotal"]))
+        if not (
+            Decimal("0.01") <= limite <= Decimal("999.99")
+            and 0 <= subtotal <= Decimal("999999.99")
+        ):
+            raise ValueError
+    except (InvalidOperation, KeyError, TypeError, ValueError) as erro:
+        raise ConfiguracaoEntregaInvalida(
+            "frete_gratis_condicionado",
+            "Informe a distância limite e o subtotal para o frete grátis.",
+        ) from erro
+    return {"ate_km": f"{limite:.2f}", "acima_subtotal": f"{subtotal:.2f}"}
 
 
 def _normalizar_faixas_distancia(faixas):

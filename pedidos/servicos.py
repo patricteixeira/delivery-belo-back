@@ -878,9 +878,13 @@ def _calcular_entrega(unidade, tipo_entrega, subtotal, endereco):
                 taxa = Decimal(faixa["valor"])
                 if not taxa.is_finite() or taxa < ZERO:
                     raise ValueError
-                return (ZERO if unidade.frete_gratis_distancia else taxa), faixa[
-                    "tempo_minutos"
-                ]
+                regra = unidade.frete_gratis_condicionado
+                frete_gratis = unidade.frete_gratis_distancia or (
+                    regra is not None
+                    and distancia <= Decimal(regra["ate_km"])
+                    and subtotal > Decimal(regra["acima_subtotal"])
+                )
+                return (ZERO if frete_gratis else taxa), faixa["tempo_minutos"]
     except (InvalidOperation, KeyError, TypeError, ValueError) as erro:
         raise ConfiguracaoFreteInvalida(
             "A tabela de distância da unidade é inválida."
