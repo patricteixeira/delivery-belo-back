@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -382,8 +383,13 @@ def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> 
 def calcular_estado_cardapio(
     unidade: Unidade, momento: datetime | None = None
 ) -> EstadoCardapio:
-    if not unidade.ativo or not calcular_aberto_agora(unidade, momento):
+    agora = momento or timezone.now()
+    if not unidade.ativo or not calcular_aberto_agora(unidade, agora):
         return EstadoCardapio.FECHADO
+    if unidade.slug == "bh" and settings.CARDAPIO_BH_MANUTENCAO:
+        inicio, fim = settings.CARDAPIO_BH_MANUTENCAO
+        if inicio <= agora < fim:
+            return EstadoCardapio.FECHADO
     if unidade.cardapio_pausado:
         return EstadoCardapio.PAUSADO
     return EstadoCardapio.ABERTO

@@ -4,7 +4,11 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from unidades.models import Unidade
-from unidades.servicos import calcular_aberto_agora
+from unidades.servicos import (
+    EstadoCardapio,
+    calcular_aberto_agora,
+    calcular_estado_cardapio,
+)
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 EXPEDIENTE = [
@@ -85,3 +89,27 @@ def test_usa_o_fuso_da_propria_unidade() -> None:
 
     assert calcular_aberto_agora(brasileira, momento) is False
     assert calcular_aberto_agora(americana, momento) is True
+
+
+def test_manutencao_temporaria_de_bh_respeita_limites_sem_mudar_expediente(settings):
+    inicio = _momento(8, dia=23)
+    fim = _momento(20, dia=23)
+    settings.CARDAPIO_BH_MANUTENCAO = (
+        datetime.fromisoformat("2026-08-23T11:00:00+00:00"),
+        datetime.fromisoformat("2026-08-23T23:00:00+00:00"),
+    )
+    belo_horizonte = Unidade(slug="bh", horarios_funcionamento=EXPEDIENTE)
+    sao_paulo = Unidade(slug="sp", horarios_funcionamento=EXPEDIENTE)
+
+    assert calcular_aberto_agora(belo_horizonte, inicio) is True
+    assert calcular_estado_cardapio(belo_horizonte, inicio) == EstadoCardapio.FECHADO
+    assert (
+        calcular_estado_cardapio(belo_horizonte, _momento(19, 59, dia=23))
+        == EstadoCardapio.FECHADO
+    )
+    assert calcular_estado_cardapio(belo_horizonte, fim) == EstadoCardapio.ABERTO
+    assert calcular_estado_cardapio(sao_paulo, inicio) == EstadoCardapio.ABERTO
+    assert (
+        calcular_estado_cardapio(belo_horizonte, _momento(8, dia=24))
+        == EstadoCardapio.ABERTO
+    )

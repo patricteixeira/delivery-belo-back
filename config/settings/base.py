@@ -1,6 +1,8 @@
+from datetime import datetime
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -109,6 +111,19 @@ PERMITIR_PAGBANK_SANDBOX = False
 PERMITIR_GATEWAY_PIX_FALSO = False
 AMBIENTE_HOMOLOGACAO = False
 UNIDADES_CHECKOUT_PUBLICO = env.list("UNIDADES_CHECKOUT_PUBLICO", default=[])
+# Exceção com data de fim. O expediente semanal continua sendo o da unidade.
+CARDAPIO_BH_MANUTENCAO = tuple(
+    datetime.fromisoformat(momento)
+    for momento in env.list("CARDAPIO_BH_MANUTENCAO", default=[])
+)
+if CARDAPIO_BH_MANUTENCAO and (
+    len(CARDAPIO_BH_MANUTENCAO) != 2
+    or any(momento.utcoffset() is None for momento in CARDAPIO_BH_MANUTENCAO)
+    or CARDAPIO_BH_MANUTENCAO[0] >= CARDAPIO_BH_MANUTENCAO[1]
+):
+    raise ImproperlyConfigured(
+        "CARDAPIO_BH_MANUTENCAO deve conter início e fim em ISO 8601, com fuso."
+    )
 PIX_TTL_SEGUNDOS = env.int("PIX_TTL_SEGUNDOS", default=1800)
 SEGREDO_WEBHOOK_PAGAMENTOS = env("SEGREDO_WEBHOOK_PAGAMENTOS", default="")
 
