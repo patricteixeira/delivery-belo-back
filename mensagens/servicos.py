@@ -14,7 +14,11 @@ from django.utils import timezone
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
-from unidades.servicos import RecursoPublicoNaoEncontrado, calcular_aberto_agora
+from unidades.servicos import (
+    EstadoCardapio,
+    RecursoPublicoNaoEncontrado,
+    calcular_estado_cardapio,
+)
 
 from . import textos
 from .agendamento import agendar_mensagens_pagamento
@@ -254,9 +258,18 @@ def _enviar_cardapio(
     link = settings.ORIGEM_SITE_PUBLICO + caminho
     # O código do link só existe no texto enviado; o banco guarda o hash dele.
     link_mascarado = f"{link.split('#', 1)[0]}#cliente=…"
+    estado = calcular_estado_cardapio(unidade, momento)
+    avisos = {
+        EstadoCardapio.FECHADO: (
+            "Estamos fechados agora. Horários de funcionamento no link abaixo:"
+        ),
+        EstadoCardapio.PAUSADO: (
+            "O delivery está pausado no momento. Consulte os horários pelo link:"
+        ),
+    }
     tipo = (
         TipoMensagem.SAUDACAO
-        if calcular_aberto_agora(unidade, momento)
+        if estado == EstadoCardapio.ABERTO
         else TipoMensagem.SAUDACAO_FECHADA
     )
 
@@ -264,7 +277,10 @@ def _enviar_cardapio(
         contato=contato,
         tipo=tipo,
         texto=textos.texto_saudacao_cardapio(
-            _horario_local(unidade, momento), entrada.primeiro_nome_perfil, link
+            _horario_local(unidade, momento),
+            entrada.primeiro_nome_perfil,
+            link,
+            aviso=avisos.get(estado, ""),
         ),
         texto_registrado=link_mascarado,
         chave=f"saudacao:{entrada.identificador}",

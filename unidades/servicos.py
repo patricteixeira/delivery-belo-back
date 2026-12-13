@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
@@ -20,6 +21,12 @@ PAPEIS_GESTAO_UNIDADE = frozenset(
         PapelUsuarioUnidade.GERENTE_UNIDADE,
     }
 )
+
+
+class EstadoCardapio(StrEnum):
+    ABERTO = "aberto"
+    FECHADO = "fechado"
+    PAUSADO = "pausado"
 
 
 class RecursoPublicoNaoEncontrado(LookupError):
@@ -370,6 +377,25 @@ def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> 
         return horario["abre"] <= hora_corrente < horario["fecha"]
 
     return False
+
+
+def calcular_estado_cardapio(
+    unidade: Unidade, momento: datetime | None = None
+) -> EstadoCardapio:
+    if not unidade.ativo or not calcular_aberto_agora(unidade, momento):
+        return EstadoCardapio.FECHADO
+    if unidade.cardapio_pausado:
+        return EstadoCardapio.PAUSADO
+    return EstadoCardapio.ABERTO
+
+
+@transaction.atomic
+def alterar_pausa_cardapio(*, unidade: Unidade, cardapio_pausado: bool) -> Unidade:
+    unidade = Unidade.objects.select_for_update().get(pk=unidade.pk)
+    if unidade.cardapio_pausado != cardapio_pausado:
+        unidade.cardapio_pausado = cardapio_pausado
+        unidade.save(update_fields=["cardapio_pausado", "atualizado_em"])
+    return unidade
 
 
 def calcular_proxima_abertura(

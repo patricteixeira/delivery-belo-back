@@ -22,7 +22,6 @@ from pagamentos.servicos import (
 )
 from unidades.servicos import (
     RecursoPublicoNaoEncontrado,
-    calcular_aberto_agora,
     obter_unidade_publica,
 )
 
@@ -146,10 +145,6 @@ class CotacaoCheckoutView(BasePedidoPublicoView):
         slug_unidade = dados.pop("slug_unidade")
         _verificar_unidade_checkout(slug_unidade)
         unidade = obter_unidade_publica(slug_unidade)
-        if not calcular_aberto_agora(unidade):
-            raise TipoAtendimentoIndisponivel(
-                "A unidade está fechada para novos pedidos."
-            )
         dados["itens"] = [ItemSolicitado(**item) for item in dados["itens"]]
         resumo = cotar_checkout(unidade=unidade, **dados)
         return Response(

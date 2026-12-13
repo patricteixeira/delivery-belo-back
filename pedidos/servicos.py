@@ -26,7 +26,12 @@ from unidades.models import (
     Unidade,
     VinculoUsuarioUnidade,
 )
-from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
+from unidades.servicos import (
+    EstadoCardapio,
+    RecursoPublicoNaoEncontrado,
+    calcular_estado_cardapio,
+    obter_unidade_publica,
+)
 
 from .models import (
     AdicionalItemPedido,
@@ -535,6 +540,7 @@ def criar_pedido(
 def cotar_checkout(
     *, unidade, tipo_entrega, itens, endereco=None, cliente_telefone="", cupom_codigo=""
 ):
+    validar_disponibilidade_cardapio(unidade)
     _validar_tipo_atendimento(unidade, tipo_entrega)
     endereco_validado = _validar_endereco(tipo_entrega, endereco)
     telefone = (
@@ -545,6 +551,14 @@ def cotar_checkout(
     return _calcular_resumo(
         unidade, tipo_entrega, itens, endereco_validado, telefone, cupom_codigo
     )
+
+
+def validar_disponibilidade_cardapio(unidade: Unidade) -> None:
+    estado = calcular_estado_cardapio(unidade)
+    if estado == EstadoCardapio.FECHADO:
+        raise TipoAtendimentoIndisponivel("A unidade está fechada para novos pedidos.")
+    if estado == EstadoCardapio.PAUSADO:
+        raise TipoAtendimentoIndisponivel("O delivery está pausado no momento.")
 
 
 def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_codigo):

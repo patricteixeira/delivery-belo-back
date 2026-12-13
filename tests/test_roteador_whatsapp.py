@@ -152,6 +152,20 @@ def test_casa_fechada_recebe_saudacao_e_link_do_cardapio(bh_whatsapp, relogio):
     assert resposta.tipo == TipoMensagem.SAUDACAO_FECHADA
     texto = obter_texto_enviado_falso(resposta.identificador_externo) or ""
     assert texto.startswith("Boa noite! Que bom ter você por aqui.")
+    assert "Estamos fechados agora." in texto
+    assert "Horários de funcionamento" in texto
+    assert LINK_CARDAPIO.search(texto)
+
+
+def test_delivery_pausado_recebe_saudacao_e_link_do_cardapio(bh_whatsapp):
+    bh_whatsapp.cardapio_pausado = True
+    bh_whatsapp.save(update_fields=["cardapio_pausado"])
+    _receber(bh_whatsapp, "Fazer Pedido")
+
+    [resposta] = _enviadas(bh_whatsapp)
+    texto = obter_texto_enviado_falso(resposta.identificador_externo) or ""
+    assert texto.startswith("Boa tarde! Que bom ter você por aqui.")
+    assert "O delivery está pausado no momento." in texto
     assert LINK_CARDAPIO.search(texto)
 
 

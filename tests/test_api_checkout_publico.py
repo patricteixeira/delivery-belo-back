@@ -11,7 +11,12 @@ from pagamentos.gateway import GatewayPixFalso, GatewayPixIndisponivel
 from pagamentos.models import CobrancaFalsa, EstadoPagamento, Pagamento
 from pagamentos.servicos import expirar_pagamento
 from pedidos.models import EstadoPedido, Pedido
-from unidades.models import CupomPromocional, Unidade
+from unidades.models import (
+    CupomPromocional,
+    PapelUsuarioUnidade,
+    Unidade,
+    VinculoUsuarioUnidade,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -389,6 +394,73 @@ def test_checkout_revalida_expediente_no_servidor(carrinho):
 
     assert resposta.status_code == 400
     assert not Pedido.objetos.por_unidade(unidade).exists()
+
+
+@pytest.mark.django_db
+def test_equipe_pausa_e_reativa_cardapio_respeitando_expediente(
+    carrinho, django_user_model, monkeypatch
+):
+    unidade, dados = carrinho
+    atendente = django_user_model.objects.create_user(username="atendente-cardapio")
+    VinculoUsuarioUnidade.objects.create(
+        usuario=atendente, unidade=unidade, papel=PapelUsuarioUnidade.ATENDENTE
+    )
+    outra = Unidade.objects.create(nome="Outra casa", slug="outra-casa")
+    cliente = APIClient()
+    equipe = APIClient(enforce_csrf_checks=True)
+    equipe.force_login(atendente)
+    equipe.get("/api/autenticacao/csrf/")
+    csrf = equipe.cookies["csrftoken"].value
+    rota = f"/api/administracao/unidades/{unidade.slug}/pausa-cardapio/"
+    informacoes = f"/api/unidades/{unidade.slug}/informacoes/"
+
+    assert cliente.get(rota).status_code == 401
+    assert (
+        equipe.patch(rota, {"cardapio_pausado": True}, format="json").status_code == 403
+    )
+    rota_outra = f"/api/administracao/unidades/{outra.slug}/pausa-cardapio/"
+    assert (
+        equipe.patch(
+            rota_outra, {"cardapio_pausado": True}, format="json", HTTP_X_CSRFTOKEN=csrf
+        ).status_code
+        == 403
+    )
+    assert equipe.get(rota).json()["estado_cardapio"] == "aberto"
+
+    def marcar(pausado):
+        return equipe.patch(
+            rota, {"cardapio_pausado": pausado}, format="json", HTTP_X_CSRFTOKEN=csrf
+        )
+
+    assert marcar(True).json() == {
+        "cardapio_pausado": True,
+        "estado_cardapio": "pausado",
+    }
+    estado = cliente.get(informacoes).json()
+    assert estado["estado_cardapio"] == "pausado"
+    assert estado["aberto_agora"] is False
+    for destino in ("/api/pedidos/cotar/", "/api/pedidos/"):
+        resposta = cliente.post(destino, dados, format="json")
+        assert resposta.status_code == 400
+        assert "pausado" in resposta.json()["erro"]["mensagem"]
+    assert not Pedido.objetos.por_unidade(unidade).exists()
+    assert not CobrancaFalsa.objects.exists()
+
+    monkeypatch.setattr(
+        "unidades.servicos.timezone.now", lambda: datetime(2026, 9, 4, 21, tzinfo=UTC)
+    )
+    assert marcar(False).json() == {
+        "cardapio_pausado": False,
+        "estado_cardapio": "fechado",
+    }
+    assert cliente.get(informacoes).json()["estado_cardapio"] == "fechado"
+    assert criar_checkout(dados).status_code == 400
+
+    monkeypatch.setattr(
+        "unidades.servicos.timezone.now", lambda: datetime(2026, 9, 4, 15, tzinfo=UTC)
+    )
+    assert cliente.get(informacoes).json()["estado_cardapio"] == "aberto"
+    assert criar_checkout(dados).status_code == 201
 
 
 @pytest.mark.django_db

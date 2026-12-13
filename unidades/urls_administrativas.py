@@ -5,10 +5,12 @@ from .visoes import (
     ConfiguracaoProducaoView,
     CupomPrimeiraCompraView,
     CupomPromocionalView,
+    PausaCardapioView,
     PerfilPublicoAdministrativoView,
 )
 
 urlpatterns = [
+    path("unidades/<slug:slug_unidade>/pausa-cardapio/", PausaCardapioView.as_view()),
     path("unidades/<slug:slug_unidade>/cupons/", CupomPromocionalView.as_view()),
     path(
         "unidades/<slug:slug_unidade>/cupons/<int:cupom_id>/",

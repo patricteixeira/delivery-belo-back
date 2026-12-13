@@ -30,7 +30,7 @@ class LinhaResumo:
 
 
 def texto_saudacao_cardapio(
-    momento_local: datetime, primeiro_nome: str, link: str
+    momento_local: datetime, primeiro_nome: str, link: str, *, aviso: str = ""
 ) -> str:
     if 5 <= momento_local.hour < 12:
         saudacao = "Bom dia"
@@ -40,11 +40,12 @@ def texto_saudacao_cardapio(
         saudacao = "Boa noite"
 
     chamamento = f"{saudacao}, {primeiro_nome}" if primeiro_nome else saudacao
+    convite = (
+        aviso
+        or "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:"
+    )
     return (
-        f"{chamamento}! Que bom ter você por aqui.\n\n"
-        "Nosso cardápio está aqui, pra você escolher com calma o que mais gostar:\n"
-        f"{link}\n\n"
-        f"{ASSINATURA}"
+        f"{chamamento}! Que bom ter você por aqui.\n\n{convite}\n{link}\n\n{ASSINATURA}"
     )
 
 

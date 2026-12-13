@@ -34,6 +34,9 @@ def _dados(registro):
 
 
 def fotografar_recurso(unidade, recurso, recurso_id):
+    if recurso == "pausa-cardapio":
+        unidade.refresh_from_db(fields=["cardapio_pausado"])
+        return {"cardapio_pausado": unidade.cardapio_pausado}
     if recurso in ("configuracao-entrega", "perfil-publico", "configuracao-producao"):
         unidade.refresh_from_db()
         return _dados(unidade)

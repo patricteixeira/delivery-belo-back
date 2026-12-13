@@ -34,6 +34,7 @@ def test_informacoes_publicas_expoem_somente_configuracao_de_atendimento() -> No
         "endereco": {},
         "horarios_funcionamento": [],
         "aberto_agora": False,
+        "estado_cardapio": "fechado",
         "atendimento": {
             "aceita_retirada": True,
             "aceita_entrega": True,
@@ -95,7 +96,7 @@ def test_informacoes_publicas_expoem_expediente_endereco_e_estado() -> None:
         endereco=ENDERECO,
     )
 
-    with patch("unidades.serializadores.calcular_aberto_agora", return_value=True):
+    with patch("unidades.servicos.calcular_aberto_agora", return_value=True):
         resposta = Client().get("/api/unidades/bh-com-perfil/informacoes/")
 
     corpo = resposta.json()
@@ -127,7 +128,7 @@ def test_listagem_publica_devolve_unidades_ativas_ordenadas() -> None:
     Unidade.objects.create(nome="Belô Café Jardins", slug="sp-lista")
     Unidade.objects.create(nome="Belô Café Fechada", slug="inativa-lista", ativo=False)
 
-    with patch("unidades.serializadores.calcular_aberto_agora", return_value=False):
+    with patch("unidades.servicos.calcular_aberto_agora", return_value=False):
         resposta = Client().get("/api/unidades/")
 
     corpo = resposta.json()
@@ -158,6 +159,7 @@ def test_listagem_publica_nao_expoe_dados_internos() -> None:
         "endereco",
         "horarios_funcionamento",
         "aberto_agora",
+        "estado_cardapio",
     }
 
 

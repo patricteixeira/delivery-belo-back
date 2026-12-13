@@ -38,6 +38,7 @@ class Unidade(models.Model):
     numero_whatsapp = models.CharField(max_length=20, blank=True, default="")
     aceita_retirada = models.BooleanField(default=True)
     aceita_entrega = models.BooleanField(default=True)
+    cardapio_pausado = models.BooleanField(default=False, db_default=False)
     aceite_automatico = models.BooleanField(default=True)
     impressao_automatica = models.BooleanField(default=True)
     modo_frete = models.CharField(

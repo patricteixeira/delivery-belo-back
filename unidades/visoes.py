@@ -20,6 +20,7 @@ from .serializadores import (
     CupomPrimeiraCompraSerializer,
     CupomPromocionalSerializer,
     InformacoesPublicasUnidadeSerializer,
+    PausaCardapioSerializer,
     PerfilPublicoAdministrativoSerializer,
     UnidadePublicaResumoSerializer,
 )
@@ -31,6 +32,7 @@ from .servicos import (
     RecursoPublicoNaoEncontrado,
     alterar_configuracao_entrega,
     alterar_configuracao_producao,
+    alterar_pausa_cardapio,
     alterar_perfil_publico,
     obter_unidade_publica,
 )
@@ -60,7 +62,25 @@ class ConfiguracaoProducaoView(APIView):
         return Response(ConfiguracaoProducaoSerializer(unidade).data)
 
 
+@method_decorator(never_cache, name="dispatch")
+class PausaCardapioView(APIView):
+    authentication_classes = (AutenticacaoSessao,)
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+
+    def get(self, request, **_kwargs):
+        return Response(PausaCardapioSerializer(request.unidade_administrativa).data)
+
+    def patch(self, request, **_kwargs):
+        entrada = PausaCardapioSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        unidade = alterar_pausa_cardapio(
+            unidade=request.unidade_administrativa, **entrada.validated_data
+        )
+        return Response(PausaCardapioSerializer(unidade).data)
+
+
 @api_view(["GET"])
+@never_cache
 def listar_unidades_publicas(_request: Request) -> Response:
     unidades = Unidade.objects.filter(ativo=True).order_by("nome")
 
@@ -70,6 +90,7 @@ def listar_unidades_publicas(_request: Request) -> Response:
 
 
 @api_view(["GET"])
+@never_cache
 def detalhar_informacoes_publicas_unidade(
     _request: Request,
     slug_unidade: str,

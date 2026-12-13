@@ -20,16 +20,15 @@ from pedidos.servicos import (
     ItemSolicitado,
     PedidoNaoAguardaPagamento,
     PermissaoOperacionalNegada,
-    TipoAtendimentoIndisponivel,
     ValorPagoDivergente,
     cancelar_por_pagamento_expirado,
     criar_pedido,
+    validar_disponibilidade_cardapio,
 )
 from pedidos.servicos import confirmar_pagamento as confirmar_pedido_pago
 from unidades.models import Unidade, VinculoUsuarioUnidade
 from unidades.servicos import (
     RecursoPublicoNaoEncontrado,
-    calcular_aberto_agora,
     obter_unidade_publica,
     papeis_financeiros_unidade,
 )
@@ -475,7 +474,7 @@ def realizar_checkout(
     """Cria snapshots e cobrança juntos; indisponibilidade desfaz o checkout."""
     unidade = obter_unidade_publica(slug_unidade)
     # Serializa a criação por unidade, inclusive requisições com a mesma chave.
-    Unidade.objects.select_for_update().get(pk=unidade.pk)
+    unidade = Unidade.objects.select_for_update().get(pk=unidade.pk)
     entrada = {
         "itens": [asdict(item) for item in itens],
         "dados": dados_pedido,
@@ -501,8 +500,7 @@ def realizar_checkout(
             return consultar_acompanhamento(
                 anterior.codigo_publico, slug_unidade=slug_unidade
             )
-    if not calcular_aberto_agora(unidade):
-        raise TipoAtendimentoIndisponivel("A unidade está fechada para novos pedidos.")
+    validar_disponibilidade_cardapio(unidade)
     pedido = criar_pedido(
         unidade=unidade, itens=itens, lembrar_cliente=lembrar_cliente, **dados_pedido
     )

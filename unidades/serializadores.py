@@ -4,7 +4,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from .models import CupomPromocional, ModoFrete, Unidade
-from .servicos import calcular_aberto_agora
+from .servicos import EstadoCardapio, calcular_estado_cardapio
 
 
 class AtendimentoPublicoSerializer(serializers.Serializer):
@@ -38,37 +38,30 @@ class FretePublicoSerializer(serializers.Serializer):
 class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
     """O que a entrada editorial precisa de cada casa, numa requisição só."""
 
-    aberto_agora = serializers.SerializerMethodField()
-
     class Meta:
         model = Unidade
-        fields = ("nome", "slug", "endereco", "horarios_funcionamento", "aberto_agora")
+        fields = ("nome", "slug", "endereco", "horarios_funcionamento")
 
-    def get_aberto_agora(self, unidade: Unidade) -> bool:
-        return calcular_aberto_agora(unidade)
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        estado = calcular_estado_cardapio(unidade)
+        dados["estado_cardapio"] = estado
+        dados["aberto_agora"] = estado == EstadoCardapio.ABERTO
+        return dados
 
 
-class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
+class InformacoesPublicasUnidadeSerializer(UnidadePublicaResumoSerializer):
     atendimento = AtendimentoPublicoSerializer(source="*", read_only=True)
     frete = FretePublicoSerializer(source="*", read_only=True)
-    aberto_agora = serializers.SerializerMethodField()
     pagamento = serializers.SerializerMethodField()
 
-    class Meta:
-        model = Unidade
+    class Meta(UnidadePublicaResumoSerializer.Meta):
         fields = (
-            "nome",
-            "slug",
-            "endereco",
-            "horarios_funcionamento",
-            "aberto_agora",
+            *UnidadePublicaResumoSerializer.Meta.fields,
             "atendimento",
             "frete",
             "pagamento",
         )
-
-    def get_aberto_agora(self, unidade: Unidade) -> bool:
-        return calcular_aberto_agora(unidade)
 
     def get_fields(self):
         campos = super().get_fields()
@@ -92,6 +85,14 @@ class InformacoesPublicasUnidadeSerializer(serializers.ModelSerializer):
         if CupomPromocional.objetos.por_unidade(unidade).filter(ativo=True).exists():
             dados["cupom_promocional_disponivel"] = True
         return dados
+
+
+class PausaCardapioSerializer(serializers.Serializer):
+    cardapio_pausado = serializers.BooleanField()
+    estado_cardapio = serializers.SerializerMethodField()
+
+    def get_estado_cardapio(self, unidade: Unidade) -> EstadoCardapio:
+        return calcular_estado_cardapio(unidade)
 
 
 class FaixaFreteAdministrativaSerializer(serializers.Serializer):
