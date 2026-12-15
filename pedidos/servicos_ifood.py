@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 from decimal import Decimal
@@ -5,8 +6,10 @@ from functools import lru_cache
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from mensagens.agendamento import agendar_aviso_estado
 from pagamentos.models import EstadoPagamento, Pagamento
@@ -18,6 +21,7 @@ from .ifood_sob_demanda import (
     SolicitacaoIfoodSemConfirmacao,
 )
 from .models import EntregaIfood, EstadoEntregaIfood, EstadoPedido, Pedido, TipoEntrega
+from .rotas_entrega import ServicoDeRotasIndisponivel, TrajetoNaoEncontrado
 
 ESTADOS_PARA_DESPACHO = (EstadoPedido.EM_PREPARO, EstadoPedido.PRONTO)
 PRAZO_PARA_DESPACHO = timedelta(minutes=10)
@@ -51,6 +55,33 @@ def _cliente_ifood():
 @lru_cache(maxsize=1)
 def _conexao(loja, aplicativo, segredo):
     return SobDemandaIfood(loja, aplicativo, segredo)
+
+
+def distancia_para_frete(unidade, endereco):
+    if unidade.slug != _unidade_ifood():
+        return None
+    # Reutiliza apenas a distância no checkout. O despacho exige uma nova cotação.
+    campos = [endereco[campo] for campo in ("cidade", "cep", "logradouro", "numero")]
+    assinatura = salted_hmac(
+        "distancia-ifood",
+        json.dumps([settings.IFOOD_LOJA_ID, unidade.slug, campos]),
+        algorithm="sha256",
+    ).hexdigest()
+    chave = f"ifood:distancia:{assinatura}"
+    metros = cache.get(chave)
+    if metros is None:
+        try:
+            latitude, longitude, _ = coordenadas_de_entrega(endereco)
+            cotacao = _cliente_ifood().cotar(latitude=latitude, longitude=longitude)
+        except ValueError as erro:
+            raise TrajetoNaoEncontrado(str(erro)) from erro
+        except EntregaIfoodIndisponivel as erro:
+            raise ServicoDeRotasIndisponivel(str(erro)) from erro
+        metros = cotacao.distancia_metros
+        if type(metros) is not int or metros <= 0:
+            raise ServicoDeRotasIndisponivel("O iFood não confirmou a distância.")
+        cache.set(chave, metros, timeout=60)
+    return metros
 
 
 def agendar_entrega_ifood(pedido):

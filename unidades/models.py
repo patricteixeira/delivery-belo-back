@@ -84,7 +84,8 @@ class Unidade(models.Model):
 
 class CupomPromocional(ModeloComEscopoDeUnidade):
     codigo = models.CharField(max_length=40)
-    percentual = models.PositiveSmallIntegerField()
+    percentual = models.PositiveSmallIntegerField(null=True, blank=True)
+    frete_gratis = models.BooleanField(default=False)
     ativo = models.BooleanField(default=True)
 
     class Meta:
@@ -94,8 +95,16 @@ class CupomPromocional(ModeloComEscopoDeUnidade):
                 fields=["unidade", "codigo"], name="cupom_promocional_codigo_na_unidade"
             ),
             models.CheckConstraint(
-                condition=models.Q(percentual__gte=1, percentual__lte=99),
-                name="cupom_promocional_percentual_valido",
+                condition=(
+                    models.Q(frete_gratis=True, percentual__isnull=True)
+                    | models.Q(
+                        frete_gratis=False,
+                        percentual__isnull=False,
+                        percentual__gte=1,
+                        percentual__lte=99,
+                    )
+                ),
+                name="cupom_beneficio_valido",
             ),
         ]
 

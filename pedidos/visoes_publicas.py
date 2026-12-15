@@ -155,6 +155,7 @@ class CotacaoCheckoutView(BasePedidoPublicoView):
                 "total": f"{resumo.total:.2f}",
                 "tempo_estimado_min": resumo.tempo_estimado_min,
                 "cupom_codigo": resumo.cupom_codigo,
+                **({"cupom_frete_gratis": True} if resumo.cupom_frete_gratis else {}),
                 "desconto_primeira_compra": resumo.desconto_primeira_compra,
             }
         )

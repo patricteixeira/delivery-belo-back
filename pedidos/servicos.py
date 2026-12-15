@@ -188,6 +188,7 @@ class ResumoCheckout:
     tempo_estimado_min: int
     cupom_codigo: str
     desconto_primeira_compra: bool
+    cupom_frete_gratis: bool
 
     @property
     def total(self) -> Decimal:
@@ -577,25 +578,30 @@ def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_cod
     itens_calculados = _calcular_itens(unidade, itens)
     subtotal = sum((item.total for item in itens_calculados), start=ZERO)
     codigo = cupom_codigo.strip().upper()
+    promocional = _obter_cupom(unidade, codigo)
+    frete_gratis = bool(promocional and promocional.frete_gratis)
+    if frete_gratis and tipo_entrega != TipoEntrega.ENTREGA:
+        raise CupomInvalido("Este cupom é válido apenas para entrega.")
     desconto, codigo_aplicado, primeira_compra = _calcular_desconto(
-        unidade, telefone, codigo, subtotal
+        unidade, telefone, codigo, subtotal, promocional
     )
     taxa_entrega, tempo = _calcular_entrega(unidade, tipo_entrega, subtotal, endereco)
     resumo = ResumoCheckout(
         itens_calculados,
         subtotal,
         desconto,
-        taxa_entrega,
+        ZERO if frete_gratis else taxa_entrega,
         tempo,
-        codigo_aplicado,
+        codigo if frete_gratis else codigo_aplicado,
         primeira_compra,
+        frete_gratis,
     )
     if max(resumo.total, resumo.subtotal) > Decimal("999999.99"):
         raise ItemPedidoInvalido("O total excede o limite monetário do pedido.")
     return resumo
 
 
-def _calcular_desconto(unidade, telefone, codigo, subtotal):
+def _obter_cupom(unidade, codigo):
     promocional = None
     if codigo:
         promocional = (
@@ -606,9 +612,15 @@ def _calcular_desconto(unidade, telefone, codigo, subtotal):
         if promocional is None and codigo != unidade.codigo_cupom_primeira_compra:
             raise CupomInvalido("Cupom inválido para esta unidade.")
 
+    return promocional
+
+
+def _calcular_desconto(unidade, telefone, codigo, subtotal, promocional):
     legado = bool(codigo and promocional is None)
     desconto_promocional = (
-        _desconto_percentual(subtotal, promocional.percentual) if promocional else ZERO
+        _desconto_percentual(subtotal, promocional.percentual)
+        if promocional and not promocional.frete_gratis
+        else ZERO
     )
     if telefone and (unidade.desconto_primeira_compra_automatico or legado):
         if _pode_usar_desconto_primeira_compra(unidade, telefone):
@@ -892,7 +904,12 @@ def _calcular_entrega(unidade, tipo_entrega, subtotal, endereco):
         ), _obter_tempo_estimado(unidade, tipo_entrega)
 
     try:
-        distancia = Decimal(distancia_por_trajeto(unidade.endereco, endereco)) / 1000
+        from .servicos_ifood import distancia_para_frete
+
+        metros = distancia_para_frete(unidade, endereco)
+        if metros is None:
+            metros = distancia_por_trajeto(unidade.endereco, endereco)
+        distancia = Decimal(metros) / 1000
     except TrajetoNaoEncontrado as erro:
         raise EnderecoEntregaInvalido(str(erro)) from erro
     try:

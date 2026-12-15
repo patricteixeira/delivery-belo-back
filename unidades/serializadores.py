@@ -165,11 +165,32 @@ class ConfiguracaoEntregaAdministrativaSerializer(serializers.Serializer):
 
 class CupomPromocionalSerializer(serializers.ModelSerializer):
     codigo = serializers.RegexField(r"^[A-Za-z0-9_-]+$", max_length=40)
-    percentual = serializers.IntegerField(min_value=1, max_value=99)
+    percentual = serializers.IntegerField(min_value=1, max_value=99, required=False)
 
     class Meta:
         model = CupomPromocional
-        fields = ("id", "codigo", "percentual", "ativo")
+        fields = ("id", "codigo", "percentual", "ativo", "frete_gratis")
+
+    def validate(self, dados):
+        if dados.get("frete_gratis"):
+            if "percentual" in dados:
+                raise serializers.ValidationError("Escolha apenas um benefício.")
+            dados["percentual"] = None
+        elif "percentual" in dados:
+            dados["frete_gratis"] = False
+        elif not self.instance or (
+            self.instance.frete_gratis and dados.get("frete_gratis") is False
+        ):
+            raise serializers.ValidationError(
+                "Informe o percentual ou escolha frete grátis."
+            )
+        return dados
+
+    def to_representation(self, instance):
+        dados = super().to_representation(instance)
+        if not instance.frete_gratis:
+            dados.pop("frete_gratis")
+        return dados
 
     def validate_codigo(self, codigo):
         return codigo.upper()

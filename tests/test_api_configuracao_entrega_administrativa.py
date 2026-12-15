@@ -283,3 +283,36 @@ def test_configuracao_incoerente_e_recusada_sem_alteracao_parcial(
     unidade.refresh_from_db()
     assert unidade.modo_frete == ModoFrete.FIXO
     assert unidade.valor_frete == Decimal("7.00")
+
+
+@pytest.mark.django_db
+def test_gerente_cria_edita_e_pausa_cupom_de_frete():
+    unidade = Unidade.objects.create(nome="Belô", slug="bh-frete")
+    gerente = _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    cliente = _cliente_autenticado(gerente)
+    token = _obter_token_csrf(cliente)
+    rota = f"/api/administracao/unidades/{unidade.slug}/cupons/"
+
+    def enviar(metodo, destino, **dados):
+        return metodo(
+            destino,
+            data=json.dumps(dados),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+
+    dados = {"codigo": "entrega", "frete_gratis": True}
+    assert enviar(cliente.post, rota, **dados, percentual=15).status_code == 400
+    assert enviar(cliente.post, rota, codigo="INCERTO").status_code == 400
+    resposta = enviar(cliente.post, rota, **dados)
+    assert resposta.status_code == 201
+    cupom = resposta.json()
+    assert cupom["frete_gratis"] is True
+    assert cupom["percentual"] is None
+    assert cupom["codigo"] == "ENTREGA"
+    destino = f"{rota}{cupom['id']}/"
+    assert enviar(cliente.patch, destino, ativo=False).status_code == 200
+    assert cliente.get(rota).json() == [{**cupom, "ativo": False}]
+    alterado = enviar(cliente.patch, destino, percentual=10)
+    assert alterado.json()["percentual"] == 10
+    assert enviar(cliente.patch, destino, frete_gratis=True).json()["frete_gratis"]

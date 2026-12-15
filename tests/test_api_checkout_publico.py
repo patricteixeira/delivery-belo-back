@@ -560,3 +560,75 @@ def test_checkout_respeita_limite_de_tamanho_do_corpo(carrinho, settings):
 
     assert resposta.status_code == 400
     assert not Pedido.objetos.por_unidade(unidade).exists()
+
+
+@pytest.mark.django_db
+def test_cupom_de_frete_preserva_desconto_e_area_de_entrega(carrinho, monkeypatch):
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.faixas_distancia = [{"ate_km": "8", "valor": "19.99", "tempo_minutos": 39}]
+    unidade.desconto_primeira_compra_automatico = True
+    unidade.save()
+    cupom = CupomPromocional.objetos.por_unidade(unidade).create(
+        unidade=unidade, codigo="CHEGOU", frete_gratis=True
+    )
+    dados["cupom_codigo"] = "chegou"
+
+    def cotar():
+        return APIClient().post("/api/pedidos/cotar/", dados, format="json")
+
+    assert cotar().status_code == 400
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA)
+    monkeypatch.setattr("pedidos.servicos.distancia_por_trajeto", lambda *_: 8001)
+    assert cotar().status_code == 400
+    monkeypatch.setattr("pedidos.servicos.distancia_por_trajeto", lambda *_: 7500)
+    resumo = cotar().json()
+    assert resumo["cupom_codigo"] == "CHEGOU"
+    assert resumo["cupom_frete_gratis"] is True
+    assert resumo["taxa_entrega"] == "0.00"
+    assert resumo["desconto"] == "2.00"
+    assert resumo["desconto_primeira_compra"]
+    assert resumo["total"] == "18.00"
+    assert criar_checkout(dados).json()["pagamento"]["valor"] == "18.00"
+    assert Pedido.objetos.por_unidade(unidade).get().cupom_codigo_snapshot == "CHEGOU"
+    cupom.ativo = False
+    cupom.save()
+    assert cotar().status_code == 400
+
+
+@pytest.mark.django_db
+def test_distancia_do_ifood_define_faixa_sem_repassar_cotacao(
+    carrinho, monkeypatch, settings
+):
+    from pedidos import servicos_ifood
+    from pedidos.ifood_sob_demanda import EntregaIfoodIndisponivel
+
+    unidade, dados = carrinho
+    unidade.modo_frete = "por_distancia"
+    unidade.faixas_distancia = [
+        {"ate_km": "1.50", "valor": "9.99", "tempo_minutos": 25}
+    ]
+    unidade.save()
+    dados.update(tipo_entrega="entrega", endereco=ENDERECO_ENTREGA, distancia_km=0)
+    monkeypatch.setattr(servicos_ifood, "_unidade_ifood", lambda: unidade.slug)
+    local = Mock(return_value=(-19.93, -43.94, "MG"))
+    monkeypatch.setattr(servicos_ifood, "coordenadas_de_entrega", local)
+    cliente = Mock()
+    cliente.cotar.return_value = Mock(distancia_metros=1094, valor=Decimal("12.99"))
+    monkeypatch.setattr(servicos_ifood, "_cliente_ifood", lambda: cliente)
+
+    def cotar():
+        return APIClient().post("/api/pedidos/cotar/", dados, format="json")
+
+    resposta = cotar()
+    assert resposta.status_code == 200
+    assert resposta.json()["taxa_entrega"] == "9.99"
+    assert cotar().json()["total"] == "29.99"
+    cliente.cotar.assert_called_once_with(latitude=-19.93, longitude=-43.94)
+    cliente.solicitar_entrega.assert_not_called()
+    dados["endereco"] = {**ENDERECO_ENTREGA, "numero": "101"}
+    cliente.cotar.side_effect = EntregaIfoodIndisponivel("Entrega indisponível.")
+    assert cotar().status_code == 503
+    cliente.cotar.side_effect = None
+    cliente.cotar.return_value.distancia_metros = 0
+    assert cotar().status_code == 503
