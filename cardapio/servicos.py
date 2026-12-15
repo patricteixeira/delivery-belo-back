@@ -270,12 +270,48 @@ def criar_categoria_administrativa(*, unidade: Unidade, dados: dict) -> Categori
     )
 
 
+@transaction.atomic
 def criar_produto_administrativo(*, unidade: Unidade, dados: dict) -> Produto:
     categoria = _obter_recurso(Categoria, unidade, dados.pop("categoria_id"))
-    return _persistir(
+    itens = dados.pop("produtos_combo_ids", [])
+    produto = _persistir(
         "nome",
         lambda: criar_produto(unidade=unidade, categoria=categoria, **dados),
     )
+    if itens:
+        _incluir_itens_fixos(unidade, produto, itens)
+    return produto
+
+
+def _incluir_itens_fixos(unidade: Unidade, combo: Produto, ids: list[int]) -> None:
+    produtos = Produto.objetos.por_unidade(unidade).filter(eh_combo=False).in_bulk(ids)
+    if not combo.eh_combo or len(produtos) != len(ids):
+        raise DadosCardapioInvalidos(
+            "produtos_combo_ids",
+            "Escolha produtos avulsos diferentes do cardápio desta unidade.",
+        )
+    grupo = criar_grupo_adicional(
+        unidade=unidade,
+        produto=combo,
+        nome="Itens do combo",
+        minimo_selecoes=len(ids),
+        maximo_selecoes=len(ids),
+    )
+    nomes = set()
+    for chave in ids:
+        item = produtos[chave]
+        if item.nome in nomes:
+            raise DadosCardapioInvalidos(
+                "produtos_combo_ids", "Escolha itens com nomes diferentes."
+            )
+        nomes.add(item.nome)
+        criar_adicional(
+            unidade=unidade,
+            grupo=grupo,
+            nome=item.nome,
+            acrescimo_preco=Decimal("0.00"),
+            produto_componente=item,
+        )
 
 
 @transaction.atomic

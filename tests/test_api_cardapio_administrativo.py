@@ -358,6 +358,81 @@ def test_combo_percentual_usa_precos_avulsos_dos_itens_escolhidos(monkeypatch):
 
 
 @pytest.mark.django_db
+def test_monta_combo_em_uma_etapa_com_itens_fixos_de_categorias_distintas():
+    unidade = Unidade.objects.create(nome="Belô", slug="bh")
+    categoria, espresso, _, _ = _criar_cardapio(unidade)
+    lanches = Categoria.objetos.sem_escopo().create(unidade=unidade, nome="Lanches")
+    pao = criar_produto(
+        unidade=unidade,
+        categoria=lanches,
+        nome="Pão de queijo",
+        descricao="",
+        preco=Decimal("6.50"),
+    )
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    resposta = _requisicao_json(
+        cliente,
+        "post",
+        _rota(unidade, "produtos"),
+        {
+            "nome": "Café da manhã",
+            "categoria_id": categoria.id,
+            "eh_combo": True,
+            "preco": "0.00",
+            "percentual_desconto_combo": 20,
+            "produtos_combo_ids": [pao.id, espresso.id],
+        },
+        _obter_token_csrf(cliente),
+    )
+    assert resposta.status_code == 201
+    categorias = cliente.get(_rota(unidade, "cardapio")).json()["categorias"]
+    combo = next(
+        p for c in categorias for p in c["produtos"] if p["id"] == resposta.json()["id"]
+    )
+    (grupo,) = combo["grupos_adicionais"]
+    assert grupo["minimo_selecoes"] == grupo["maximo_selecoes"] == 2
+    assert {a["produto_componente_id"] for a in grupo["adicionais"]} == {
+        pao.id,
+        espresso.id,
+    }
+    assert all(a["acrescimo_preco"] == "0.00" for a in grupo["adicionais"])
+
+
+@pytest.mark.django_db
+def test_recusa_itens_invalidos_sem_salvar_combo_parcial():
+    unidade = Unidade.objects.create(nome="Belô", slug="bh")
+    categoria, espresso, _, _ = _criar_cardapio(unidade)
+    outra = Unidade.objects.create(nome="Outra", slug="sp")
+    _, externo, _, _ = _criar_cardapio(outra)
+    outro_combo = criar_produto(
+        unidade=unidade,
+        categoria=categoria,
+        nome="Outro",
+        descricao="",
+        preco=Decimal("9.00"),
+        eh_combo=True,
+    )
+    cliente = _cliente_autenticado(_criar_operador(unidade))
+    token = _obter_token_csrf(cliente)
+    for item in [externo, espresso, outro_combo]:
+        resposta = _requisicao_json(
+            cliente,
+            "post",
+            _rota(unidade, "produtos"),
+            {
+                "nome": "Inválido",
+                "categoria_id": categoria.id,
+                "eh_combo": True,
+                "preco": "10.00",
+                "produtos_combo_ids": [espresso.id, item.id],
+            },
+            token,
+        )
+        assert resposta.status_code == 400
+        assert not Produto.objetos.por_unidade(unidade).filter(nome="Inválido").exists()
+
+
+@pytest.mark.django_db
 def test_equipe_monta_combo_com_produtos_e_preco_total(monkeypatch):
     monkeypatch.setattr(
         "unidades.servicos.timezone.now", lambda: datetime(2026, 12, 7, 15, tzinfo=UTC)

@@ -216,6 +216,13 @@ class ProdutoAdministrativoSerializer(serializers.Serializer):
     ativo = serializers.BooleanField(required=False, default=True)
     disponivel = serializers.BooleanField(required=False, default=True)
     eh_combo = serializers.BooleanField(required=False)
+    produtos_combo_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        max_length=100,
+        allow_empty=False,
+        required=False,
+        write_only=True,
+    )
     percentual_desconto_combo = serializers.IntegerField(
         min_value=1, max_value=99, allow_null=True, required=False
     )
@@ -231,6 +238,11 @@ class ProdutoAdministrativoSerializer(serializers.Serializer):
     horarios_promocao = serializers.ListField(
         child=serializers.DictField(), max_length=7, required=False
     )
+
+    def validate_produtos_combo_ids(self, ids):
+        if self.partial:
+            raise serializers.ValidationError("Edite os itens no grupo do combo.")
+        return ids
 
     def validate_selos(self, selos):
         if len({selo.casefold() for selo in selos}) != len(selos):
