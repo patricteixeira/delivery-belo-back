@@ -278,6 +278,39 @@ def test_equipe_duplica_produto_com_foto_e_grupos_em_outra_categoria(
         )
         assert principal["minimo_selecoes"] == principal["maximo_selecoes"] == 1
         assert principal["adicionais"][0]["produto_componente_id"] == original.id
+        bolo = criar_produto(
+            unidade=unidade,
+            categoria=destino,
+            nome="Bolo",
+            descricao="",
+            preco=Decimal("12.00"),
+        )
+        alteracao = _requisicao_json(
+            cliente,
+            "patch",
+            _rota(unidade, "produtos", copia["id"]),
+            {"preco": "18.00", "produtos_combo_ids": [original.id, bolo.id]},
+            token,
+        )
+        assert alteracao.status_code == 200
+        cardapio_atual = cliente.get(_rota(unidade, "cardapio")).json()
+        grupos = next(
+            p["grupos_adicionais"]
+            for categoria in cardapio_atual["categorias"]
+            for p in categoria["produtos"]
+            if p["id"] == copia["id"]
+        )
+        principal_atual = next(g for g in grupos if g["id"] == principal["id"])
+        assert (
+            principal_atual["minimo_selecoes"]
+            == principal_atual["maximo_selecoes"]
+            == 2
+        )
+        assert {a["produto_componente_id"] for a in principal_atual["adicionais"]} == {
+            original.id,
+            bolo.id,
+        }
+        assert any(g["id"] == copiado["id"] for g in grupos)
 
 
 @pytest.mark.django_db
@@ -369,6 +402,10 @@ def test_monta_combo_em_uma_etapa_com_itens_fixos_de_categorias_distintas():
         descricao="",
         preco=Decimal("6.50"),
     )
+    pao.chave_foto = "lanches/pao.webp"
+    pao.save(update_fields=["chave_foto"])
+    espresso.chave_foto = "cafes/espresso.webp"
+    espresso.save(update_fields=["chave_foto"])
     cliente = _cliente_autenticado(_criar_operador(unidade))
     resposta = _requisicao_json(
         cliente,
@@ -396,6 +433,39 @@ def test_monta_combo_em_uma_etapa_com_itens_fixos_de_categorias_distintas():
         espresso.id,
     }
     assert all(a["acrescimo_preco"] == "0.00" for a in grupo["adicionais"])
+    publico = cliente.get(f"/api/unidades/{unidade.slug}/cardapio/").json()
+    combo_publico = next(
+        p
+        for c in publico["categorias"]
+        for p in c["produtos"]
+        if p["id"] == combo["id"]
+    )
+    assert {i["nome"]: i["chave_foto"] for i in combo_publico["itens_combo"]} == {
+        "Pão de queijo": "lanches/pao.webp",
+        "Espresso": "cafes/espresso.webp",
+    }
+    espresso_preservado = next(
+        a for a in grupo["adicionais"] if a["produto_componente_id"] == espresso.id
+    )
+    resposta = _requisicao_json(
+        cliente,
+        "patch",
+        _rota(unidade, "produtos", combo["id"]),
+        {
+            "preco": "7.50",
+            "percentual_desconto_combo": None,
+            "produtos_combo_ids": [espresso.id],
+        },
+        _obter_token_csrf(cliente),
+    )
+    assert resposta.status_code == 200
+    detalhe = cliente.get(
+        f"/api/unidades/{unidade.slug}/produtos/{combo['id']}/"
+    ).json()
+    assert detalhe["preco"] == "7.50"
+    (grupo_publico,) = detalhe["grupos_adicionais"]
+    assert grupo_publico["minimo_selecoes"] == grupo_publico["maximo_selecoes"] == 1
+    assert [a["id"] for a in grupo_publico["adicionais"]] == [espresso_preservado["id"]]
 
 
 @pytest.mark.django_db

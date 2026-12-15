@@ -1,3 +1,4 @@
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -279,32 +280,76 @@ def criar_produto_administrativo(*, unidade: Unidade, dados: dict) -> Produto:
         lambda: criar_produto(unidade=unidade, categoria=categoria, **dados),
     )
     if itens:
-        _incluir_itens_fixos(unidade, produto, itens)
+        _sincronizar_itens_fixos(unidade, produto, itens)
     return produto
 
 
-def _incluir_itens_fixos(unidade: Unidade, combo: Produto, ids: list[int]) -> None:
+def _sincronizar_itens_fixos(unidade: Unidade, combo: Produto, ids: list[int]) -> None:
     produtos = Produto.objetos.por_unidade(unidade).filter(eh_combo=False).in_bulk(ids)
     if not combo.eh_combo or len(produtos) != len(ids):
         raise DadosCardapioInvalidos(
             "produtos_combo_ids",
             "Escolha produtos avulsos diferentes do cardápio desta unidade.",
         )
-    grupo = criar_grupo_adicional(
-        unidade=unidade,
-        produto=combo,
-        nome="Itens do combo",
-        minimo_selecoes=len(ids),
-        maximo_selecoes=len(ids),
+    grupos = GrupoAdicional.objetos.por_unidade(unidade).filter(produto=combo)
+    grupos_existentes = list(grupos.select_for_update())
+    grupo = next(
+        (atual for atual in grupos_existentes if atual.nome == "Itens do combo"), None
     )
-    nomes = set()
+    if grupo is None:
+        principais = [
+            atual
+            for atual in grupos_existentes
+            if re.fullmatch(r"Item principal(?: \([0-9]+\))?", atual.nome)
+        ]
+        if len(principais) == 1:
+            grupo = principais[0]
+    adicionais = Adicional.objetos.por_unidade(unidade).filter(grupo=grupo)
+    existentes = list(adicionais.select_for_update()) if grupo else []
+    componentes_existentes = {opcao.produto_componente_id for opcao in existentes}
+    if (
+        grupo
+        and (
+            grupo.minimo_selecoes != len(existentes)
+            or grupo.maximo_selecoes != len(existentes)
+            or None in componentes_existentes
+            or len(componentes_existentes) != len(existentes)
+        )
+    ) or (grupo is None and grupos_existentes):
+        raise DadosCardapioInvalidos(
+            "produtos_combo_ids",
+            "Altere os itens deste combo pelos grupos de escolha.",
+        )
+    preservados = {
+        opcao.produto_componente_id: opcao
+        for opcao in existentes
+        if opcao.produto_componente_id in produtos
+    }
+    nomes = [
+        preservados[chave].nome if chave in preservados else produtos[chave].nome
+        for chave in ids
+    ]
+    if len(set(nomes)) != len(nomes):
+        raise DadosCardapioInvalidos(
+            "produtos_combo_ids", "Escolha itens com nomes diferentes."
+        )
+
+    if grupo is None:
+        grupo = criar_grupo_adicional(
+            unidade=unidade,
+            produto=combo,
+            nome="Itens do combo",
+            minimo_selecoes=len(ids),
+            maximo_selecoes=len(ids),
+        )
+    else:
+        adicionais.exclude(produto_componente_id__in=ids).delete()
+        grupo.minimo_selecoes = grupo.maximo_selecoes = len(ids)
+        grupo.save(update_fields=["minimo_selecoes", "maximo_selecoes"])
     for chave in ids:
+        if chave in preservados:
+            continue
         item = produtos[chave]
-        if item.nome in nomes:
-            raise DadosCardapioInvalidos(
-                "produtos_combo_ids", "Escolha itens com nomes diferentes."
-            )
-        nomes.add(item.nome)
         criar_adicional(
             unidade=unidade,
             grupo=grupo,
@@ -447,10 +492,16 @@ def alterar_categoria_administrativa(
     return _alterar_recurso(categoria, dados, campo_conflito="nome")
 
 
+@transaction.atomic
 def alterar_produto_administrativo(
     *, unidade: Unidade, recurso_id: int, dados: dict
 ) -> Produto:
+    itens = dados.pop("produtos_combo_ids", None)
     produto = _obter_recurso(Produto, unidade, recurso_id)
+    if itens is not None:
+        produto = (
+            Produto.objetos.por_unidade(unidade).select_for_update().get(pk=produto.pk)
+        )
     if "categoria_id" in dados:
         dados["categoria"] = _obter_recurso(
             Categoria,
@@ -484,7 +535,10 @@ def alterar_produto_administrativo(
                 "eh_combo",
                 "Retire o acréscimo dos produtos antes de converter em combo.",
             )
-    return _alterar_recurso(produto, dados, campo_conflito="nome")
+    produto = _alterar_recurso(produto, dados, campo_conflito="nome")
+    if itens is not None:
+        _sincronizar_itens_fixos(unidade, produto, itens)
+    return produto
 
 
 def alterar_grupo_adicional_administrativo(

@@ -58,6 +58,18 @@ class ProdutoResumoSerializer(serializers.ModelSerializer):
         dados = super().to_representation(produto)
         if produto.eh_combo:
             dados["eh_combo"] = True
+            componentes = {}
+            for grupo in getattr(produto, "grupos_publicos", ()):
+                for opcao in grupo.adicionais_publicos:
+                    prato = opcao.produto_componente
+                    if prato is not None:
+                        componentes[prato.id] = {
+                            "id": prato.id,
+                            "nome": prato.nome,
+                            "chave_foto": prato.chave_foto,
+                        }
+            if componentes:
+                dados["itens_combo"] = list(componentes.values())
         if produto.percentual_desconto_combo is not None:
             dados["percentual_desconto_combo"] = produto.percentual_desconto_combo
         if produto.selos:
@@ -238,11 +250,6 @@ class ProdutoAdministrativoSerializer(serializers.Serializer):
     horarios_promocao = serializers.ListField(
         child=serializers.DictField(), max_length=7, required=False
     )
-
-    def validate_produtos_combo_ids(self, ids):
-        if self.partial:
-            raise serializers.ValidationError("Edite os itens no grupo do combo.")
-        return ids
 
     def validate_selos(self, selos):
         if len({selo.casefold() for selo in selos}) != len(selos):
