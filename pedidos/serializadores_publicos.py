@@ -6,7 +6,8 @@ from rest_framework import serializers
 from pagamentos.models import MetodoPagamento
 from pagamentos.pagbank import identificador_pagbank
 
-from .models import Pedido, TipoEntrega
+from .ifood_sob_demanda import link_rastreio_valido
+from .models import EstadoEntregaIfood, EstadoPedido, Pedido, TipoEntrega
 
 
 class ItemDoCheckoutSerializer(serializers.Serializer):
@@ -141,6 +142,16 @@ class PedidoPublicoSerializer(serializers.ModelSerializer):
             dados["cupom_codigo"] = pedido.cupom_codigo_snapshot
         if pedido.desconto_primeira_compra:
             dados["desconto_primeira_compra"] = True
+        entrega = getattr(pedido, "entrega_ifood", None)
+        if (
+            entrega
+            and pedido.estado not in (EstadoPedido.CANCELADO, EstadoPedido.CONCLUIDO)
+            and link_rastreio_valido(entrega.link_rastreio)
+            and entrega.estado
+            in (EstadoEntregaIfood.SOLICITADA, EstadoEntregaIfood.EM_TRANSITO)
+        ):
+            dados["link_rastreio_ifood"] = entrega.link_rastreio
+
         return dados
 
     class Meta:

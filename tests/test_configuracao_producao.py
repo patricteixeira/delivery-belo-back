@@ -40,6 +40,38 @@ def executar_verificacao_producao(
     )
 
 
+def test_logs_http_de_producao_omitem_parametros_e_conteudo_de_excecoes():
+    programa = """
+import logging
+from django.conf import settings
+from django.utils.log import configure_logging
+configure_logging(settings.LOGGING_CONFIG, settings.LOGGING)
+try:
+    raise ValueError('contato-sigiloso')
+except ValueError:
+    for nome in ('django.request', 'django.security.csrf', 'django.server'):
+        logging.getLogger(nome).error(
+            'GET %s', '/api/pedidos/segredo-do-pedido/?chave=token-privado',
+            extra={'status_code': 403}, exc_info=True,
+        )
+"""
+    resultado = executar_verificacao_producao(
+        {"SECRET_KEY": secrets.token_urlsafe(48)}, comando=["-c", programa]
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    registros = resultado.stderr + resultado.stdout
+    for proibido in ("contato-sigiloso", "segredo-do-pedido", "token-privado"):
+        assert proibido not in registros
+    assert registros.count("status=403") == 3
+    for nome in (
+        "django.request",
+        "django.security.csrf",
+        "django.server",
+        "ValueError",
+    ):
+        assert nome in registros
+
+
 def test_producao_recusa_iniciar_sem_chave_secreta() -> None:
     resultado = executar_verificacao_producao({})
 

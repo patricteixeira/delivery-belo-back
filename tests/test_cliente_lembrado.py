@@ -3,6 +3,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -323,6 +324,88 @@ def emitir_link(compra_bh, settings):
     assert resposta.status_code == 201
     assert "no-store" in resposta["Cache-Control"]
     return resposta.json()["caminho"].split("#cliente=")[1]
+
+
+def _emissor_de_link(unidade, papel):
+    usuario = Usuario.objects.create_user(username=papel)
+    VinculoUsuarioUnidade.objects.create(usuario=usuario, unidade=unidade, papel=papel)
+    equipe = APIClient()
+    equipe.force_authenticate(usuario)
+    return equipe
+
+
+def test_atendente_nao_emite_acesso_pessoal_do_cliente(compra_bh, settings):
+    unidade, _ = compra_bh
+    emitir_link(compra_bh, settings)
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    equipe = _emissor_de_link(unidade, PapelUsuarioUnidade.ATENDENTE)
+    url = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/link-cliente/"
+    assert equipe.post(url).status_code == 403
+
+
+def test_reemissao_revoga_link_anterior(compra_bh, settings):
+    unidade, _ = compra_bh
+    anterior = emitir_link(compra_bh, settings)
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    equipe = _emissor_de_link(unidade, PapelUsuarioUnidade.ADMIN_GERAL)
+    url = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/link-cliente/"
+    assert equipe.post(url).status_code == 201
+    assert (
+        APIClient()
+        .post(URL + "entrar/", {"codigo": anterior}, format="json")
+        .status_code
+        == 404
+    )
+
+
+def test_emissao_tem_limite_por_usuario(compra_bh, settings):
+    cache.clear()
+    unidade, _ = compra_bh
+    emitir_link(compra_bh, settings)
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    equipe = _emissor_de_link(unidade, PapelUsuarioUnidade.ADMIN_GERAL)
+    url = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/link-cliente/"
+    for _ in range(5):
+        assert equipe.post(url).status_code == 201
+    assert equipe.post(url).status_code == 429
+    cache.clear()
+
+
+def test_cancelamento_bloqueia_link_existente_e_nova_emissao(compra_bh, settings):
+    from pedidos.models import EstadoPedido
+
+    unidade, _ = compra_bh
+    codigo = emitir_link(compra_bh, settings)
+    pedido = Pedido.objetos.por_unidade(unidade).get()
+    pedido.estado = EstadoPedido.CANCELADO
+    pedido.save()
+    equipe = _emissor_de_link(unidade, PapelUsuarioUnidade.ADMIN_GERAL)
+    url = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/link-cliente/"
+    assert (
+        APIClient().post(URL + "entrar/", {"codigo": codigo}, format="json").status_code
+        == 404
+    )
+    assert equipe.post(url).status_code == 404
+
+
+def test_link_administrativo_nao_busca_endereco_por_telefone(compra_bh, settings):
+    unidade, dados = compra_bh
+    emitir_link(compra_bh, settings)
+    original = Pedido.objetos.por_unidade(unidade).get()
+    navegador = APIClient()
+    codigo = comprar(
+        navegador, dados, tipo_entrega="entrega", endereco={**ENDERECO, "numero": "999"}
+    ).json()["codigo_publico"]
+    navegador.post(f"/api/unidades/bh/pedidos/{codigo}/simular-pagamento/")
+    equipe = _emissor_de_link(unidade, PapelUsuarioUnidade.ADMIN_GERAL)
+    url = f"/api/administracao/unidades/bh/pedidos/{original.pk}/link-cliente/"
+    acesso = equipe.post(url).json()["caminho"].split("#cliente=")[1]
+    outro = APIClient()
+    assert (
+        outro.post(URL + "entrar/", {"codigo": acesso}, format="json").status_code
+        == 204
+    )
+    assert outro.get(URL).json()["cliente"]["endereco"] == ENDERECO
 
 
 def test_link_pessoal_reconhece_em_outro_aparelho_uma_unica_vez(compra_bh, settings):

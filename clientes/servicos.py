@@ -275,31 +275,26 @@ def finalizar_compra_com_cliente(
     return pedido, codigo
 
 
+def _pedidos_para_link(unidade, pedido_id):
+    return (
+        Pedido.objetos.por_unidade(unidade)
+        .filter(pk=pedido_id, pagamentos__estado=EstadoPagamento.APROVADO)
+        .exclude(estado=EstadoPedido.CANCELADO)
+    )
+
+
 @transaction.atomic
 def emitir_link_cliente(unidade, pedido_id):
     _unidade(unidade.slug)
     pedido = (
-        Pedido.objetos.por_unidade(unidade)
-        .filter(
-            id=pedido_id,
-            pagamentos__estado="aprovado",
-        )
-        .first()
+        _pedidos_para_link(unidade, pedido_id).select_for_update(of=("self",)).first()
     )
     if pedido is None:
         raise RecursoPublicoNaoEncontrado
-    # Apenas a equipe autorizada pode gerar este acesso. O telefone digitado pelo
-    # consumidor nunca permite consultar histórico ou obter um link pessoal.
-    endereco = (
-        Pedido.objetos.por_unidade(unidade)
-        .filter(
-            cliente_telefone=pedido.cliente_telefone,
-            tipo_entrega="entrega",
-            pagamentos__estado="aprovado",
-        )
-        .order_by("-criado_em", "-id")
-        .first()
-    )
+    AcessoCliente.objetos.por_unidade(unidade).filter(
+        pedido=pedido, finalidade="link", usado_em__isnull=True
+    ).delete()
+    endereco = pedido if pedido.tipo_entrega == TipoEntrega.ENTREGA else None
     codigo, _ = _novo_acesso(unidade, pedido, endereco, "link")
     return {"caminho": f"/bh/identificar#cliente={codigo}", "validade_minutos": 15}
 
@@ -344,6 +339,13 @@ def entrar_por_link(slug_unidade, codigo, *, token_anterior=""):
     )
     if acesso is None:
         raise RecursoPublicoNaoEncontrado
+    endereco = acesso.pedido_endereco
+    if acesso.finalidade == "link":
+        # Também limita os links emitidos antes da mudança de escopo.
+        pedido = _pedidos_para_link(unidade, acesso.pedido_id).first()
+        if pedido is None:
+            raise RecursoPublicoNaoEncontrado
+        endereco = pedido if pedido.tipo_entrega == TipoEntrega.ENTREGA else None
     agora = timezone.now()
     acesso.usado_em = agora
     acesso.save(update_fields=["usado_em"])
@@ -354,9 +356,7 @@ def entrar_por_link(slug_unidade, codigo, *, token_anterior=""):
         if acesso.finalidade == "bot"
         else {}
     )
-    token, _ = _novo_acesso(
-        unidade, acesso.pedido, acesso.pedido_endereco, "navegador", **vinculo
-    )
+    token, _ = _novo_acesso(unidade, acesso.pedido, endereco, "navegador", **vinculo)
     return token
 
 

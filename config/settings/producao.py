@@ -30,8 +30,30 @@ CSRF_COOKIE_SECURE = True
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"mensagens_console": {"class": "logging.StreamHandler"}},
+    "formatters": {"http": {"()": "config.privacidade.RegistroHttpSeguro"}},
+    "handlers": {
+        "mensagens_console": {"class": "logging.StreamHandler"},
+        "http_console": {"class": "logging.StreamHandler", "formatter": "http"},
+    },
     "loggers": {
+        **{
+            nome: {
+                "handlers": ["http_console"],
+                "level": "WARNING",
+                "propagate": False,
+            }
+            for nome in ("django.request", "django.security", "django.server")
+        },
+        "pedidos.ifood_sob_demanda": {
+            "handlers": ["mensagens_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "pedidos.eventos_ifood": {
+            "handlers": ["mensagens_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "mensagens": {
             "handlers": ["mensagens_console"],
             "level": "INFO",

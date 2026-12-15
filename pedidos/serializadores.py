@@ -1,3 +1,6 @@
+from functools import cached_property
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from pagamentos.models import DevolucaoPix
@@ -11,7 +14,13 @@ from .models import (
     ItemPedido,
     Pedido,
 )
-from .servicos import JANELA_DESFAZER, obter_transicao_desfazivel
+from .servicos import (
+    JANELA_DESFAZER,
+    PAPEIS_QUE_CANCELAM,
+    PermissaoOperacionalNegada,
+    _validar_permissao_operacional,
+    obter_transicao_desfazivel,
+)
 
 ESTADOS_ACEITOS_NO_FILTRO_DA_FILA = (
     EstadoPedido.CRIADO,
@@ -145,6 +154,46 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
             "avisa_cliente": contato_recebe_avisos(pedido),
         }
 
+    entrega_ifood = serializers.SerializerMethodField()
+
+    @cached_property
+    def _unidade_gerenciada_id(self):
+        requisicao = self.context.get("request")
+        unidade = getattr(requisicao, "unidade_administrativa", None)
+        if unidade is None:
+            return None
+        try:
+            _validar_permissao_operacional(
+                requisicao.user, unidade, PAPEIS_QUE_CANCELAM
+            )
+        except PermissaoOperacionalNegada:
+            return None
+        return unidade.pk
+
+    def get_entrega_ifood(self, pedido):
+        entrega = getattr(pedido, "entrega_ifood", None)
+        if entrega is None:
+            return None
+        mudanca = None
+        if (
+            entrega.mudanca_id
+            and entrega.mudanca_vence_em
+            and entrega.mudanca_vence_em > timezone.now()
+            and self._unidade_gerenciada_id == pedido.unidade_id
+        ):
+            mudanca = {
+                "evento": str(entrega.mudanca_id),
+                "vence_em": entrega.mudanca_vence_em.isoformat(),
+                "endereco": entrega.destino_proposto,
+            }
+        return {
+            "estado": entrega.estado,
+            "ocorrencia": entrega.ocorrencia,
+            "coleta": entrega.coleta,
+            "mudanca": mudanca,
+            "operacao_pendente": entrega.operacao_pendente,
+        }
+
     def get_revisao_comanda(self, pedido):
         return getattr(getattr(pedido, "comanda_automatica", None), "revisao", 1)
 
@@ -179,6 +228,7 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
             "aceito_em",
             "revisao_comanda",
             "impressao_pendente",
+            "entrega_ifood",
             "devolucoes",
             "transicao_desfazivel",
             "tipo_entrega",

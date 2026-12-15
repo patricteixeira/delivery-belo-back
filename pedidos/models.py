@@ -299,3 +299,63 @@ class SequenciaPedido(models.Model):
 
     def __str__(self) -> str:
         return f"{self.unidade.slug.upper()} em {self.data}: {self.ultimo_numero}"
+
+
+class ConsultasGeocodificacao(models.Model):
+    """Contador compartilhado pelos workers, sem endereço ou coordenadas."""
+
+    data = models.DateField(primary_key=True)
+    quantidade = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.data}: {self.quantidade} consultas"
+
+
+class EstadoEntregaIfood(models.TextChoices):
+    PENDENTE = "pendente", "Aguardando solicitação"
+    ENVIANDO = "enviando", "Enviando ao iFood"
+    SOLICITADA = "solicitada", "Solicitada ao iFood"
+    EM_TRANSITO = "em_transito", "Saiu para entrega"
+    CONCLUIDA = "concluida", "Entregue pelo iFood"
+    CANCELADA = "cancelada", "Corrida cancelada pelo iFood"
+    FALHOU = "falhou", "Entrega indisponível"
+    INCERTO = "incerto", "Aguardando conferência"
+
+
+class EntregaIfood(models.Model):
+    coleta = models.CharField(max_length=20, default="aguardando")
+    mudanca_id = models.UUIDField(null=True)
+    mudanca_vence_em = models.DateTimeField(null=True)
+    destino_proposto = models.JSONField(default=dict, blank=True)
+    operacao_pendente = models.CharField(max_length=24, blank=True)
+    operacao_id = models.UUIDField(null=True)
+    ultima_mudanca_em = models.DateTimeField(null=True)
+    pedido = models.OneToOneField(
+        Pedido, on_delete=models.PROTECT, related_name="entrega_ifood"
+    )
+    estado = models.CharField(
+        max_length=16,
+        choices=EstadoEntregaIfood.choices,
+        db_index=True,
+        default=EstadoEntregaIfood.PENDENTE,
+    )
+    identificador = models.UUIDField(null=True, unique=True)
+    valor_cotado = models.DecimalField(max_digits=8, decimal_places=2, null=True)
+    link_rastreio = models.URLField(max_length=500, blank=True)
+    ocorrencia = models.CharField(max_length=200, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Entrega iFood do pedido {self.pedido_id}"
+
+
+class EventoEntregaIfood(models.Model):
+    identificador = models.UUIDField(primary_key=True)
+    entrega = models.ForeignKey(EntregaIfood, on_delete=models.CASCADE)
+    tipo = models.CharField(max_length=100)
+    ocorrido_em = models.DateTimeField()
+    processado_em = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.tipo} · {self.identificador}"

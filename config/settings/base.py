@@ -45,6 +45,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.privacidade.proteger_respostas",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
@@ -84,6 +85,15 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
 CELERY_BEAT_SCHEDULE = {
+    "consultar-eventos-ifood": {
+        "task": "pedidos.tarefas.consultar_eventos_ifood",
+        "schedule": 30.0,
+        "options": {"expires": 29},
+    },
+    "solicitar-entregas-ifood": {
+        "task": "pedidos.tarefas.solicitar_entregas_ifood",
+        "schedule": 30.0,
+    },
     "verificar-devolucoes": {
         "task": "pagamentos.tarefas.verificar_devolucoes",
         "schedule": 300.0,
@@ -106,6 +116,11 @@ PAGBANK_TOKEN = env("PAGBANK_TOKEN", default="")
 PAGBANK_URL_WEBHOOK = env("PAGBANK_URL_WEBHOOK", default="")
 PAGBANK_CHAVE_PUBLICA_CARTAO = env("PAGBANK_CHAVE_PUBLICA_CARTAO", default="")
 GOOGLE_ROUTES_CHAVE = env("GOOGLE_ROUTES_CHAVE", default="")
+AMAZON_LOCATION_CHAVE = env("AMAZON_LOCATION_CHAVE", default="")
+IFOOD_ENTREGA_AUTOMATICA_UNIDADE = env("IFOOD_ENTREGA_AUTOMATICA_UNIDADE", default="")
+IFOOD_LOJA_ID = env("IFOOD_LOJA_ID", default="")
+IFOOD_APLICATIVO_ID = env("IFOOD_APLICATIVO_ID", default="")
+IFOOD_APLICATIVO_SEGREDO = env("IFOOD_APLICATIVO_SEGREDO", default="")
 PAGBANK_CHAVE_PUBLICA_WEBHOOK = env("PAGBANK_CHAVE_PUBLICA_WEBHOOK", default="")
 PERMITIR_PAGBANK_SANDBOX = False
 PERMITIR_GATEWAY_PIX_FALSO = False
@@ -159,6 +174,7 @@ REST_FRAMEWORK = {
         "checkout": "10/min",
         "cotacao_checkout": "20/min",
         "cliente": "20/min",
+        "emissao_link": "5/min",
     },
     "EXCEPTION_HANDLER": "config.excecoes.tratar_excecao_api",
 }

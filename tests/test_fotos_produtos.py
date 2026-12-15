@@ -82,6 +82,7 @@ def test_gestor_envia_imagem_e_cardapio_publico_recebe_webp(contexto, formato):
     publica = Client().get(f"/api/unidades/bh/fotos/{arquivo.name}")
     assert publica.status_code == 200
     assert publica["Content-Type"] == "image/webp"
+    assert publica["Cache-Control"] == "public, max-age=3600"
     assert b"".join(publica.streaming_content) == arquivo.read_bytes()
 
 

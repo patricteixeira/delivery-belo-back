@@ -381,7 +381,17 @@ def enviar_aviso_estado(pedido_id: int, evento_id: int) -> None:
     pedido = _pedido_com_contato(pedido_id)
     if pedido is None:
         return
-    ultimo = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
+    ultimo = (
+        pedido.eventos.filter(
+            tipo__in=(
+                "estado_alterado",
+                "entrega_ifood_em_transito",
+                "entrega_ifood_concluida",
+            )
+        )
+        .order_by("-id")
+        .first()
+    )
     if ultimo is None or ultimo.id != evento_id or pedido.estado != ultimo.para_estado:
         return
     unidade = pedido.unidade

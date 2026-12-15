@@ -3,11 +3,11 @@ from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from pedidos.visoes import BaseAdministrativaPedidoView
 from pedidos.visoes_publicas import BasePedidoPublicoView
-from unidades.servicos import RecursoPublicoNaoEncontrado
+from unidades.servicos import PAPEIS_GESTAO_UNIDADE, RecursoPublicoNaoEncontrado
 
 from .cookies import NOME_COOKIE, aplicar_cookie_cliente
 from .servicos import (
@@ -63,8 +63,13 @@ class EntradaClienteView(BasePedidoPublicoView):
         return resposta
 
 
+class LimiteEmissaoLink(UserRateThrottle):
+    scope = "emissao_link"
+
+
 class LinkClienteAdministrativoView(BaseAdministrativaPedidoView):
-    throttle_classes = (LimiteDeCliente,)
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+    throttle_classes = (LimiteEmissaoLink,)
 
     def post(self, request, pedido_id, **_kwargs):
         try:

@@ -209,6 +209,7 @@ def consultar_fila_pedidos(
     )
     return (
         Pedido.objetos.por_unidade(unidade)
+        .select_related("entrega_ifood")
         .filter(estado__in=estados)
         .prefetch_related(Prefetch("itens", queryset=itens))
         .order_by("criado_em", "id")
@@ -307,6 +308,17 @@ def transicionar_pedido(
             f"A transição de {de_estado} para {para_estado} não é permitida."
         )
     _validar_rota_de_entrega(pedido, para_estado)
+    if para_estado in (EstadoPedido.SAIU_PARA_ENTREGA, EstadoPedido.CONCLUIDO):
+        from .models import EstadoEntregaIfood
+
+        entrega = getattr(pedido, "entrega_ifood", None)
+        if entrega and entrega.estado not in {
+            EstadoEntregaIfood.CANCELADA,
+            EstadoEntregaIfood.FALHOU,
+        }:
+            raise TransicaoPedidoInvalida(
+                "Aguarde a confirmação da entrega pelo iFood."
+            )
 
     if para_estado in (
         EstadoPedido.PRONTO,
@@ -1047,6 +1059,11 @@ def _alterar_estado_e_registrar_evento(
     de_estado = pedido.estado
     pedido.estado = para_estado
     pedido.save(update_fields=["estado", "atualizado_em"])
+
+    if para_estado == EstadoPedido.EM_PREPARO:
+        from .servicos_ifood import agendar_entrega_ifood
+
+        agendar_entrega_ifood(pedido)
     return EventoPedido.objects.create(
         pedido=pedido,
         tipo=tipo_evento,

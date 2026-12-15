@@ -613,7 +613,9 @@ def consultar_acompanhamento(
 ) -> Pedido:
     # Exceção explícita ao escopo: o token opaco resolve a unidade no servidor.
     try:
-        consulta = Pedido.objetos.sem_escopo().select_related("unidade")
+        consulta = Pedido.objetos.sem_escopo().select_related(
+            "unidade", "entrega_ifood"
+        )
         if slug_unidade is not None:
             consulta = consulta.filter(unidade__slug=slug_unidade)
         pedido = consulta.get(codigo_publico=codigo_publico)

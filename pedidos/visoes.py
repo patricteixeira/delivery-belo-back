@@ -44,6 +44,11 @@ class BaseAdministrativaPedidoView(APIView):
     authentication_classes = (AutenticacaoSessao,)
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
 
+    def dados_pedido(self, pedido, *, many=False):
+        return PedidoAdministrativoSerializer(
+            pedido, many=many, context={"request": self.request}
+        ).data
+
 
 @method_decorator(never_cache, name="dispatch")
 class AjusteItemPedidoView(BaseAdministrativaPedidoView):
@@ -69,7 +74,7 @@ class AjusteItemPedidoView(BaseAdministrativaPedidoView):
         pedido = consultar_pedido_historico(
             unidade=request.unidade_administrativa, pedido_id=pedido_id
         )
-        return Response(PedidoAdministrativoSerializer(pedido).data)
+        return Response(self.dados_pedido(pedido))
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -87,7 +92,7 @@ class AceitePedidoAdministrativoView(BaseAdministrativaPedidoView):
             raise PermissionDenied from erro
         except TransicaoPedidoInvalida as erro:
             raise TransicaoPedidoInvalidaApi from erro
-        return Response(PedidoAdministrativoSerializer(pedido).data)
+        return Response(self.dados_pedido(pedido))
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -104,7 +109,7 @@ class FilaPedidosAdministrativaView(BaseAdministrativaPedidoView):
                 "unidade": UnidadeAdministrativaSerializer(
                     request.unidade_administrativa
                 ).data,
-                "pedidos": PedidoAdministrativoSerializer(pedidos, many=True).data,
+                "pedidos": self.dados_pedido(pedidos, many=True),
             }
         )
 
@@ -149,7 +154,9 @@ class DetalhePedidoHistoricoView(BaseAdministrativaPedidoView):
             )
         except PedidoOperacionalNaoEncontrado as erro:
             raise NotFound from erro
-        return Response(PedidoHistoricoSerializer(pedido).data)
+        return Response(
+            PedidoHistoricoSerializer(pedido, context={"request": request}).data
+        )
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -179,7 +186,7 @@ class EstadoPedidoAdministrativoView(BaseAdministrativaPedidoView):
         except (CancelamentoAguardaPagamento, TransicaoPedidoInvalida) as erro:
             raise TransicaoPedidoInvalidaApi from erro
 
-        return Response(PedidoAdministrativoSerializer(pedido).data)
+        return Response(self.dados_pedido(pedido))
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -200,4 +207,4 @@ class DesfazerTransicaoView(BaseAdministrativaPedidoView):
             raise PermissionDenied from erro
         except TransicaoPedidoInvalida as erro:
             raise TransicaoPedidoInvalidaApi from erro
-        return Response(PedidoAdministrativoSerializer(pedido).data)
+        return Response(self.dados_pedido(pedido))

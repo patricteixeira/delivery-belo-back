@@ -9,6 +9,7 @@ from .visoes import (
     FilaPedidosAdministrativaView,
     HistoricoPedidosAdministrativoView,
 )
+from .visoes_ifood import EntregaIfoodView
 from .visoes_impressao import (
     EnvioImpressaoView,
     ReenvioComandaView,
@@ -17,6 +18,10 @@ from .visoes_impressao import (
 )
 
 urlpatterns = [
+    path(
+        "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/entrega-ifood/",
+        EntregaIfoodView.as_view(),
+    ),
     path(
         "unidades/<slug:slug_unidade>/pedidos/<int:pedido_id>/itens/<int:item_id>/ajustar/",
         AjusteItemPedidoView.as_view(),
