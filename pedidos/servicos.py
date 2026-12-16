@@ -321,7 +321,13 @@ def transicionar_pedido(
                 "Aguarde a confirmação da entrega pelo iFood."
             )
 
-    if para_estado in (
+    unidade.refresh_from_db(fields=["impressao_automatica"])
+    if unidade.impressao_automatica and para_estado == EstadoPedido.EM_PREPARO:
+        raise TransicaoPedidoInvalida(
+            "O preparo aguarda o disparo da impressão da comanda."
+        )
+
+    if unidade.impressao_automatica and para_estado in (
         EstadoPedido.PRONTO,
         EstadoPedido.SAIU_PARA_ENTREGA,
         EstadoPedido.CONCLUIDO,
@@ -340,20 +346,6 @@ def transicionar_pedido(
             raise TransicaoPedidoInvalida(
                 "Aguarde o disparo da comanda corrigida antes de "
                 "finalizar o preparo ou entregar."
-            )
-
-    if para_estado == EstadoPedido.EM_PREPARO:
-        unidade.refresh_from_db(fields=["impressao_automatica"])
-        from .models import ComandaImpressao
-
-        impressao_pendente = (
-            ComandaImpressao.objetos.por_unidade(unidade)
-            .filter(pedido=pedido, disparada_em__isnull=True)
-            .exists()
-        )
-        if unidade.impressao_automatica or impressao_pendente:
-            raise TransicaoPedidoInvalida(
-                "O preparo aguarda o disparo da impressão da comanda."
             )
 
     evento = _alterar_estado_e_registrar_evento(

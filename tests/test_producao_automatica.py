@@ -331,18 +331,77 @@ def test_desligar_impressao_nao_bloqueia_o_preparo(operacao):
     assert reservar(cliente, uuid4()).status_code == 204
 
 
-def test_atendente_le_configuracao_mas_nao_pode_alterar(operacao):
+def test_atendente_pode_alterar_impressao_mas_nao_aceite_e_avancar_pedido_pago(
+    operacao,
+):
     unidade, _, _ = operacao
-    cliente = Client()
+    cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(_criar_operador(unidade))
+    cliente.get("/api/autenticacao/csrf/")
     rota = "/api/administracao/unidades/bh/configuracao-producao/"
     assert cliente.get(rota).status_code == 200
+    pedido, _ = pagar(unidade)
+    rota_estado = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/estado/"
     assert (
-        cliente.patch(
-            rota, data={"aceite_automatico": False}, content_type="application/json"
+        requisitar(cliente, "patch", rota_estado, {"estado": "em_preparo"}).status_code
+        == 409
+    )
+    assert (
+        configurar(
+            cliente, aceite_automatico=False, impressao_automatica=False
         ).status_code
         == 403
     )
+    assert cliente.get(rota).json()["impressao_automatica"] is True
+    resposta = configurar(cliente, impressao_automatica=False)
+    assert resposta.status_code == 200
+    assert resposta.json() == {"aceite_automatico": True, "impressao_automatica": False}
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.CONFIRMADO
+    assert reservar(cliente, uuid4()).status_code == 204
+    assert (
+        requisitar(cliente, "patch", rota_estado, {"estado": "em_preparo"}).status_code
+        == 200
+    )
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.EM_PREPARO
+    assert pedido.comanda_automatica.disparada_em is None
+    assert configurar(cliente, impressao_automatica=True).status_code == 200
+    assert reservar(cliente, uuid4()).status_code == 204
+
+
+def test_atendente_sem_vinculo_nao_pode_alterar_impressao_de_outra_unidade(operacao):
+    _, _, cliente = operacao
+    outra_unidade = criar_unidade("outra")
+    cliente.force_login(_criar_operador(outra_unidade))
+    cliente.get("/api/autenticacao/csrf/")
+    assert configurar(cliente, impressao_automatica=False).status_code == 403
+
+
+def test_impressao_desligada_libera_avanco_com_correcao_pendente(operacao):
+    from pedidos.servicos_impressao import enfileirar_correcao_comanda
+
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    pedido.refresh_from_db()
+    enfileirar_correcao_comanda(pedido)
+    rota_estado = f"/api/administracao/unidades/bh/pedidos/{pedido.id}/estado/"
+    assert (
+        requisitar(cliente, "patch", rota_estado, {"estado": "pronto"}).status_code
+        == 409
+    )
+    assert configurar(cliente, impressao_automatica=False).status_code == 200
+    assert (
+        requisitar(cliente, "patch", rota_estado, {"estado": "pronto"}).status_code
+        == 200
+    )
+    pedido.refresh_from_db()
+    assert pedido.estado == EstadoPedido.PRONTO
+    assert pedido.comanda_automatica.disparada_em is None
 
 
 def test_configuracao_producao_tem_auditoria(operacao):

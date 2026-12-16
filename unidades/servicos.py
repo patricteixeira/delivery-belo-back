@@ -429,8 +429,13 @@ def calcular_proxima_abertura(
 
 @transaction.atomic
 def alterar_configuracao_producao(*, unidade, ator, alteracoes):
+    papeis = (
+        PAPEIS_GESTAO_UNIDADE
+        if "aceite_automatico" in alteracoes
+        else PAPEIS_OPERACIONAIS_UNIDADE
+    )
     obter_unidade_administrativa(
-        slug_unidade=unidade.slug, ator=ator, papeis_permitidos=PAPEIS_GESTAO_UNIDADE
+        slug_unidade=unidade.slug, ator=ator, papeis_permitidos=papeis
     )
     unidade = Unidade.objects.select_for_update().get(pk=unidade.pk)
     for campo in ("aceite_automatico", "impressao_automatica"):
