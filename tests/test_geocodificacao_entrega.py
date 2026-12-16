@@ -123,6 +123,39 @@ def test_aceita_abreviacao_do_tipo_de_logradouro(amazon, abreviado, completo):
     )
 
 
+@pytest.mark.parametrize("outra_opcao", ["aproximada", "cep_divergente"])
+def test_aceita_logradouro_sem_prefixo_quando_ha_um_unico_endereco_exato(
+    amazon, outra_opcao
+):
+    resultados, _ = amazon
+    resultados[0]["Address"]["Street"] = "Rua dos Ipês"
+    alternativa = {**resultados[0], "Position": [-43.92, -19.92]}
+    if outra_opcao == "aproximada":
+        alternativa["PlaceType"] = "InterpolatedAddress"
+    else:
+        alternativa["Address"] = {**alternativa["Address"], "PostalCode": "00000000"}
+    resultados.insert(0, alternativa)
+    assert coordenadas_de_entrega({**ENDERECO, "logradouro": "Ipês"}) == (
+        -19.93,
+        -43.93,
+        "MG",
+    )
+
+
+def test_recusa_dois_enderecos_exatos_para_logradouro_sem_prefixo(amazon):
+    resultados, _ = amazon
+    resultados[0]["Address"]["Street"] = "Rua dos Ipês"
+    resultados.append(
+        {
+            **resultados[0],
+            "Address": {**resultados[0]["Address"], "Street": "Travessa dos Ipês"},
+            "Position": [-43.92, -19.92],
+        },
+    )
+    with pytest.raises(ValueError, match="localização"):
+        coordenadas_de_entrega({**ENDERECO, "logradouro": "Ipês"})
+
+
 def test_apos_300_consultas_so_volta_a_consultar_no_dia_seguinte(amazon, monkeypatch):
     from datetime import date
 

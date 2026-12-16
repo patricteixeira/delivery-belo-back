@@ -14,6 +14,19 @@ from .rotas_entrega import SemRedirecionamento
 URL_GEOCODIFICACAO = "https://places.geo.sa-east-1.amazonaws.com/v2/geocode"
 LIMITE_DIARIO = 300
 TIPOS_LOGRADOURO = {"av": "avenida", "r": "rua", "pca": "praca"}
+PREFIXOS_LOGRADOURO = frozenset(
+    {
+        "alameda",
+        "avenida",
+        "estrada",
+        "largo",
+        "praca",
+        "rodovia",
+        "rua",
+        "travessa",
+        "viela",
+    }
+)
 ESTADOS = frozenset(
     [
         "AC",
@@ -72,6 +85,20 @@ def _logradouro(texto):
     return [termo for termo in termos if termo not in {"da", "das", "de", "do", "dos"}]
 
 
+def _mesmo_logradouro(encontrado, informado):
+    oficial = _logradouro(encontrado)
+    digitado = _logradouro(informado)
+    if oficial == digitado:
+        return bool(oficial)
+    return bool(
+        oficial
+        and digitado
+        and oficial[0] in PREFIXOS_LOGRADOURO
+        and digitado[0] not in PREFIXOS_LOGRADOURO
+        and oficial[1:] == digitado
+    )
+
+
 def _consultar(endereco):
     if not settings.AMAZON_LOCATION_CHAVE:
         raise ValueError("O serviço de localização está indisponível.")
@@ -109,17 +136,15 @@ def _conferir_endereco(encontrado, endereco):
         encontrado["Country"]["Code2"] == "BR"
         and encontrado["Region"]["Code"] in ESTADOS
         and _normalizar(encontrado["Locality"]) == _normalizar(endereco["cidade"])
-        and _logradouro(encontrado["Street"]) == _logradouro(endereco["logradouro"])
+        and _mesmo_logradouro(encontrado["Street"], endereco["logradouro"])
         and encontrado["AddressNumber"] == endereco["numero"]
         and encontrado["PostalCode"].replace("-", "")
         == endereco["cep"].replace("-", "")
     )
 
 
-def coordenadas_de_entrega(endereco):
-    dados = _consultar(endereco)
+def _coordenadas_exatas(resultado, endereco):
     try:
-        (resultado,) = dados["ResultItems"]
         encontrado = resultado["Address"]
         longitude, latitude = resultado["Position"]
         if (
@@ -128,9 +153,21 @@ def coordenadas_de_entrega(endereco):
             or not -74 <= longitude <= -34
             or not -34 <= latitude <= 6
         ):
-            raise ValueError
+            return None
         return latitude, longitude, encontrado["Region"]["Code"]
     except (AttributeError, KeyError, TypeError, ValueError):
-        raise ValueError(
-            "Não foi possível confirmar a localização exata do endereço."
-        ) from None
+        return None
+
+
+def coordenadas_de_entrega(endereco):
+    dados = _consultar(endereco)
+    resultados = dados.get("ResultItems") if isinstance(dados, dict) else None
+    if isinstance(resultados, list):
+        exatos = [
+            coordenadas
+            for resultado in resultados
+            if (coordenadas := _coordenadas_exatas(resultado, endereco)) is not None
+        ]
+        if len(exatos) == 1:
+            return exatos[0]
+    raise ValueError("Não foi possível confirmar a localização exata do endereço.")
