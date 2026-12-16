@@ -5,8 +5,9 @@ from unittest.mock import Mock
 import pytest
 from django.utils import timezone
 
+from config.celery import app as app_celery
 from execucao.models import TarefaMorta
-from pagamentos.gateway import GatewayPixFalso
+from pagamentos.gateway import GatewayPixFalso, GatewayPixIndisponivel
 from pagamentos.models import EstadoPagamento
 from pagamentos.servicos import criar_cobranca_pix, expirar_pagamento
 from pagamentos.tarefas import (
@@ -65,6 +66,58 @@ def test_rede_de_seguranca_recupera_pagamento_sem_webhook(pagamento):
 
     verificar_pagamentos_pendentes.apply().get()
 
+    pagamento.refresh_from_db()
+    assert pagamento.estado == EstadoPagamento.APROVADO
+
+
+@pytest.mark.django_db
+def test_varredura_rapida_confirma_pix_com_cinco_segundos_uma_vez(
+    pagamento, monkeypatch
+):
+    agora = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: agora)
+    verificacao = app_celery.tasks.get("pagamentos.tarefas.verificar_pix_pendentes")
+    assert verificacao is not None
+    pagamento.criado_em = agora - timedelta(seconds=4)
+    pagamento.save(update_fields=["criado_em"])
+    GatewayPixFalso().aprovar(pagamento.identificador_gateway)
+    verificacao.apply().get()
+    pagamento.refresh_from_db()
+    assert pagamento.estado == EstadoPagamento.PENDENTE
+
+    pagamento.criado_em = agora - timedelta(seconds=5)
+    pagamento.save(update_fields=["criado_em"])
+    verificacao.apply().get()
+    pagamento.refresh_from_db()
+    pagamento.pedido.refresh_from_db()
+    assert pagamento.estado == EstadoPagamento.APROVADO
+    assert pagamento.pedido.estado == EstadoPedido.CONFIRMADO
+    processar_evento_pagamento.apply(args=(pagamento.identificador_gateway,)).get()
+    assert (
+        EventoPedido.objects.filter(
+            pedido=pagamento.pedido, tipo="pagamento_confirmado"
+        ).count()
+        == 1
+    )
+    assert pagamento.pedido.comanda_automatica.revisao == 1
+
+
+@pytest.mark.django_db
+def test_varredura_rapida_consulta_novamente_no_ciclo_seguinte(pagamento, monkeypatch):
+    pagamento.criado_em = timezone.now() - timedelta(seconds=15)
+    pagamento.save(update_fields=["criado_em"])
+    gateway = Mock()
+    gateway.consultar.side_effect = GatewayPixIndisponivel("limite temporário")
+    verificacao = app_celery.tasks["pagamentos.tarefas.verificar_pix_pendentes"]
+    with monkeypatch.context() as alterar:
+        alterar.setattr("pagamentos.servicos.obter_gateway", lambda: gateway)
+        verificacao.apply().get()
+        gateway.consultar.assert_called_once_with(pagamento.identificador_gateway)
+    pagamento.refresh_from_db()
+    assert pagamento.estado == EstadoPagamento.PENDENTE
+
+    GatewayPixFalso().aprovar(pagamento.identificador_gateway)
+    verificacao.apply().get()
     pagamento.refresh_from_db()
     assert pagamento.estado == EstadoPagamento.APROVADO
 

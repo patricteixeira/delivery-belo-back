@@ -312,25 +312,31 @@ def consultar_cobrancas_para_expiracao() -> list[str]:
     )
 
 
-def consultar_cobrancas_para_verificacao() -> list[str]:
-    """Localiza pagamentos que ficaram pendentes sem webhook por dois minutos."""
-    return list(
-        Pagamento.objetos.sem_escopo()
-        .filter(
-            ambiente_pagbank=ambiente_pagamento_ativo(),
-            estado=EstadoPagamento.PENDENTE,
-            criado_em__lt=timezone.now() - timedelta(minutes=2),
-        )
-        .values_list("identificador_gateway", flat=True)
+def consultar_cobrancas_para_verificacao(metodo: str | None = None) -> list[str]:
+    """Seleciona cobranças pendentes para a consulta de reserva."""
+    agora = timezone.now()
+    pendentes = Pagamento.objetos.sem_escopo().filter(
+        ambiente_pagbank=ambiente_pagamento_ativo(),
+        estado=EstadoPagamento.PENDENTE,
     )
+    if metodo is not None:
+        pendentes = pendentes.filter(metodo=metodo)
+    if metodo == MetodoPagamento.PIX:
+        pendentes = pendentes.filter(
+            criado_em__lte=agora - timedelta(seconds=5),
+            expira_em__gt=agora,
+        ).exclude(identificador_gateway__startswith="pagbank-pendente-")
+    else:
+        pendentes = pendentes.filter(criado_em__lt=agora - timedelta(minutes=2))
+    return list(pendentes.values_list("identificador_gateway", flat=True))
 
 
 @transaction.atomic
 def conciliar_evento_pagamento(
     identificador_gateway: str, *, expirar_vencido: bool = False
 ) -> None:
-    # A assinatura já foi validada. O identificador resolve a unidade no servidor;
-    # o estado recebido no webhook nunca determina a transição.
+    # A notificação validada e a consulta de reserva usam o mesmo fluxo.
+    # Só a consulta ao gateway determina a transição do pagamento.
     referencia = (
         Pagamento.objetos.sem_escopo()
         .filter(identificador_gateway=identificador_gateway)

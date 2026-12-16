@@ -35,10 +35,14 @@ def test_worker_descobre_tarefas_sem_importacao_manual():
         assert f"pagamentos.tarefas.{nome}" in resultado.stdout
 
 
-def test_beat_tem_expiracao_minutal_e_verificacao_a_cada_cinco_minutos():
+def test_beat_consulta_pix_a_cada_trinta_segundos_e_preserva_os_demais_intervalos():
     tarefas = {
         registro["task"]: registro["schedule"]
         for registro in settings.CELERY_BEAT_SCHEDULE.values()
     }
     assert tarefas["pagamentos.tarefas.expirar_pagamentos_pendentes"] == 60.0
     assert tarefas["pagamentos.tarefas.verificar_pagamentos_pendentes"] == 300.0
+    assert tarefas["pagamentos.tarefas.verificar_pix_pendentes"] == 30.0
+    assert settings.CELERY_BEAT_SCHEDULE["verificar-pagamentos"]["kwargs"] == {
+        "metodo": "cartao_credito",
+    }

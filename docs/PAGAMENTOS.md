@@ -149,7 +149,8 @@ provedor antes de cancelar, para recuperar pagamentos feitos cujo webhook não c
 | --- | --- |
 | `processar_evento_pagamento` | identificador recebido no webhook ou na varredura |
 | `expirar_pagamentos_pendentes` | a cada 60 s: vencidos e tentativas encerradas de pedidos criados |
-| `verificar_pagamentos_pendentes` | a cada 300 s: pendentes criados há mais de dois minutos |
+| `verificar_pix_pendentes` | a cada 30 s: Pix pendentes há pelo menos 5 s, enquanto a cobrança estiver válida |
+| `verificar_pagamentos_pendentes` | a cada 300 s: pagamentos de cartão pendentes há mais de dois minutos |
 | `executar_estorno` | pagamento e ator identificados por id, acionamento interno |
 
 As varreduras enfileiram cada cobrança separadamente. Falha de uma não impede a

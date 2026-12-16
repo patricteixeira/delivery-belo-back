@@ -105,6 +105,12 @@ CELERY_BEAT_SCHEDULE = {
     "verificar-pagamentos": {
         "task": "pagamentos.tarefas.verificar_pagamentos_pendentes",
         "schedule": 300.0,
+        "kwargs": {"metodo": "cartao_credito"},
+    },
+    "verificar-pix": {
+        "task": "pagamentos.tarefas.verificar_pix_pendentes",
+        "schedule": 30.0,
+        "options": {"expires": 25},
     },
 }
 

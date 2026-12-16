@@ -1,7 +1,11 @@
+import logging
+
 from celery import shared_task
 
 from execucao.tarefas import TarefaComRegistroDeFalha
 
+from .gateway import GatewayPixIndisponivel
+from .models import MetodoPagamento
 from .servicos import (
     conciliar_evento_pagamento,
     consultar_cobrancas_para_expiracao,
@@ -9,6 +13,8 @@ from .servicos import (
     estornar_com_ator,
 )
 from .servicos_devolucoes import executar_devolucao_pix, recuperar_devolucoes_pendentes
+
+registro = logging.getLogger(__name__)
 
 
 @shared_task(base=TarefaComRegistroDeFalha)
@@ -35,9 +41,24 @@ def expirar_pagamentos_pendentes() -> None:
 
 
 @shared_task(base=TarefaComRegistroDeFalha)
-def verificar_pagamentos_pendentes() -> None:
-    for identificador in consultar_cobrancas_para_verificacao():
+def verificar_pagamentos_pendentes(metodo: str | None = None) -> None:
+    for identificador in consultar_cobrancas_para_verificacao(metodo):
         processar_evento_pagamento.delay(identificador)
+
+
+@shared_task(base=TarefaComRegistroDeFalha)
+def conciliar_pix_periodico(identificador_gateway: str) -> None:
+    try:
+        conciliar_evento_pagamento(identificador_gateway)
+    except GatewayPixIndisponivel:
+        # A consulta seguinte já está agendada, sem retries simultâneos.
+        registro.warning("Consulta periódica de Pix indisponível neste ciclo.")
+
+
+@shared_task(base=TarefaComRegistroDeFalha)
+def verificar_pix_pendentes() -> None:
+    for identificador in consultar_cobrancas_para_verificacao(MetodoPagamento.PIX):
+        conciliar_pix_periodico.apply_async(args=(identificador,), expires=25)
 
 
 @shared_task(base=TarefaComRegistroDeFalha)
