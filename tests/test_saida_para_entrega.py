@@ -120,7 +120,9 @@ def test_atendente_marca_pronto(unidade):
     )
 
 
-def test_saida_bloqueada_com_comanda_corrigida_pendente(unidade):
+def test_saida_com_comanda_corrigida_pendente_depende_da_impressao_ativa(unidade):
+    unidade.impressao_automatica = True
+    unidade.save(update_fields=["impressao_automatica"])
     atendente = _criar_operador(unidade, PapelUsuarioUnidade.ATENDENTE)
     pedido = _criar_pedido(unidade, EstadoPedido.PRONTO, TipoEntrega.ENTREGA)
     ComandaImpressao.objetos.sem_escopo().create(
@@ -129,6 +131,11 @@ def test_saida_bloqueada_com_comanda_corrigida_pendente(unidade):
 
     with pytest.raises(TransicaoPedidoInvalida, match="comanda corrigida"):
         _transicionar(pedido, EstadoPedido.SAIU_PARA_ENTREGA, atendente)
+    unidade.impressao_automatica = False
+    unidade.save(update_fields=["impressao_automatica"])
+    assert _transicionar(pedido, EstadoPedido.SAIU_PARA_ENTREGA, atendente).estado == (
+        EstadoPedido.SAIU_PARA_ENTREGA
+    )
 
 
 def test_fila_inclui_pedidos_que_sairam(unidade):
