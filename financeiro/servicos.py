@@ -9,8 +9,8 @@ from django.db.models.functions import Coalesce, TruncDate
 from pagamentos.gateway import ambiente_pagamento_ativo
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import AdicionalItemPedido, ItemPedido
-from unidades.models import PapelUsuarioUnidade, Unidade
-from unidades.servicos import PermissaoUnidadeNegada
+from unidades.models import Unidade
+from unidades.servicos import PAPEIS_GESTAO_UNIDADE, PermissaoUnidadeNegada
 
 ZERO = Decimal("0.00")
 CENTAVO = Decimal("0.01")
@@ -180,13 +180,12 @@ def consultar_financeiro(*, unidade: Unidade, inicio: date, fim: date) -> dict:
 
 
 def comparar_unidades(*, ator, inicio: date, fim: date) -> dict:
-    # A visão global permanece limitada aos vínculos admin_geral ativos do ator.
     unidades = Unidade.objects.filter(
         ativo=True,
         vinculos_usuarios__usuario=ator,
         vinculos_usuarios__usuario__is_active=True,
         vinculos_usuarios__ativo=True,
-        vinculos_usuarios__papel=PapelUsuarioUnidade.ADMIN_GERAL,
+        vinculos_usuarios__papel__in=PAPEIS_GESTAO_UNIDADE,
     ).order_by("slug")
     if not unidades:
         raise PermissaoUnidadeNegada

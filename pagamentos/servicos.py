@@ -30,7 +30,7 @@ from unidades.models import Unidade, VinculoUsuarioUnidade
 from unidades.servicos import (
     RecursoPublicoNaoEncontrado,
     obter_unidade_publica,
-    papeis_financeiros_unidade,
+    papeis_estorno_integral_unidade,
 )
 
 from .gateway import (
@@ -212,7 +212,7 @@ def solicitar_estorno(pagamento_id: int, *, ator) -> Pagamento:
             usuario__is_active=True,
             unidade_id=pagamento.unidade_id,
             ativo=True,
-            papel__in=papeis_financeiros_unidade(pagamento.unidade.slug),
+            papel__in=papeis_estorno_integral_unidade(pagamento.unidade.slug),
         ).exists()
     )
     if not autorizado:

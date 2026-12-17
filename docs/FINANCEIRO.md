@@ -16,9 +16,9 @@ limite exclusivo seguinte. Formato ou intervalo inválido retorna `400 VALIDACAO
 Sem sessão: `401 NAO_AUTENTICADO`; sem vínculo autorizado: `403 SEM_PERMISSAO`;
 unidade inexistente ou inativa: `404 NAO_ENCONTRADO`.
 
-Na unidade, exige gerente ou administrador com vínculo ativo. O comparativo exige
-`admin_geral` e inclui **somente** as unidades ativas em que o usuário tem esse
-papel ativo. Um vínculo de administrador em BH não concede acesso implícito a SP.
+Na unidade, exige gerente ou administrador com vínculo ativo. O comparativo inclui
+as unidades ativas em que o usuário tem vínculo ativo de gerente ou administrador.
+Um vínculo em BH não concede acesso a SP.
 Permissões são revalidadas em cada leitura. `is_staff` não substitui o vínculo.
 
 O relatório da unidade retorna `unidade: {slug, nome}`, `periodo: {inicio, fim,

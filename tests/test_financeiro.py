@@ -227,9 +227,11 @@ def test_aceita_ano_bissexto_e_limite_366_dias(contexto):
 
 
 @pytest.mark.parametrize(
-    ("papel", "esperado"), [("admin_geral", 200), ("gerente_unidade", 403)]
+    ("papel", "esperado"), [("admin_geral", 200), ("gerente_unidade", 200)]
 )
-def test_financeiro_bh_exige_administrador_da_unidade(contexto, papel, esperado):
+def test_financeiro_bh_permite_gestao_apenas_na_propria_unidade(
+    contexto, papel, esperado
+):
     cliente, _, _, vinculo = contexto
     vinculo.papel = papel
     vinculo.save()
@@ -252,22 +254,22 @@ def test_revalida_vinculo_papel_e_unidade_em_cada_leitura(contexto):
     assert cliente.get(URL, PERIODO).status_code == 404
 
 
-def test_comparativo_exige_admin_em_cada_unidade_e_calcula_ticket_ponderado(contexto):
+def test_comparativo_exige_gestao_em_cada_unidade_e_calcula_ticket_ponderado(contexto):
     cliente, bh, sp, vinculo = contexto
-    vinculo.papel = "gerente_unidade"
+    vinculo.papel = "atendente"
     vinculo.save()
     assert cliente.get(COMPARATIVO, PERIODO).status_code == 403
-    vinculo.papel = "admin_geral"
+    vinculo.papel = "gerente_unidade"
     vinculo.save()
     outro = VinculoUsuarioUnidade.objects.create(
-        usuario=vinculo.usuario, unidade=sp, papel="gerente_unidade"
+        usuario=vinculo.usuario, unidade=sp, papel="atendente"
     )
     registrar_venda(bh, total="10.00")
     registrar_venda(sp, total="90.00")
     registrar_venda(sp, total="50.00")
     dados = cliente.get(COMPARATIVO, PERIODO).json()
     assert [linha["unidade"]["slug"] for linha in dados["unidades"]] == ["bh"]
-    outro.papel = "admin_geral"
+    outro.papel = "gerente_unidade"
     outro.save()
     dados = cliente.get(COMPARATIVO, PERIODO).json()
     assert dados["resumo"]["faturamento_confirmado"] == "150.00"

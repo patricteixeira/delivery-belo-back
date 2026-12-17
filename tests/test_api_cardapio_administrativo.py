@@ -467,6 +467,16 @@ def test_monta_combo_em_uma_etapa_com_itens_fixos_de_categorias_distintas():
     assert grupo_publico["minimo_selecoes"] == grupo_publico["maximo_selecoes"] == 1
     assert [a["id"] for a in grupo_publico["adicionais"]] == [espresso_preservado["id"]]
 
+    exclusao = cliente.delete(
+        _rota(unidade, "produtos", combo["id"]),
+        HTTP_X_CSRFTOKEN=_obter_token_csrf(cliente),
+    )
+    assert exclusao.status_code == 204
+    assert (
+        cliente.get(f"/api/unidades/{unidade.slug}/produtos/{combo['id']}/").status_code
+        == 404
+    )
+
 
 @pytest.mark.django_db
 def test_recusa_itens_invalidos_sem_salvar_combo_parcial():

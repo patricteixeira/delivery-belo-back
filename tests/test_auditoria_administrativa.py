@@ -100,15 +100,18 @@ def test_auditoria_nao_expoe_nem_permite_edicao_a_outros_perfis(equipe):
         )
 
 
-def test_gerencia_nao_consulta_financeiro_mas_mantem_cardapio(equipe, monkeypatch):
+def test_gerencia_consulta_financeiro_e_cardapio_sem_acesso_a_auditoria(
+    equipe, monkeypatch
+):
     monkeypatch.setattr("financeiro.visoes.consultar_financeiro", lambda **_: {})
     unidade, gerente, _ = equipe
     resposta = gerente.get(
         _rota(unidade, "relatorios/financeiro"),
         {"inicio": "2026-09-01", "fim": "2026-09-02"},
     )
-    assert resposta.status_code == 403
+    assert resposta.status_code == 200
     assert gerente.get(_rota(unidade, "cardapio")).status_code == 200
+    assert gerente.get(ROTA).status_code == 403
 
 
 def test_gerencia_bh_nao_estorna_pagamento(equipe):

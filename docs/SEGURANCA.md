@@ -84,7 +84,7 @@ vez — é chato, e é normal ser chato.
 
 - A permission class `AcessoUnidadeAdministrativa` valida o vínculo
   `VinculoUsuarioUnidade` nas rotas administrativas de uma unidade. O comparativo
-  financeiro global verifica no serviço os vínculos `admin_geral` de cada unidade.
+  financeiro global verifica no serviço os vínculos ativos de gestão de cada unidade.
   Sem vínculo →
   `403 SEM_PERMISSAO`.
 - `admin_geral` pode operar todas as unidades em que possui vínculo ativo;
