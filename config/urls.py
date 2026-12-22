@@ -28,6 +28,7 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path("api/", include("marketing.urls")),
     path("api/unidades/<slug:slug_unidade>/marketing/", NovidadesView.as_view()),
     path(
         "api/unidades/<slug:slug_unidade>/marketing/confirmar/",

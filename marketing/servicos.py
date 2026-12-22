@@ -19,20 +19,6 @@ DIAS = ("30", "60", "90")
 ACEITE_WHATSAPP = "Quero receber ofertas da Belô pelo WhatsApp"
 
 
-def email_pronto():
-    return bool(
-        settings.MARKETING_REMETENTE
-        and (
-            settings.EMAIL_BACKEND == "django.core.mail.backends.locmem.EmailBackend"
-            or (
-                settings.EMAIL_HOST
-                and settings.EMAIL_HOST_USER
-                and settings.EMAIL_HOST_PASSWORD
-            )
-        )
-    )
-
-
 def hoje(unidade):
     return timezone.localdate(timezone=ZoneInfo(unidade.fuso_horario))
 
@@ -61,6 +47,10 @@ def inscritos(unidade):
 
 def publico(unidade, segmento):
     lista = inscritos(unidade)
+    if segmento == "novos":
+        return lista.filter(ultima__isnull=True)
+    if segmento == "recentes":
+        return lista.filter(ultima__gt=hoje(unidade) - timedelta(days=30))
     if segmento in DIAS:
         return lista.filter(ultima__lte=hoje(unidade) - timedelta(days=int(segmento)))
     if segmento == "aniversario":
@@ -203,6 +193,12 @@ def criar(unidade, dados):
     if aniversario and campanhas.filter(ativa=True, segmento="aniversario").exists():
         raise ValidationError(
             {"segmento": "Encerre a campanha de aniversário atual primeiro."}
+        )
+    if dados.get("agendada_para") and (
+        aniversario or dados["agendada_para"] <= timezone.now()
+    ):
+        raise ValidationError(
+            {"agendada_para": "Escolha uma data futura para uma campanha avulsa."}
         )
     total = dados.pop("total_revisado")
     campanha = campanhas.create(unidade=unidade, **dados)

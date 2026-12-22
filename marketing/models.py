@@ -10,6 +10,30 @@ def gerar_cupom():
     return "BELO-" + secrets.token_hex(6).upper()
 
 
+class Remetente(ModeloComEscopoDeUnidade):
+    # Os dois pacotes contêm apenas texto cifrado. A chave fica fora do banco.
+    ativo = models.TextField(blank=True)
+    pendente = models.TextField(blank=True)
+    solicitado_em = models.DateTimeField(null=True)
+    estado = models.CharField(max_length=16, blank=True)
+    prova = models.CharField(max_length=64, blank=True)
+    tentativas = models.PositiveSmallIntegerField(default=0)
+    previa = models.JSONField(default=dict)
+    previa_em = models.DateTimeField(null=True)
+    estado_previa = models.CharField(max_length=16, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["unidade"], name="marketing_remetente_unico"
+            )
+        ]
+
+
+class Rascunho(ModeloComEscopoDeUnidade):
+    conteudo = models.JSONField()
+
+
 class Inscricao(ModeloComEscopoDeUnidade):
     canal = models.CharField(
         max_length=10, choices=[("email", "E-mail"), ("whatsapp", "WhatsApp")]
@@ -38,6 +62,10 @@ class Campanha(ModeloComEscopoDeUnidade):
     assunto = models.CharField(max_length=120)
     mensagem = models.TextField(max_length=1600)
     segmento = models.CharField(max_length=16)
+    botao = models.CharField(max_length=55, blank=True)
+    link_destino = models.URLField(max_length=500, blank=True)
+    arte = models.UUIDField(null=True, blank=True)
+    agendada_para = models.DateTimeField(null=True, blank=True)
     percentual = models.PositiveSmallIntegerField(null=True)
     frete_gratis = models.BooleanField(default=False)
     ativa = models.BooleanField(default=True)

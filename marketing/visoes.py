@@ -1,10 +1,13 @@
 import re
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
@@ -12,18 +15,20 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from cardapio.fotos import armazenamento_fotos
 from pedidos.models import EstadoPedido, Pedido
 from unidades.models import Unidade
 from unidades.permissoes import AcessoUnidadeAdministrativa
 from unidades.servicos import PAPEIS_MARKETING_UNIDADE
 
-from .models import Campanha, Envio
+from .artes import caminho, guardar_arte
+from .models import Campanha, Envio, Rascunho
+from .remetentes import PROVEDORES, configurar, email_pronto, pedir_previa, resumo
 from .servicos import (
     ACEITE_WHATSAPP,
     DIAS,
     ativas,
     criar,
-    email_pronto,
     inscrever,
     preferencia,
     publico,
@@ -61,19 +66,45 @@ class Cadastro(serializers.Serializer):
         return valor
 
 
-class NovaCampanha(serializers.Serializer):
-    chave = serializers.UUIDField()
-    total_revisado = serializers.IntegerField(min_value=0)
-    segmento = serializers.ChoiceField(choices=["todos", *DIAS, "aniversario"])
+SEGMENTOS = ["todos", "recentes", "novos", *DIAS, "aniversario"]
+
+
+class Conteudo(serializers.Serializer):
+    segmento = serializers.ChoiceField(choices=SEGMENTOS)
+    botao = serializers.CharField(max_length=55, required=False, allow_blank=True)
+    link_destino = serializers.URLField(
+        max_length=500, required=False, allow_blank=True
+    )
+    arte = serializers.UUIDField(required=False, allow_null=True)
     assunto = serializers.RegexField(r"^[^\r\n]+$", max_length=120)
     mensagem = serializers.CharField(max_length=1600)
     percentual = serializers.IntegerField(min_value=1, max_value=99, required=False)
     frete_gratis = serializers.BooleanField(default=False)
 
     def validate(self, dados):
-        if dados["frete_gratis"] and dados.get("percentual"):
+        if dados.get("arte") and not armazenamento_fotos().exists(
+            caminho(self.context["unidade"], dados["arte"])
+        ):
+            raise serializers.ValidationError({"arte": "Imagem inválida."})
+        if dados.get("link_destino"):
+            url = urlsplit(dados["link_destino"])
+            if url.scheme != "https" or url.username is not None:
+                raise serializers.ValidationError(
+                    {"link_destino": "Use um endereço HTTPS."}
+                )
+        if not self.partial and dados.get("botao") and not dados.get("link_destino"):
+            raise serializers.ValidationError(
+                {"link_destino": "Informe o endereço do botão."}
+            )
+        if dados.get("frete_gratis") and dados.get("percentual"):
             raise serializers.ValidationError("Escolha apenas um benefício.")
         return dados
+
+
+class NovaCampanha(Conteudo):
+    chave = serializers.UUIDField()
+    total_revisado = serializers.IntegerField(min_value=0)
+    agendada_para = serializers.DateTimeField(required=False, allow_null=True)
 
 
 class RemetenteIndisponivel(APIException):
@@ -92,7 +123,7 @@ class NovidadesView(APIView):
         return Response(
             {
                 "nome": unidade.nome,
-                "email_pronto": email_pronto(),
+                "email_pronto": email_pronto(unidade),
                 "whatsapp": unidade.numero_whatsapp,
                 "aceite": ACEITE_WHATSAPP,
             }
@@ -108,7 +139,7 @@ class NovidadesView(APIView):
             )
             preferencia(unidade, acao, token)
             return Response({"ok": True})
-        if not email_pronto():
+        if not email_pronto(unidade):
             raise RemetenteIndisponivel
         entrada = Cadastro(data=request.data)
         entrada.is_valid(raise_exception=True)
@@ -132,6 +163,11 @@ def resultados(unidade):
         .values(
             "id",
             "assunto",
+            "mensagem",
+            "arte",
+            "botao",
+            "link_destino",
+            "agendada_para",
             "segmento",
             "ativa",
             "criado_em",
@@ -161,6 +197,100 @@ def resultados(unidade):
     return [{**item, "resgates": contagem.get(item["id"], 0)} for item in campanhas]
 
 
+class DadosRemetente(serializers.Serializer):
+    acao = serializers.ChoiceField(choices=["testar", "ativar", "desconectar"])
+    provedor = serializers.ChoiceField(choices=list(PROVEDORES), required=False)
+    email = serializers.EmailField(max_length=254, required=False)
+    usuario = serializers.RegexField(r"^[!-~]+$", max_length=254, required=False)
+    segredo = serializers.RegexField(
+        r"^[!-~]+$",
+        max_length=512,
+        write_only=True,
+        trim_whitespace=False,
+        required=False,
+    )
+    codigo = serializers.RegexField(r"^[0-9]{8}$", required=False)
+
+    def validate(self, dados):
+        campos = {
+            "ativar": {"codigo"},
+            "desconectar": set(),
+            "testar": {"provedor", "email", "segredo"},
+        }[dados["acao"]]
+        if dados["acao"] == "testar" and dados.get("provedor") != "sendgrid":
+            campos.add("usuario")
+        if set(self.initial_data) != campos | {"acao"} or not campos.issubset(dados):
+            raise serializers.ValidationError("Confira os dados do remetente.")
+        return dados
+
+
+class AdministracaoMarketingView(APIView):
+    permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
+    papeis_unidade_permitidos = PAPEIS_MARKETING_UNIDADE
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "marketing"
+
+
+@method_decorator(sensitive_post_parameters("segredo", "codigo"), name="dispatch")
+class RemetenteView(AdministracaoMarketingView):
+    def post(self, request, **kwargs):
+        entrada = DadosRemetente(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        dados = entrada.validated_data
+        status = 202 if dados["acao"] == "testar" else 200
+        return Response(
+            configurar(request.unidade_administrativa, dados), status=status
+        )
+
+
+class ArtesView(AdministracaoMarketingView):
+    def post(self, request, **kwargs):
+        arte = guardar_arte(
+            request.unidade_administrativa, request.FILES.get("arquivo")
+        )
+        return Response({"arte": arte}, status=201)
+
+
+class PreviaView(AdministracaoMarketingView):
+    def post(self, request, **kwargs):
+        unidade = request.unidade_administrativa
+        if not email_pronto(unidade):
+            raise RemetenteIndisponivel
+        entrada = Conteudo(data=request.data, context={"unidade": unidade})
+        entrada.is_valid(raise_exception=True)
+        pedir_previa(unidade, dict(entrada.data))
+        return Response({"estado": "pendente"}, status=202)
+
+
+class RascunhosView(AdministracaoMarketingView):
+    def post(self, request, chave=None, **kwargs):
+        unidade = request.unidade_administrativa
+        entrada = Conteudo(
+            data=request.data, partial=True, context={"unidade": unidade}
+        )
+        entrada.is_valid(raise_exception=True)
+        conteudo = entrada.validated_data
+        if conteudo.get("arte"):
+            conteudo["arte"] = str(conteudo["arte"])
+        if not (conteudo.get("assunto") or conteudo.get("mensagem")):
+            raise serializers.ValidationError(
+                {"assunto": "Escreva o assunto ou a mensagem."}
+            )
+        lista = Rascunho.objetos.por_unidade(unidade)
+        item = (
+            get_object_or_404(lista, pk=chave) if chave else Rascunho(unidade=unidade)
+        )
+        item.conteudo = conteudo
+        item.save()
+        return Response({"id": item.pk}, status=200 if chave else 201)
+
+    def delete(self, request, chave=None, **kwargs):
+        lista = Rascunho.objetos.por_unidade(request.unidade_administrativa)
+        get_object_or_404(lista, pk=chave).delete()
+        return Response(status=204)
+
+
+@method_decorator(never_cache, name="dispatch")
 class PainelMarketingView(APIView):
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
     papeis_unidade_permitidos = PAPEIS_MARKETING_UNIDADE
@@ -175,10 +305,21 @@ class PainelMarketingView(APIView):
         return Response(
             {
                 "contatos": list(contatos),
-                "email_pronto": email_pronto(),
+                "remetente": resumo(unidade),
+                "rascunhos": [
+                    {
+                        **item.conteudo,
+                        "id": item.pk,
+                        "atualizado_em": item.atualizado_em,
+                    }
+                    for item in Rascunho.objetos.por_unidade(unidade).order_by(
+                        "-atualizado_em"
+                    )
+                ],
+                "email_pronto": email_pronto(unidade),
                 "publicos": {
                     segmento: publico(unidade, segmento).count()
-                    for segmento in ("todos", *DIAS, "aniversario")
+                    for segmento in SEGMENTOS
                 },
                 "campanhas": resultados(unidade),
             }
@@ -196,9 +337,9 @@ class PainelMarketingView(APIView):
                 campanha=campanha, estado="pendente"
             ).update(estado="cancelado")
             return Response({"id": campanha.pk})
-        if not email_pronto():
+        if not email_pronto(unidade):
             raise RemetenteIndisponivel
-        entrada = NovaCampanha(data=request.data)
+        entrada = NovaCampanha(data=request.data, context={"unidade": unidade})
         entrada.is_valid(raise_exception=True)
         campanha, nova = criar(unidade, entrada.validated_data)
         return Response({"id": campanha.pk}, status=201 if nova else 200)

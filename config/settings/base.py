@@ -85,6 +85,7 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
+MARKETING_CHAVE = env("MARKETING_CHAVE", default="")
 MARKETING_REMETENTE = env("MARKETING_REMETENTE", default="")
 EMAIL_HOST = env("MARKETING_SMTP_HOST", default="")
 EMAIL_PORT = env.int("MARKETING_SMTP_PORTA", default=587)
@@ -192,6 +193,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "autenticacao": "5/min",
+        "marketing": "15/min",
         "checkout": "10/min",
         "cotacao_checkout": "20/min",
         "cliente": "20/min",

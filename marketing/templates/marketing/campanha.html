@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="background:#f8f2e8;color:#41291f;margin:0;font-family:Arial,sans-serif">
+  <div style="max-width:580px;margin:0 auto;padding:28px 18px">
+    <p style="font-family:Georgia,serif;font-size:24px;margin:0 0 20px">Belô Café</p>
+    {% if teste %}<p><b>Prévia da equipe · Nenhum cliente recebeu esta mensagem.</b></p>{% endif %}
+    {% if imagem %}<img src="{{ imagem }}" alt="{{ assunto }}" width="540" style="display:block;width:100%;height:auto">{% endif %}
+    <h1 style="font:normal 32px/1.15 Georgia,serif">{{ assunto }}</h1>
+    <div style="font-size:17px;line-height:1.6">{{ mensagem|linebreaksbr }}</div>
+    {% if oferta %}<p style="background:#ede1ce;padding:20px;line-height:1.5">{{ oferta|linebreaksbr }}</p>{% endif %}
+    <p style="margin:28px 0"><a href="{{ destino }}" style="background:#482d23;color:#fff9ed;display:inline-block;padding:14px 24px;text-decoration:none">{{ botao }}</a></p>
+    {% if destino != cardapio %}<p><a href="{{ cardapio }}" style="color:#623624">Ver o cardápio</a></p>{% endif %}
+    {% if sair %}<p style="border-top:1px solid #dbccb8;padding-top:18px;font-size:14px;line-height:1.6">Você autorizou ofertas de {{ loja }}.<br><a style="color:#623624" href="{{ sair }}">Cancelar inscrição</a></p>{% endif %}
+  </div>
+</body>
+</html>
