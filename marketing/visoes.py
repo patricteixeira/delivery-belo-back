@@ -17,9 +17,9 @@ from rest_framework.views import APIView
 
 from cardapio.fotos import armazenamento_fotos
 from pedidos.models import EstadoPedido, Pedido
-from unidades.models import Unidade
+from unidades.models import Unidade, VinculoUsuarioUnidade
 from unidades.permissoes import AcessoUnidadeAdministrativa
-from unidades.servicos import PAPEIS_MARKETING_UNIDADE
+from unidades.servicos import PAPEIS_GESTAO_UNIDADE, PAPEIS_MARKETING_UNIDADE
 
 from .artes import caminho, guardar_arte
 from .models import Campanha, Envio, Rascunho
@@ -233,6 +233,8 @@ class AdministracaoMarketingView(APIView):
 
 @method_decorator(sensitive_post_parameters("segredo", "codigo"), name="dispatch")
 class RemetenteView(AdministracaoMarketingView):
+    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+
     def post(self, request, **kwargs):
         entrada = DadosRemetente(data=request.data)
         entrada.is_valid(raise_exception=True)
@@ -297,6 +299,19 @@ class PainelMarketingView(APIView):
 
     def get(self, request, **_kwargs):
         unidade = request.unidade_administrativa
+        pode_configurar = VinculoUsuarioUnidade.objects.filter(
+            usuario=request.user,
+            unidade=unidade,
+            ativo=True,
+            papel__in=PAPEIS_GESTAO_UNIDADE,
+        ).exists()
+        remetente = resumo(unidade)
+        if not pode_configurar:
+            remetente = {
+                "configuravel": False,
+                "ativo": remetente["ativo"],
+                "previa": remetente["previa"],
+            }
         contatos = (
             ativas(unidade)
             .order_by("-confirmada_em")
@@ -305,7 +320,7 @@ class PainelMarketingView(APIView):
         return Response(
             {
                 "contatos": list(contatos),
-                "remetente": resumo(unidade),
+                "remetente": remetente,
                 "rascunhos": [
                     {
                         **item.conteudo,

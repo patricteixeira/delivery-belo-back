@@ -56,6 +56,38 @@ def agencia(settings, client, django_user_model, tmp_path):
 
 
 @pytest.fixture
+def gestao(agencia):
+    VinculoUsuarioUnidade.objects.filter(unidade=agencia).update(
+        papel="gerente_unidade"
+    )
+    return agencia
+
+
+def test_marketing_usa_envio_da_loja_sem_administrar_a_conexao(
+    agencia, client, dados, settings
+):
+    for acao in (
+        dados,
+        {"acao": "ativar", "codigo": "01234567"},
+        {"acao": "desconectar"},
+    ):
+        post(client, CONTA, acao, 403)
+    info = client.get(BASE).json()
+    assert not info["email_pronto"]
+    assert not info["remetente"]["configuravel"]
+    assert "provedores" not in info["remetente"]
+    settings.MARKETING_REMETENTE = "equipe@example.org"
+    info = client.get(BASE).json()
+    assert info["email_pronto"]
+    assert info["remetente"]["ativo"] == "equipe@example.org"
+    post(client, BASE + "previa/", CARTA, 202)
+    executar()
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["equipe@example.org"]
+    assert client.get(BASE).json()["remetente"]["previa"] == "enviado"
+
+
+@pytest.fixture
 def dados():
     return {
         "acao": "testar",
@@ -94,7 +126,7 @@ def solicitar_codigo(client, dados):
     return re.search(r"\b[0-9]{8}\b", carta.body)[0]
 
 
-def test_conexao_teste_privado_ativacao_e_desconexao(agencia, client, dados, caixa):
+def test_conexao_teste_privado_ativacao_e_desconexao(gestao, client, dados, caixa):
     from marketing.models import Remetente
 
     codigo = solicitar_codigo(client, dados)
@@ -109,7 +141,7 @@ def test_conexao_teste_privado_ativacao_e_desconexao(agencia, client, dados, cai
     post(client, CONTA, {"acao": "ativar", "codigo": codigo}, 400)
     assert client.get(PUBLICO).json()["email_pronto"]
     assert dados["segredo"] not in str(
-        Remetente.objetos.por_unidade(agencia).values().first()
+        Remetente.objetos.por_unidade(gestao).values().first()
     )
     assert dados["email"] not in str(client.get(PUBLICO).json())
     post(client, BASE + "previa/", CARTA, 202)
@@ -125,7 +157,7 @@ def test_conexao_teste_privado_ativacao_e_desconexao(agencia, client, dados, cai
 
 
 def test_sem_autorizacao_nao_ha_configuracao_ou_envio(
-    agencia, client, dados, django_user_model
+    gestao, client, dados, django_user_model
 ):
     Unidade.objects.create(slug="sp", nome="Outra unidade")
     post(client, CONTA.replace("/bh/", "/sp/"), dados, 403)
@@ -141,7 +173,7 @@ def test_sem_autorizacao_nao_ha_configuracao_ou_envio(
     assert not mail.outbox
 
 
-def test_verificacao_expira_e_limita_tentativas(agencia, client, dados, caixa):
+def test_verificacao_expira_e_limita_tentativas(gestao, client, dados, caixa):
     from marketing.models import Remetente
 
     codigo = solicitar_codigo(client, dados)
@@ -151,7 +183,7 @@ def test_verificacao_expira_e_limita_tentativas(agencia, client, dados, caixa):
             "confirmado"
         ]
     post(client, CONTA, {"acao": "ativar", "codigo": codigo}, 400)
-    lista = Remetente.objetos.por_unidade(agencia)
+    lista = Remetente.objetos.por_unidade(gestao)
     lista.update(solicitado_em=timezone.now() - timedelta(minutes=20))
     codigo = solicitar_codigo(client, dados)
     lista.update(solicitado_em=timezone.now() - timedelta(minutes=20))
@@ -160,13 +192,13 @@ def test_verificacao_expira_e_limita_tentativas(agencia, client, dados, caixa):
 
 
 def test_falha_ao_trocar_preserva_remetente_anterior(
-    agencia, client, dados, caixa, monkeypatch
+    gestao, client, dados, caixa, monkeypatch
 ):
     from marketing.models import Remetente
 
     codigo = solicitar_codigo(client, dados)
     post(client, CONTA, {"acao": "ativar", "codigo": codigo})
-    Remetente.objetos.por_unidade(agencia).update(
+    Remetente.objetos.por_unidade(gestao).update(
         solicitado_em=timezone.now() - timedelta(minutes=2)
     )
 
@@ -201,11 +233,12 @@ def test_rascunhos_editaveis_sem_remetente_e_sem_disparo(agencia, client):
     assert not mail.outbox
 
 
-def test_arte_local_e_envio_agendado_so_depois_da_hora(agencia, client, dados, caixa):
+def test_arte_local_e_envio_agendado_so_depois_da_hora(gestao, client, dados, caixa):
     from marketing.models import Campanha
 
     codigo = solicitar_codigo(client, dados)
     post(client, CONTA, {"acao": "ativar", "codigo": codigo})
+    VinculoUsuarioUnidade.objects.filter(unidade=gestao).update(papel="marketing")
     post(
         client,
         PUBLICO,
@@ -244,7 +277,7 @@ def test_arte_local_e_envio_agendado_so_depois_da_hora(agencia, client, dados, c
     post(client, BASE, {**modelo, "agendada_para": futuro}, 201)
     executar()
     assert len(mail.outbox) == 2
-    Campanha.objetos.por_unidade(agencia).update(
+    Campanha.objetos.por_unidade(gestao).update(
         agendada_para=timezone.now() - timedelta(minutes=1)
     )
     executar()
