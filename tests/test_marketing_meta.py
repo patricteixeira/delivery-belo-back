@@ -232,3 +232,26 @@ def test_cliente_do_bot_sem_pedido_e_visita_com_permissao(equipe, compra_bh, cli
     assert lista["clientes"][0]["id"] == pessoa["id"]
     assert lista["clientes"][0]["visitas"] == 1
     assert not lista["clientes"][0]["canais"]
+
+
+def test_contato_apenas_com_email_nao_herda_visitas_de_outra_pessoa(
+    equipe, compra_bh, client
+):
+    from marketing.models import Inscricao
+
+    unidade, dados = compra_bh
+    Inscricao.objetos.por_unidade(unidade).create(
+        unidade=unidade,
+        nome="Lia",
+        canal="email",
+        destino="lia@example.org",
+        solicitada_em=timezone.now(),
+        confirmada_em=timezone.now(),
+        consentimento="ofertas-email-v1",
+    )
+    post(client, VISITAS, {"permitir": True})
+    post(client, VISITAS, {"produto_id": dados["itens"][0]["produto_id"]})
+    pessoa = post(equipe, CLIENTES, {"busca": "Lia"})["clientes"][0]
+    assert not pessoa["telefone"]
+    assert pessoa["nome"] == "Lia"
+    assert post(equipe, CLIENTES, {"pessoa": pessoa["id"]})["historico"] == []

@@ -185,11 +185,13 @@ def filtrar(pessoas, consulta, correspondencias):
 def historico(chave, pessoa, pedidos, visitas, pagina):
     telefone = pessoa["telefone"]
     pedidos = pedidos.filter(cliente_telefone=telefone) if telefone else pedidos.none()
-    visitas = (
-        visitas.filter(telefone=telefone)
-        if telefone
-        else visitas.filter(telefone="", permissao_id=chave)
-    )
+    if telefone:
+        visitas = visitas.filter(telefone=telefone)
+    elif isinstance(chave, int):
+        visitas = visitas.filter(telefone="", permissao_id=chave)
+    else:
+        # Um endereço de e-mail isolado não identifica um navegador.
+        visitas = visitas.none()
     eventos = [
         (data, "pedido", pk) for data, pk in pedidos.values_list("criado_em", "id")
     ]
