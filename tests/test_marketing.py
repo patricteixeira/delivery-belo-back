@@ -272,3 +272,12 @@ def test_nova_inscricao_nao_transfere_cupom_antigo(client, loja):
     confirmar(client, telefone="31988887777")
     assert beneficio(loja, codigo, "+5531988887777") is None
     assert beneficio(loja, codigo, "+5531999999999") is not None
+
+
+def test_exibe_campo_no_checkout_mesmo_sem_cupom_comum(client, loja):
+    confirmar(client)
+    campanha = enviar(client, PAINEL, {**CAMPANHA, "chave": str(uuid4())}, 201)
+    rota = "/api/unidades/bh/informacoes/"
+    assert client.get(rota).json().get("cupom_promocional_disponivel")
+    enviar(client, PAINEL + str(campanha["id"]) + "/encerrar/", {})
+    assert not client.get(rota).json().get("cupom_promocional_disponivel")

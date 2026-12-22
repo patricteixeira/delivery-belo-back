@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
+from marketing.models import Campanha
+
 from .models import CupomPromocional, ModoFrete, Unidade
 from .servicos import EstadoCardapio, calcular_estado_cardapio
 
@@ -82,7 +84,14 @@ class InformacoesPublicasUnidadeSerializer(UnidadePublicaResumoSerializer):
             dados["cupom_primeira_compra_disponivel"] = True
         if unidade.desconto_primeira_compra_automatico:
             dados["desconto_primeira_compra_automatico"] = True
-        if CupomPromocional.objetos.por_unidade(unidade).filter(ativo=True).exists():
+        if CupomPromocional.objetos.por_unidade(unidade).filter(
+            ativo=True
+        ).exists() or (
+            Campanha.objetos.por_unidade(unidade)
+            .filter(ativa=True)
+            .exclude(percentual=None, frete_gratis=False)
+            .exists()
+        ):
             dados["cupom_promocional_disponivel"] = True
         return dados
 

@@ -54,9 +54,6 @@ jobs:
           python -m pip install --upgrade pip==26.2.1
           python -m pip install -r requirements/desenvolvimento.txt
 
-      - name: Auditar dependências instaladas e ferramentas
-        run: python -m pip_audit --progress-spinner off
-
       - name: Verificar hooks e segredos
         run: pre-commit run --all-files --show-diff-on-failure
 
@@ -71,3 +68,7 @@ jobs:
 
       - name: Executar testes
         run: pytest
+
+      - name: Auditar dependências instaladas e ferramentas
+        if: always()
+        run: python -m pip_audit --progress-spinner off
