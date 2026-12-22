@@ -15,13 +15,14 @@ from .models import (
     VinculoUsuarioUnidade,
 )
 
-PAPEIS_OPERACIONAIS_UNIDADE = frozenset(PapelUsuarioUnidade.values)
 PAPEIS_GESTAO_UNIDADE = frozenset(
     {
         PapelUsuarioUnidade.ADMIN_GERAL,
         PapelUsuarioUnidade.GERENTE_UNIDADE,
     }
 )
+PAPEIS_OPERACIONAIS_UNIDADE = PAPEIS_GESTAO_UNIDADE | {PapelUsuarioUnidade.ATENDENTE}
+PAPEIS_MARKETING_UNIDADE = PAPEIS_GESTAO_UNIDADE | {PapelUsuarioUnidade.MARKETING}
 
 
 class EstadoCardapio(StrEnum):

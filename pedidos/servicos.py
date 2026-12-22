@@ -27,6 +27,7 @@ from unidades.models import (
     VinculoUsuarioUnidade,
 )
 from unidades.servicos import (
+    PAPEIS_OPERACIONAIS_UNIDADE,
     EstadoCardapio,
     RecursoPublicoNaoEncontrado,
     calcular_estado_cardapio,
@@ -63,7 +64,6 @@ TRANSICOES_OPERACIONAIS = frozenset(
         (EstadoPedido.SAIU_PARA_ENTREGA, EstadoPedido.CONCLUIDO),
     }
 )
-PAPEIS_OPERACIONAIS = frozenset(PapelUsuarioUnidade.values)
 PAPEIS_QUE_CANCELAM = frozenset(
     {
         PapelUsuarioUnidade.ADMIN_GERAL,
@@ -297,7 +297,7 @@ def transicionar_pedido(
     ator: Usuario,
 ) -> Pedido:
     pedido = _bloquear_pedido(pedido_id, unidade)
-    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS_UNIDADE)
     de_estado = pedido.estado
 
     if (de_estado, para_estado) == (EstadoPedido.CRIADO, EstadoPedido.CONFIRMADO):
@@ -396,7 +396,7 @@ def desfazer_transicao(
     ator: Usuario,
 ) -> Pedido:
     pedido = _bloquear_pedido(pedido_id, unidade)
-    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS_UNIDADE)
     evento = obter_transicao_desfazivel(pedido)
     if evento is None or evento.id != evento_id:
         raise TransicaoPedidoInvalida(
@@ -415,7 +415,7 @@ def desfazer_transicao(
 @transaction.atomic
 def aceitar_pedido(*, pedido_id: int, unidade: Unidade, ator: Usuario) -> Pedido:
     pedido = _bloquear_pedido(pedido_id, unidade)
-    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS)
+    _validar_permissao_operacional(ator, unidade, PAPEIS_OPERACIONAIS_UNIDADE)
     if pedido.estado != EstadoPedido.CONFIRMADO:
         raise TransicaoPedidoInvalida(
             "Somente um pedido pago e confirmado pode ser aceito."

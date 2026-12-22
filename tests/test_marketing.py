@@ -69,6 +69,61 @@ def confirmar(client, **dados):
     return token
 
 
+def test_perfil_marketing_so_gerencia_campanhas_da_unidade(
+    client, loja, django_user_model
+):
+    from pedidos.servicos import PermissaoOperacionalNegada, aceitar_pedido
+
+    confirmar(client)
+    usuario = django_user_model.objects.create_user(username="marketing")
+    vinculo = VinculoUsuarioUnidade.objects.create(
+        unidade=loja, usuario=usuario, papel="marketing"
+    )
+    client.force_login(usuario)
+    assert client.get(PAINEL).status_code == 200
+    vinculo.full_clean()
+    campanha = enviar(client, PAINEL, {**CAMPANHA, "chave": str(uuid4())}, 201)
+    enviar(client, PAINEL + str(campanha["id"]) + "/encerrar/", {})
+
+    Unidade.objects.create(slug="sp", nome="Outra loja")
+    assert client.get(PAINEL.replace("/bh/", "/sp/")).status_code == 403
+    for rota in (
+        "pedidos/",
+        "pedidos/historico/",
+        "relatorios/financeiro/",
+        "auditoria/",
+        "perfil-publico/",
+        "cardapio/",
+        "disponibilidade-cardapio/",
+        "cupons/",
+        "pausa-cardapio/",
+        "configuracao-entrega/",
+        "configuracao-producao/",
+    ):
+        resposta = client.get("/api/administracao/unidades/bh/" + rota)
+        assert resposta.status_code == 403, rota
+    for rota in ("impressao/reservar/", "pedidos/1/aceitar/", "cupons/", "produtos/"):
+        assert client.post("/api/administracao/unidades/bh/" + rota).status_code == 403
+    pedido = Pedido.objetos.por_unidade(loja).create(
+        unidade=loja,
+        numero="1",
+        cliente_nome="Ana",
+        cliente_telefone=DADOS["telefone"],
+        subtotal=10,
+        total=10,
+        tempo_estimado_min=10,
+        tipo_entrega="retirada",
+        data_operacional=timezone.localdate(),
+        estado=EstadoPedido.CONFIRMADO,
+    )
+    with pytest.raises(PermissaoOperacionalNegada):
+        aceitar_pedido(pedido_id=pedido.pk, unidade=loja, ator=usuario)
+    vinculo.ativo = False
+    vinculo.save()
+    assert client.get(PAINEL).status_code == 403
+    assert client.post(PAINEL).status_code == 403
+
+
 def test_inscricao_exige_aceite_e_confirmacao_sem_importar_pedidos(client, loja):
     assert client.get(PAINEL).json()["contatos"] == []
     enviar(client, PUBLICO, {**DADOS, "consentimento": False}, 400)

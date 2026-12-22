@@ -19,6 +19,7 @@ class PapelUsuarioUnidade(models.TextChoices):
     ADMIN_GERAL = "admin_geral", "Administrador geral"
     GERENTE_UNIDADE = "gerente_unidade", "Gerente da unidade"
     ATENDENTE = "atendente", "Atendente"
+    MARKETING = "marketing", "Marketing"
 
 
 class Unidade(models.Model):

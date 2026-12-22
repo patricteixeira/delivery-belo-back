@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from pedidos.models import EstadoPedido, Pedido
 from unidades.models import Unidade
 from unidades.permissoes import AcessoUnidadeAdministrativa
-from unidades.servicos import PAPEIS_GESTAO_UNIDADE
+from unidades.servicos import PAPEIS_MARKETING_UNIDADE
 
 from .models import Campanha, Envio
 from .servicos import (
@@ -163,7 +163,7 @@ def resultados(unidade):
 
 class PainelMarketingView(APIView):
     permission_classes = (IsAuthenticated, AcessoUnidadeAdministrativa)
-    papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
+    papeis_unidade_permitidos = PAPEIS_MARKETING_UNIDADE
 
     def get(self, request, **_kwargs):
         unidade = request.unidade_administrativa
