@@ -102,8 +102,9 @@ def processar_unidade(unidade):
         confirmacao="pendente",
         confirmada_em=None,
         solicitada_em__gte=timezone.now() - timedelta(days=1),
-    ).order_by("id")[:3]:
+    ).order_by("id")[:1]:
         confirmar_endereco(inscricao)
+        return
     with transaction.atomic():
         campanhas = Campanha.objetos.por_unidade(unidade).select_for_update()
         for campanha in campanhas.filter(ativa=True, segmento="aniversario"):
@@ -115,7 +116,7 @@ def processar_unidade(unidade):
     for envio in (
         fila.filter(estado="pendente")
         .select_related("campanha", "inscricao", "unidade")
-        .order_by("id")[:10]
+        .order_by("id")[:1]
     ):
         enviar_campanha(envio)
 

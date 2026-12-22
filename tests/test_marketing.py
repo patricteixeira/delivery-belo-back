@@ -29,6 +29,7 @@ CAMPANHA = {
     "assunto": "Café da casa",
     "mensagem": "Venha para o café!",
     "segmento": "todos",
+    "total_revisado": 1,
     "percentual": 15,
 }
 
@@ -281,3 +282,33 @@ def test_exibe_campo_no_checkout_mesmo_sem_cupom_comum(client, loja):
     assert client.get(rota).json().get("cupom_promocional_disponivel")
     enviar(client, PAINEL + str(campanha["id"]) + "/encerrar/", {})
     assert not client.get(rota).json().get("cupom_promocional_disponivel")
+
+
+def test_envia_um_email_por_vez_sem_prender_fila_dos_pedidos(client, loja):
+    confirmar(client)
+    confirmar(client, email="outra@example.org", telefone="31999990000")
+    enviar(
+        client, PAINEL, {**CAMPANHA, "chave": str(uuid4()), "total_revisado": 2}, 201
+    )
+    processar()
+    assert len(mail.outbox) == 3
+    processar()
+    assert len(mail.outbox) == 4
+    assert {tuple(item.to) for item in mail.outbox[2:]} == {
+        ("ana@example.org",),
+        ("outra@example.org",),
+    }
+
+
+def test_inscricao_publica_protegida_e_corpo_invalido(client, loja):
+    protegido = Client(enforce_csrf_checks=True)
+    enviar(protegido, PUBLICO, DADOS, 403)
+    enviar(client, PUBLICO + "sair/", [], 400)
+
+
+def test_recusa_disparo_se_publico_mudou_desde_revisao(client, loja):
+    confirmar(client)
+    enviar(
+        client, PAINEL, {**CAMPANHA, "chave": str(uuid4()), "total_revisado": 2}, 400
+    )
+    assert not client.get(PAINEL).json()["campanhas"]

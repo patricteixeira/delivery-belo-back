@@ -204,8 +204,12 @@ def criar(unidade, dados):
         raise ValidationError(
             {"segmento": "Encerre a campanha de aniversário atual primeiro."}
         )
+    total = dados.pop("total_revisado")
     campanha = campanhas.create(unidade=unidade, **dados)
-    if not enfileirar(campanha) and not aniversario:
+    envios = enfileirar(campanha)
+    if len(envios) != total:
+        raise ValidationError({"total_revisado": "O público mudou. Revise a campanha."})
+    if not envios and not aniversario:
         raise ValidationError({"segmento": "Nenhum cliente nesse público."})
     return campanha, True
 

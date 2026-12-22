@@ -3,6 +3,8 @@ from datetime import datetime
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
@@ -61,6 +63,7 @@ class Cadastro(serializers.Serializer):
 
 class NovaCampanha(serializers.Serializer):
     chave = serializers.UUIDField()
+    total_revisado = serializers.IntegerField(min_value=0)
     segmento = serializers.ChoiceField(choices=["todos", *DIAS, "aniversario"])
     assunto = serializers.RegexField(r"^[^\r\n]+$", max_length=120)
     mensagem = serializers.CharField(max_length=1600)
@@ -78,6 +81,7 @@ class RemetenteIndisponivel(APIException):
     default_detail = "O envio de e-mail ainda não foi configurado."
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class NovidadesView(APIView):
     authentication_classes = ()
     throttle_classes = (ScopedRateThrottle,)
@@ -97,6 +101,8 @@ class NovidadesView(APIView):
     def post(self, request, slug_unidade, acao=None):
         unidade = get_object_or_404(Unidade, slug=slug_unidade, ativo=True)
         if acao:
+            if not isinstance(request.data, dict):
+                raise serializers.ValidationError("Informe o código.")
             token = serializers.CharField(max_length=300).run_validation(
                 request.data.get("token")
             )

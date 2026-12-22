@@ -97,8 +97,8 @@ EMAIL_TIMEOUT = 4
 CELERY_BEAT_SCHEDULE = {
     "processar-marketing": {
         "task": "marketing.tarefas.processar_marketing",
-        "schedule": 60.0,
-        "options": {"expires": 55},
+        "schedule": 10.0,
+        "options": {"expires": 9},
     },
     "consultar-eventos-ifood": {
         "task": "pedidos.tarefas.consultar_eventos_ifood",
