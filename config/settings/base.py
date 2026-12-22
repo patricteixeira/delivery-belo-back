@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "execucao.apps.ExecucaoConfig",
     "pagamentos.apps.PagamentosConfig",
     "clientes.apps.ClientesConfig",
+    "marketing",
     "auditoria.apps.AuditoriaConfig",
     "mensagens.apps.MensagensConfig",
 ]
@@ -84,7 +85,21 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "America/Sao_Paulo"
+MARKETING_REMETENTE = env("MARKETING_REMETENTE", default="")
+EMAIL_HOST = env("MARKETING_SMTP_HOST", default="")
+EMAIL_PORT = env.int("MARKETING_SMTP_PORTA", default=587)
+EMAIL_HOST_USER = env("MARKETING_SMTP_USUARIO", default="")
+EMAIL_HOST_PASSWORD = env("MARKETING_SMTP_SENHA", default="")
+EMAIL_USE_SSL = EMAIL_PORT == 465
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+EMAIL_TIMEOUT = 4
+
 CELERY_BEAT_SCHEDULE = {
+    "processar-marketing": {
+        "task": "marketing.tarefas.processar_marketing",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
     "consultar-eventos-ifood": {
         "task": "pedidos.tarefas.consultar_eventos_ifood",
         "schedule": 30.0,

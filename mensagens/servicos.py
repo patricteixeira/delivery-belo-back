@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from marketing.servicos import registrar_whatsapp
 from pagamentos.models import EstadoPagamento, Pagamento
 from pedidos.models import EstadoPedido, Pedido, TipoEntrega
 from unidades.models import Unidade
@@ -161,6 +162,20 @@ def registrar_mensagem_recebida(*, unidade: Unidade, entrada: MensagemEntrada) -
     if entrada.eco:
         return
 
+    resposta = registrar_whatsapp(unidade, contato, entrada)
+    if resposta:
+        transaction.on_commit(
+            partial(
+                enviar_mensagem,
+                contato=contato,
+                tipo=TipoMensagem.PREFERENCIA,
+                texto=resposta,
+                chave=f"preferencia:{entrada.identificador}",
+                momento=momento,
+            ),
+            robust=True,
+        )
+        return
     if _tratar_codigo_de_vinculo(unidade, contato, entrada):
         return
     _enviar_cardapio(unidade, contato, entrada)

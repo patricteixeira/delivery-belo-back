@@ -43,6 +43,7 @@ class MensagemRecebida(ModeloComEscopoDeUnidade):
 
 
 class TipoMensagem(models.TextChoices):
+    PREFERENCIA = "preferencia", "Preferência de ofertas"
     SAUDACAO = "saudacao", "Saudação"
     SAUDACAO_FECHADA = "saudacao_fechada", "Saudação com a casa fechada"
     AVISO_FECHADO = "aviso_fechado", "Aviso de casa fechada"

@@ -12,6 +12,7 @@ from clientes.visoes import (
     EntradaClienteView,
     LinkClienteAdministrativoView,
 )
+from marketing.visoes import NovidadesView, PainelMarketingView
 from mensagens.visoes import (
     SimuladorWhatsappView,
     VinculoWhatsappView,
@@ -27,6 +28,25 @@ from unidades.visoes import (
 from .visoes import informar_saude
 
 urlpatterns = [
+    path("api/unidades/<slug:slug_unidade>/marketing/", NovidadesView.as_view()),
+    path(
+        "api/unidades/<slug:slug_unidade>/marketing/confirmar/",
+        NovidadesView.as_view(),
+        {"acao": "confirmar"},
+    ),
+    path(
+        "api/unidades/<slug:slug_unidade>/marketing/sair/",
+        NovidadesView.as_view(),
+        {"acao": "sair"},
+    ),
+    path(
+        "api/administracao/unidades/<slug:slug_unidade>/marketing/",
+        PainelMarketingView.as_view(),
+    ),
+    path(
+        "api/administracao/unidades/<slug:slug_unidade>/marketing/<int:campanha_id>/encerrar/",
+        PainelMarketingView.as_view(),
+    ),
     path(
         "api/administracao/unidades/<slug:slug_unidade>/auditoria/",
         AuditoriaAdministrativaView.as_view(),

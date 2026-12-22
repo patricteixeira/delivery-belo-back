@@ -570,7 +570,7 @@ def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_cod
     itens_calculados = _calcular_itens(unidade, itens)
     subtotal = sum((item.total for item in itens_calculados), start=ZERO)
     codigo = cupom_codigo.strip().upper()
-    promocional = _obter_cupom(unidade, codigo)
+    promocional = _obter_cupom(unidade, codigo, telefone)
     frete_gratis = bool(promocional and promocional.frete_gratis)
     if frete_gratis and tipo_entrega != TipoEntrega.ENTREGA:
         raise CupomInvalido("Este cupom é válido apenas para entrega.")
@@ -593,7 +593,7 @@ def _calcular_resumo(unidade, tipo_entrega, itens, endereco, telefone, cupom_cod
     return resumo
 
 
-def _obter_cupom(unidade, codigo):
+def _obter_cupom(unidade, codigo, telefone):
     promocional = None
     if codigo:
         promocional = (
@@ -601,6 +601,10 @@ def _obter_cupom(unidade, codigo):
             .filter(codigo=codigo, ativo=True)
             .first()
         )
+        if promocional is None and codigo.startswith("BELO-"):
+            from marketing.servicos import beneficio
+
+            promocional = beneficio(unidade, codigo, telefone)
         if promocional is None and codigo != unidade.codigo_cupom_primeira_compra:
             raise CupomInvalido("Cupom inválido para esta unidade.")
 
