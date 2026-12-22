@@ -175,7 +175,19 @@ def processar_unidade(unidade):
 
 
 @shared_task(ignore_result=True)
+def expirar_visitas():
+    from .visitas import PRAZO, PermissaoVisitas
+
+    for unidade in Unidade.objects.all():
+        PermissaoVisitas.objetos.por_unidade(unidade).filter(
+            criado_em__lte=timezone.now() - PRAZO
+        ).delete()
+
+
+@shared_task(ignore_result=True)
 def processar_marketing():
+    if settings.MARKETING_SOMENTE_META:
+        return
     for unidade in Unidade.objects.filter(ativo=True):
         processar_teste(unidade)
         if email_pronto(unidade):

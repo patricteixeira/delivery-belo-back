@@ -30,6 +30,24 @@ class Remetente(ModeloComEscopoDeUnidade):
         ]
 
 
+class PermissaoVisitas(ModeloComEscopoDeUnidade):
+    resumo = models.CharField(max_length=64, unique=True)
+    versao = models.CharField(max_length=32, default="visitas-v1")
+
+
+class VisitaProduto(ModeloComEscopoDeUnidade):
+    permissao = models.ForeignKey(PermissaoVisitas, on_delete=models.CASCADE)
+    telefone = models.CharField(max_length=16, blank=True)
+    produto_id = models.PositiveBigIntegerField()
+    nome_produto = models.CharField(max_length=140)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["unidade", "telefone", "criado_em"]),
+            models.Index(fields=["unidade", "criado_em"]),
+        ]
+
+
 class Rascunho(ModeloComEscopoDeUnidade):
     conteudo = models.JSONField()
 

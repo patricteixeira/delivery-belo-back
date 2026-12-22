@@ -64,6 +64,8 @@ def consultar(unidade):
 
 
 def configuracao(unidade):
+    if settings.MARKETING_SOMENTE_META:
+        return None
     registro = consultar(unidade)
     if registro and registro.ativo:
         return abrir(unidade, registro.ativo)

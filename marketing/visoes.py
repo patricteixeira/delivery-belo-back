@@ -2,6 +2,7 @@ import re
 from datetime import datetime
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -69,17 +70,13 @@ class Cadastro(serializers.Serializer):
 SEGMENTOS = ["todos", "recentes", "novos", *DIAS, "aniversario"]
 
 
-class Conteudo(serializers.Serializer):
-    segmento = serializers.ChoiceField(choices=SEGMENTOS)
-    botao = serializers.CharField(max_length=55, required=False, allow_blank=True)
+class Publicacao(serializers.Serializer):
     link_destino = serializers.URLField(
         max_length=500, required=False, allow_blank=True
     )
     arte = serializers.UUIDField(required=False, allow_null=True)
     assunto = serializers.RegexField(r"^[^\r\n]+$", max_length=120)
     mensagem = serializers.CharField(max_length=1600)
-    percentual = serializers.IntegerField(min_value=1, max_value=99, required=False)
-    frete_gratis = serializers.BooleanField(default=False)
 
     def validate(self, dados):
         if dados.get("arte") and not armazenamento_fotos().exists(
@@ -92,6 +89,17 @@ class Conteudo(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"link_destino": "Use um endereço HTTPS."}
                 )
+        return dados
+
+
+class Conteudo(Publicacao):
+    segmento = serializers.ChoiceField(choices=SEGMENTOS)
+    botao = serializers.CharField(max_length=55, required=False, allow_blank=True)
+    percentual = serializers.IntegerField(min_value=1, max_value=99, required=False)
+    frete_gratis = serializers.BooleanField(default=False)
+
+    def validate(self, dados):
+        super().validate(dados)
         if not self.partial and dados.get("botao") and not dados.get("link_destino"):
             raise serializers.ValidationError(
                 {"link_destino": "Informe o endereço do botão."}
@@ -99,6 +107,30 @@ class Conteudo(serializers.Serializer):
         if dados.get("frete_gratis") and dados.get("percentual"):
             raise serializers.ValidationError("Escolha apenas um benefício.")
         return dados
+
+
+class ConteudoMeta(Publicacao):
+    canal_meta = serializers.ChoiceField(
+        choices=["instagram", "facebook", "ambos", "whatsapp"]
+    )
+    fase = serializers.ChoiceField(choices=["rascunho", "pronta"])
+    mensagem = serializers.CharField(max_length=1600, required=False, allow_blank=True)
+
+    def validate(self, dados):
+        if dados["fase"] == "pronta" and not dados.get("mensagem"):
+            raise serializers.ValidationError(
+                {"mensagem": "Escreva o texto da campanha."}
+            )
+        return super().validate(dados)
+
+
+def rascunhos(unidade):
+    lista = Rascunho.objetos.por_unidade(unidade)
+    return (
+        lista.filter(conteudo__has_key="canal_meta")
+        if settings.MARKETING_SOMENTE_META
+        else lista.exclude(conteudo__has_key="canal_meta")
+    )
 
 
 class NovaCampanha(Conteudo):
@@ -123,6 +155,7 @@ class NovidadesView(APIView):
         return Response(
             {
                 "nome": unidade.nome,
+                "somente_meta": settings.MARKETING_SOMENTE_META,
                 "email_pronto": email_pronto(unidade),
                 "whatsapp": unidade.numero_whatsapp,
                 "aceite": ACEITE_WHATSAPP,
@@ -236,6 +269,8 @@ class RemetenteView(AdministracaoMarketingView):
     papeis_unidade_permitidos = PAPEIS_GESTAO_UNIDADE
 
     def post(self, request, **kwargs):
+        if settings.MARKETING_SOMENTE_META:
+            raise RemetenteIndisponivel
         entrada = DadosRemetente(data=request.data)
         entrada.is_valid(raise_exception=True)
         dados = entrada.validated_data
@@ -267,8 +302,11 @@ class PreviaView(AdministracaoMarketingView):
 class RascunhosView(AdministracaoMarketingView):
     def post(self, request, chave=None, **kwargs):
         unidade = request.unidade_administrativa
-        entrada = Conteudo(
-            data=request.data, partial=True, context={"unidade": unidade}
+        formato = ConteudoMeta if settings.MARKETING_SOMENTE_META else Conteudo
+        entrada = formato(
+            data=request.data,
+            partial=not settings.MARKETING_SOMENTE_META,
+            context={"unidade": unidade},
         )
         entrada.is_valid(raise_exception=True)
         conteudo = entrada.validated_data
@@ -278,7 +316,7 @@ class RascunhosView(AdministracaoMarketingView):
             raise serializers.ValidationError(
                 {"assunto": "Escreva o assunto ou a mensagem."}
             )
-        lista = Rascunho.objetos.por_unidade(unidade)
+        lista = rascunhos(unidade)
         item = (
             get_object_or_404(lista, pk=chave) if chave else Rascunho(unidade=unidade)
         )
@@ -287,7 +325,7 @@ class RascunhosView(AdministracaoMarketingView):
         return Response({"id": item.pk}, status=200 if chave else 201)
 
     def delete(self, request, chave=None, **kwargs):
-        lista = Rascunho.objetos.por_unidade(request.unidade_administrativa)
+        lista = rascunhos(request.unidade_administrativa)
         get_object_or_404(lista, pk=chave).delete()
         return Response(status=204)
 
@@ -305,7 +343,11 @@ class PainelMarketingView(APIView):
             ativo=True,
             papel__in=PAPEIS_GESTAO_UNIDADE,
         ).exists()
-        remetente = resumo(unidade)
+        remetente = (
+            {"ativo": "", "configuravel": False, "previa": ""}
+            if settings.MARKETING_SOMENTE_META
+            else resumo(unidade)
+        )
         if not pode_configurar:
             remetente = {
                 "configuravel": False,
@@ -319,7 +361,8 @@ class PainelMarketingView(APIView):
         )
         return Response(
             {
-                "contatos": list(contatos),
+                "somente_meta": settings.MARKETING_SOMENTE_META,
+                "contatos": [] if settings.MARKETING_SOMENTE_META else list(contatos),
                 "remetente": remetente,
                 "rascunhos": [
                     {
@@ -327,16 +370,18 @@ class PainelMarketingView(APIView):
                         "id": item.pk,
                         "atualizado_em": item.atualizado_em,
                     }
-                    for item in Rascunho.objetos.por_unidade(unidade).order_by(
-                        "-atualizado_em"
-                    )
+                    for item in rascunhos(unidade).order_by("-atualizado_em")
                 ],
                 "email_pronto": email_pronto(unidade),
-                "publicos": {
+                "publicos": {}
+                if settings.MARKETING_SOMENTE_META
+                else {
                     segmento: publico(unidade, segmento).count()
                     for segmento in SEGMENTOS
                 },
-                "campanhas": resultados(unidade),
+                "campanhas": []
+                if settings.MARKETING_SOMENTE_META
+                else resultados(unidade),
             }
         )
 

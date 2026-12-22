@@ -1,5 +1,8 @@
 from .base import *  # noqa: F403
 
+# Os cenários de e-mail exercitam o modo anterior sem provedor externo.
+MARKETING_SOMENTE_META = False
+
 # Valores determinísticos exclusivos deste módulo; nunca usados em desenvolvimento.
 SECRET_KEY = "chave-publica-exclusiva-da-suite-de-testes"  # pragma: allowlist secret
 
