@@ -5,6 +5,7 @@ from django.core.cache import cache
 
 from execucao.tarefas import TarefaComRegistroDeFalha
 
+from .alertas import chave_consulta_pix
 from .gateway import GatewayPixIndisponivel
 from .models import MetodoPagamento
 from .servicos import (
@@ -53,8 +54,10 @@ def conciliar_pix_periodico(identificador_gateway: str) -> None:
         conciliar_evento_pagamento(identificador_gateway)
     except GatewayPixIndisponivel:
         # A consulta seguinte já está agendada, sem retries simultâneos.
-        cache.set("belo:pix:atrasado", True, timeout=65)
+        cache.set(chave_consulta_pix(identificador_gateway), True, timeout=65)
         registro.warning("Consulta periódica de Pix indisponível neste ciclo.")
+    else:
+        cache.delete(chave_consulta_pix(identificador_gateway))
 
 
 @shared_task(base=TarefaComRegistroDeFalha)

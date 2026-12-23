@@ -36,6 +36,7 @@ from unidades.servicos import (
 
 from .models import (
     AdicionalItemPedido,
+    AjusteItemPedido,
     EstadoPedido,
     EventoPedido,
     ItemPedido,
@@ -206,11 +207,16 @@ def consultar_fila_pedidos(
         Prefetch(
             "adicionais",
             queryset=AdicionalItemPedido.objects.order_by("id"),
-        )
+        ),
+        Prefetch(
+            "ajustes",
+            queryset=AjusteItemPedido.objetos.por_unidade(unidade).order_by("-id")[:1],
+            to_attr="ajustes_da_unidade",
+        ),
     )
     return (
         Pedido.objetos.por_unidade(unidade)
-        .select_related("entrega_ifood", "comanda_automatica")
+        .select_related("entrega_ifood", "comanda_automatica", "contato_whatsapp")
         .filter(estado__in=estados)
         .prefetch_related(
             Prefetch("itens", queryset=itens),

@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
 
+from pagamentos.alertas import pagamento_em_atraso
 from pagamentos.models import Pagamento
 
 from .models import ComandaImpressao, EntregaIfood, Pedido
@@ -46,9 +47,7 @@ def alertas_da_fila(unidade):
     pagamentos = Pagamento.objetos.por_unidade(unidade).filter(
         estado="pendente", pedido__estado="criado"
     )
-    if pagamentos.filter(expira_em__lt=limite).exists() or (
-        cache.get("belo:pix:atrasado") and pagamentos.exists()
-    ):
+    if pagamento_em_atraso(pagamentos):
         avisar(
             "pagamento",
             "Há pagamentos aguardando conferência do sistema. "

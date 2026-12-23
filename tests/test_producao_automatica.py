@@ -533,10 +533,19 @@ def test_fila_sem_consulta_extra_por_comanda(operacao, django_assert_max_num_que
     from pedidos.servicos import consultar_fila_pedidos
 
     unidade, _, _ = operacao
+    from pedidos.models import ItemPedido
+
     for numero in range(2, 6):
         pedido = criar_pedido_simples(unidade)
         pedido.numero = f"BH-{numero:03}"
         pedido.save(update_fields=["numero"])
+        for _ in range(3):
+            ItemPedido.objects.create(
+                pedido=pedido,
+                nome_snapshot="Café",
+                preco_unitario_snapshot=5,
+                quantidade=1,
+            )
         aprovar_pagamento(criar_pagamento(unidade, pedido).id)
     with django_assert_max_num_queries(6):
         assert (
@@ -566,3 +575,28 @@ def test_lote_de_40_pagamentos_com_reentrega_preserva_comandas_e_valores(operaca
     assert len(fila) == 40
     assert len({item["numero"] for item in fila}) == 40
     assert all(item["valores"]["total"] == "50.00" for item in fila)
+
+
+def test_aviso_de_pix_so_para_a_loja_afetada_e_some_na_recuperacao(
+    operacao, monkeypatch
+):
+    from pagamentos import tarefas
+    from pagamentos.gateway import GatewayPixIndisponivel
+
+    unidade, _, cliente = operacao
+    outra = criar_unidade("sp")
+    externo = criar_pagamento(outra, criar_pedido_simples(outra))
+    local = criar_pagamento(unidade, criar_pedido_simples(unidade))
+
+    def falhou(*args):
+        raise GatewayPixIndisponivel()
+
+    monkeypatch.setattr(tarefas, "conciliar_evento_pagamento", falhou)
+    tarefas.conciliar_pix_periodico(externo.identificador_gateway)
+    assert not alertas(cliente)
+    tarefas.conciliar_pix_periodico(local.identificador_gateway)
+    assert [aviso["codigo"] for aviso in alertas(cliente)] == ["pagamento"]
+    monkeypatch.setattr(tarefas, "conciliar_evento_pagamento", lambda *args: None)
+    tarefas.conciliar_pix_periodico(local.identificador_gateway)
+    tarefas.conciliar_pix_periodico(externo.identificador_gateway)
+    assert not alertas(cliente)

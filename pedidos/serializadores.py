@@ -83,22 +83,29 @@ class ItemPedidoAdministrativoSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         dados = super().to_representation(instance)
         ajustes = getattr(instance, "ajustes_da_unidade", None)
-        ajuste = (
-            ajustes[-1]
-            if ajustes
-            else AjusteItemPedido.objetos.por_unidade(instance.pedido.unidade_id)
-            .filter(item=instance)
-            .order_by("id")
-            .last()
-        )
+        if ajustes is None:
+            ajuste = (
+                AjusteItemPedido.objetos.por_unidade(instance.pedido.unidade_id)
+                .filter(item=instance)
+                .order_by("id")
+                .last()
+            )
+        else:
+            ajuste = next(iter(ajustes), None)
         if ajuste:
             dados.update(ajuste.substituto_snapshot)
-            devolucao = (
-                DevolucaoPix.objetos.por_unidade(ajuste.unidade_id)
-                .select_related("pagamento")
-                .filter(ajuste=ajuste)
-                .first()
-            )
+            devolucoes = getattr(instance.pedido, "devolucoes_da_fila", None)
+            if devolucoes is None:
+                devolucao = (
+                    DevolucaoPix.objetos.por_unidade(ajuste.unidade_id)
+                    .select_related("pagamento")
+                    .filter(ajuste=ajuste)
+                    .first()
+                )
+            else:
+                devolucao = next(
+                    (item for item in devolucoes if item.ajuste_id == ajuste.pk), None
+                )
             dados["ajuste"] = {
                 "tipo": ajuste.tipo,
                 "nome_original": instance.nome_snapshot,
