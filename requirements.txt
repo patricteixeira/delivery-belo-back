@@ -1,1 +1,2 @@
+# Ambiente local completo. A imagem de produção instala apenas requirements/base.txt.
 -r requirements/desenvolvimento.txt

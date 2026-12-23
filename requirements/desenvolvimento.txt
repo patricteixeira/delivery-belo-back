@@ -1,3 +1,4 @@
+# Os testes usam as mesmas dependências de produção, inclusive para processar imagens.
 -r base.txt
 
 detect-secrets==1.5.0

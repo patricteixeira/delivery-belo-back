@@ -5,6 +5,7 @@ django-cors-headers==4.9.0
 gunicorn==26.0.0
 psycopg[binary]==3.3.4
 celery[redis]==5.6.3
+# O processamento de fotos usa pyvips e a biblioteca nativa distribuída por pyvips-binary.
 pyvips==3.2.0
 pyvips-binary==8.18.8
 cryptography==50.0.2
