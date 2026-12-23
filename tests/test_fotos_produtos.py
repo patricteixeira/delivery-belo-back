@@ -1,13 +1,13 @@
 import struct
 import zlib
-from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import pyvips
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
-from PIL import Image
 
 from cardapio.models import Categoria, Produto
 from unidades.models import PapelUsuarioUnidade, Unidade, VinculoUsuarioUnidade
@@ -16,10 +16,17 @@ pytestmark = pytest.mark.django_db
 
 
 def foto(formato="PNG"):
-    dados = BytesIO()
-    with Image.new("RGB", (16, 12), "red") as imagem:
-        imagem.save(dados, formato)
-    return SimpleUploadedFile("foto.png", dados.getvalue(), "image/png")
+    dados = pyvips.Image.black(16, 12, bands=3).write_to_buffer(
+        "." + formato.lower().replace("jpeg", "jpg")
+    )
+    return SimpleUploadedFile("foto.png", dados, "image/png")
+
+
+def ler_webp(dados):
+    assert dados[:4] == b"RIFF"
+    assert dados[8:12] == b"WEBP"
+    assert b"EXIF" not in dados
+    return pyvips.Image.webpload_buffer(dados)
 
 
 @pytest.fixture
@@ -71,10 +78,8 @@ def test_gestor_envia_imagem_e_cardapio_publico_recebe_webp(contexto, formato):
     produto.refresh_from_db()
     assert produto.chave_foto == chave
     arquivo = pasta / chave
-    with Image.open(arquivo) as imagem:
-        assert imagem.format == "WEBP"
-        assert imagem.size == (16, 12)
-        assert not imagem.getexif()
+    imagem = ler_webp(arquivo.read_bytes())
+    assert (imagem.width, imagem.height) == (16, 12)
     assert (
         cliente.get(f"/api/unidades/bh/produtos/{produto.id}/").json()["chave_foto"]
         == chave
@@ -189,34 +194,17 @@ def test_rejeita_dimensoes_excessivas_antes_de_decodificar(contexto):
 
 
 def test_foto_e_orientada_reduzida_e_sem_metadados(contexto):
-    dados = BytesIO()
-    with Image.new("RGB", (3000, 30), "blue") as imagem:
-        exif = Image.Exif()
-        exif[274] = 6
-        exif[315] = "Autor privado"
-        imagem.save(dados, "JPEG", exif=exif)
-    resposta = enviar(
-        contexto, SimpleUploadedFile("foto.jpg", dados.getvalue(), "image/jpeg")
-    )
-    with Image.open(contexto[4] / resposta.json()["chave_foto"]) as imagem:
-        assert imagem.height == 2048
-        assert imagem.width < imagem.height
-        assert not imagem.getexif()
-        assert "exif" not in imagem.info
+    dados = Path(__file__).with_name("amostras").joinpath("orientacao.jpg").read_bytes()
+    resposta = enviar(contexto, SimpleUploadedFile("foto.jpg", dados, "image/jpeg"))
+    imagem = ler_webp((contexto[4] / resposta.json()["chave_foto"]).read_bytes())
+    assert imagem.height == 2048
+    assert imagem.width < imagem.height
+    assert imagem.get_typeof("exif-data") == 0
 
 
 def test_animacao_e_rejeitada(contexto):
-    dados = BytesIO()
-    with (
-        Image.new("RGB", (16, 12), "red") as primeira,
-        Image.new("RGB", (16, 12), "blue") as segunda,
-    ):
-        primeira.save(
-            dados, "PNG", save_all=True, append_images=[segunda], duration=100
-        )
-    resposta = enviar(
-        contexto, SimpleUploadedFile("foto.png", dados.getvalue(), "image/png")
-    )
+    dados = Path(__file__).with_name("amostras").joinpath("animada.png").read_bytes()
+    resposta = enviar(contexto, SimpleUploadedFile("foto.png", dados, "image/png"))
     assert resposta.status_code == 400
 
 
@@ -229,3 +217,25 @@ def test_falha_de_banco_descarta_novo_arquivo_e_preserva_anterior(contexto):
     contexto[1].refresh_from_db()
     assert contexto[1].chave_foto == "bh/cafe.webp"
     assert list(contexto[4].rglob("*.webp")) == []
+
+
+def test_lista_usa_miniatura_sem_alterar_original_e_respeita_exclusao(contexto):
+    dados = pyvips.Image.black(1200, 600, bands=3).pngsave_buffer()
+    chave = enviar(contexto, SimpleUploadedFile("foto.png", dados, "image/png")).json()[
+        "chave_foto"
+    ]
+    url = "/api/unidades/bh/fotos/" + chave.split("/")[-1] + "?miniatura=1"
+    mini = ler_webp(b"".join(Client().get(url).streaming_content))
+    assert (mini.width, mini.height) == (480, 240)
+    original = ler_webp((contexto[4] / chave).read_bytes())
+    assert (original.width, original.height) == (1200, 600)
+    contexto[1].delete()
+    assert Client().get(url).status_code == 404
+
+
+def test_componente_de_imagem_nao_importa_pillow():
+    import subprocess
+    import sys
+
+    programa = "import sys; sys.modules['PIL'] = None; import cardapio.fotos"
+    subprocess.run([sys.executable, "-c", programa], check=True)

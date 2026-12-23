@@ -342,3 +342,35 @@ def test_pedido_da_plataforma_bloqueia_pedido_fora_do_ensaio(operacoes, mudanca)
         cliente.cotar_pedido_teste(pedido)
     assert len(reqs) == 2
     assert reqs[-1].get_method() == "GET"
+
+
+@pytest.mark.parametrize("status", [401, 503])
+def test_eventos_recuperam_sem_disparar_nova_entrega(operacoes, status):
+    cliente, _, enviados, respostas = operacoes
+    respostas.extend(
+        [HTTPError("teste", status, "temporario", {}, io.BytesIO()), [{"id": "um"}]]
+    )
+    assert cliente.consultar_eventos() == [{"id": "um"}]
+    assert len([r for r in enviados if r.get_method() == "GET"]) == 2
+    assert all(
+        r.get_method() == "GET" or r.full_url.endswith("/oauth/token") for r in enviados
+    )
+    assert len([r for r in enviados if r.full_url.endswith("/oauth/token")]) == (
+        2 if status == 401 else 1
+    )
+
+
+def test_eventos_recuperam_falha_temporaria_na_autenticacao(operacoes, monkeypatch):
+    from pedidos import ifood_sob_demanda
+
+    cliente, _, _, _ = operacoes
+    respostas = iter([TimeoutError(), {"accessToken": "teste", "expiresIn": 3600}, []])
+
+    def enviar(requisicao):
+        dado = next(respostas)
+        if isinstance(dado, Exception):
+            raise dado
+        return dado
+
+    monkeypatch.setattr(ifood_sob_demanda, "_enviar", enviar)
+    assert cliente.consultar_eventos() == []

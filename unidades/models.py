@@ -67,6 +67,7 @@ class Unidade(models.Model):
     # Dia ausente significa fechado; lista vazia significa que a unidade não
     # aceita pedidos até alguém definir o expediente.
     horarios_funcionamento = models.JSONField(default=list, blank=True)
+    horarios_especiais = models.JSONField(default=list, blank=True, db_default=[])
     # Mesma forma de Pedido.endereco, para não criar segunda convenção no domínio.
     endereco = models.JSONField(default=dict, blank=True)
     tempo_estimado_retirada_min = models.PositiveSmallIntegerField(default=20)

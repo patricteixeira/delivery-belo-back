@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from config.excecoes import TransicaoPedidoInvalidaApi
 from contas.autenticacao import AutenticacaoSessao
 
+from .alertas import alertas_da_fila
 from .permissoes import AcessoUnidadeAdministrativa
 from .serializadores import (
     AjusteItemPedidoSerializer,
@@ -110,6 +111,7 @@ class FilaPedidosAdministrativaView(BaseAdministrativaPedidoView):
                     request.unidade_administrativa
                 ).data,
                 "pedidos": self.dados_pedido(pedidos, many=True),
+                "alertas": alertas_da_fila(request.unidade_administrativa),
             }
         )
 

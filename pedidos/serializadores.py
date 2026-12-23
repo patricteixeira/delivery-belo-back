@@ -202,6 +202,14 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
         return bool(comanda and comanda.disparada_em is None)
 
     def get_devolucoes(self, pedido):
+        devolucoes = getattr(pedido, "devolucoes_da_fila", None)
+        if devolucoes is None:
+            devolucoes = (
+                DevolucaoPix.objetos.por_unidade(pedido.unidade_id)
+                .select_related("pagamento")
+                .filter(pedido=pedido)
+                .order_by("id")
+            )
         return [
             {
                 "id": devolucao.id,
@@ -209,10 +217,7 @@ class PedidoAdministrativoSerializer(serializers.ModelSerializer):
                 "estado": devolucao.estado,
                 "dados_simulados": devolucao.pagamento.dados_simulados,
             }
-            for devolucao in DevolucaoPix.objetos.por_unidade(pedido.unidade_id)
-            .select_related("pagamento")
-            .filter(pedido=pedido)
-            .order_by("id")
+            for devolucao in devolucoes
         ]
 
     cliente = ClientePedidoSerializer(source="*", read_only=True)

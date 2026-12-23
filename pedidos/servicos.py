@@ -17,7 +17,7 @@ from mensagens.agendamento import (
     agendar_aviso_estado,
     agendar_mensagens_pagamento,
 )
-from pagamentos.models import EstadoPagamento
+from pagamentos.models import DevolucaoPix, EstadoPagamento
 from unidades.models import (
     PERCENTUAL_CUPOM_PRIMEIRA_COMPRA,
     CupomPromocional,
@@ -210,9 +210,25 @@ def consultar_fila_pedidos(
     )
     return (
         Pedido.objetos.por_unidade(unidade)
-        .select_related("entrega_ifood")
+        .select_related("entrega_ifood", "comanda_automatica")
         .filter(estado__in=estados)
-        .prefetch_related(Prefetch("itens", queryset=itens))
+        .prefetch_related(
+            Prefetch("itens", queryset=itens),
+            Prefetch(
+                "devolucoes_pix",
+                queryset=DevolucaoPix.objetos.por_unidade(unidade)
+                .select_related("pagamento")
+                .order_by("id"),
+                to_attr="devolucoes_da_fila",
+            ),
+            Prefetch(
+                "eventos",
+                queryset=EventoPedido.objects.filter(tipo="estado_alterado").order_by(
+                    "-id"
+                )[:1],
+                to_attr="mudancas_da_fila",
+            ),
+        )
         .order_by("criado_em", "id")
     )
 
@@ -373,7 +389,10 @@ def transicionar_pedido(
 def obter_transicao_desfazivel(
     pedido: Pedido, momento: datetime | None = None
 ) -> EventoPedido | None:
-    evento = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
+    if hasattr(pedido, "mudancas_da_fila"):
+        evento = next(iter(pedido.mudancas_da_fila), None)
+    else:
+        evento = pedido.eventos.filter(tipo="estado_alterado").order_by("-id").first()
     if evento is None or pedido.estado != evento.para_estado:
         return None
     avisa_cliente = evento.para_estado == EstadoPedido.SAIU_PARA_ENTREGA or (

@@ -22,7 +22,7 @@ from django.utils import timezone
 from unidades.models import Unidade
 from unidades.servicos import RecursoPublicoNaoEncontrado, obter_unidade_publica
 
-from .fotos import armazenamento_fotos, normalizar_foto
+from .fotos import armazenamento_fotos, criar_miniatura, normalizar_foto
 from .models import Adicional, Categoria, GrupoAdicional, Produto
 
 
@@ -57,6 +57,7 @@ def alterar_foto_produto(*, unidade, recurso_id, chave_foto_atual, foto=None):
                 chave_nova = armazenamento.save(
                     f"envios/{unidade.slug}/{uuid4().hex}.webp", ContentFile(conteudo)
                 )
+                criar_miniatura(armazenamento, chave_nova, conteudo)
             produto.chave_foto = chave_nova
             produto.foto_personalizada = True
             produto.save(
@@ -65,6 +66,7 @@ def alterar_foto_produto(*, unidade, recurso_id, chave_foto_atual, foto=None):
             return produto
     except Exception as erro:
         if chave_nova:
+            armazenamento.delete("miniaturas/" + chave_nova)
             armazenamento.delete(chave_nova)
         if isinstance(erro, OSError):
             raise ArmazenamentoFotoIndisponivel from erro
@@ -73,13 +75,16 @@ def alterar_foto_produto(*, unidade, recurso_id, chave_foto_atual, foto=None):
         raise
 
 
-def abrir_foto_publica(*, slug_unidade, identificador):
+def abrir_foto_publica(*, slug_unidade, identificador, miniatura=False):
     unidade = obter_unidade_publica(slug_unidade)
     chave = f"envios/{slug_unidade}/{identificador}.webp"
     if not Produto.objetos.por_unidade(unidade).filter(chave_foto=chave).exists():
         raise RecursoPublicoNaoEncontrado
     try:
-        return armazenamento_fotos().open(chave, "rb")
+        arquivos = armazenamento_fotos()
+        if miniatura and arquivos.exists("miniaturas/" + chave):
+            return arquivos.open("miniaturas/" + chave, "rb")
+        return arquivos.open(chave, "rb")
     except FileNotFoundError as erro:
         raise RecursoPublicoNaoEncontrado from erro
 

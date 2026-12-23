@@ -46,6 +46,8 @@ class UnidadePublicaResumoSerializer(serializers.ModelSerializer):
 
     def to_representation(self, unidade):
         dados = super().to_representation(unidade)
+        if unidade.horarios_especiais:
+            dados["horarios_especiais"] = unidade.horarios_especiais
         estado = calcular_estado_cardapio(unidade)
         dados["estado_cardapio"] = estado
         dados["aberto_agora"] = estado == EstadoCardapio.ABERTO
@@ -237,6 +239,14 @@ class HorarioFuncionamentoAdministrativoSerializer(serializers.Serializer):
 
 class PerfilPublicoAdministrativoSerializer(serializers.Serializer):
     """Traduz a forma grosseira; a validação profunda é de `servicos.py`."""
+
+    horarios_especiais = serializers.JSONField(required=False, write_only=True)
+
+    def to_representation(self, unidade):
+        dados = super().to_representation(unidade)
+        if unidade.horarios_especiais:
+            dados["horarios_especiais"] = unidade.horarios_especiais
+        return dados
 
     endereco = serializers.JSONField(required=False)
     horarios_funcionamento = HorarioFuncionamentoAdministrativoSerializer(

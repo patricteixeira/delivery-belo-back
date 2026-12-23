@@ -74,7 +74,7 @@ def _enviar(requisicao):
 
 
 def _consultar(requisicao):
-    """Repete apenas leituras. O polling já tem sua própria cadência."""
+    """Repete leituras e obtenção de token, nunca o despacho de corrida."""
     for tentativa in range(3):
         try:
             return _enviar(requisicao)
@@ -171,7 +171,7 @@ class SobDemandaIfood:
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         try:
-            resposta = _enviar(requisicao)
+            resposta = _consultar(requisicao)
             token = resposta["accessToken"]
             validade = int(resposta.get("expiresIn", 0))
             if not isinstance(token, str) or not token:
@@ -381,6 +381,20 @@ class SobDemandaIfood:
 
     @_medir
     def consultar_eventos(self):
+        # Só leituras podem ser repetidas. A criação de uma corrida é independente.
+        for tentativa in range(2):
+            try:
+                return self._ler_eventos()
+            except (OSError, ValueError) as erro:
+                if getattr(erro, "code", None) == 401:
+                    self._renovar_em = 0
+                    if not tentativa:
+                        continue
+                raise EntregaIfoodIndisponivel(
+                    "Não foi possível consultar os eventos de entrega do iFood."
+                ) from None
+
+    def _ler_eventos(self):
         token = self._autenticar()
         endereco = f"{URL_API_IFOOD}/events/v1.0/events:polling?excludeHeartbeat=true"
         requisicao = Request(
@@ -391,16 +405,9 @@ class SobDemandaIfood:
                 "Accept": "application/json",
             },
         )
-        try:
-            eventos = _enviar(requisicao)
-            if eventos is not None and not isinstance(eventos, list):
-                raise ValueError
-        except (OSError, ValueError) as erro:
-            if getattr(erro, "code", None) == 401:
-                self._renovar_em = 0
-            raise EntregaIfoodIndisponivel(
-                "Não foi possível consultar os eventos de entrega do iFood."
-            ) from None
+        eventos = _consultar(requisicao)
+        if eventos is not None and not isinstance(eventos, list):
+            raise ValueError
         return eventos or []
 
     @_medir

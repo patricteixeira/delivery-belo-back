@@ -481,3 +481,88 @@ def test_atendente_nao_rearma_impressao(operacao):
         ).status_code
         == 403
     )
+
+
+def alertas(cliente):
+    return (
+        cliente.get("/api/administracao/unidades/bh/pedidos/").json().get("alertas", [])
+    )
+
+
+def test_avisa_sem_impressao_apos_um_minuto_e_remove_apos_disparo(operacao):
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    assert not alertas(cliente)
+    comanda = pedido.comanda_automatica
+    comanda.criado_em = timezone.now() - timedelta(seconds=61)
+    comanda.save(update_fields=["criado_em"])
+    avisos = alertas(cliente)
+    assert [a["codigo"] for a in avisos] == ["impressao"]
+    assert pedido.numero in avisos[0]["mensagem"]
+    assert pedido.cliente_telefone not in str(avisos)
+    estacao = uuid4()
+    reserva = reservar(cliente, estacao).json()
+    assert enviar(cliente, reserva, estacao).status_code == 200
+    assert registrar_disparo(cliente, reserva, estacao).status_code == 200
+    assert not alertas(cliente)
+
+
+def test_alerta_de_corrida_incerta_sem_nova_solicitacao(operacao):
+    from pedidos.models import EntregaIfood
+
+    unidade, _, cliente = operacao
+    pedido, _ = pagar(unidade)
+    entrega = EntregaIfood.objects.create(pedido=pedido, estado="incerto")
+    assert [a["codigo"] for a in alertas(cliente)] == ["entrega"]
+    entrega.refresh_from_db()
+    assert entrega.estado == "incerto"
+
+
+def test_alerta_de_pagamento_em_consulta_atrasada_sem_aprovar(operacao):
+    unidade, _, cliente = operacao
+    pagamento = criar_pagamento(unidade, criar_pedido_simples(unidade))
+    pagamento.expira_em = timezone.now() - timedelta(minutes=2)
+    pagamento.save(update_fields=["expira_em"])
+    assert [a["codigo"] for a in alertas(cliente)] == ["pagamento"]
+    pagamento.refresh_from_db()
+    assert pagamento.estado == "pendente"
+
+
+def test_fila_sem_consulta_extra_por_comanda(operacao, django_assert_max_num_queries):
+    from pedidos.serializadores import PedidoAdministrativoSerializer
+    from pedidos.servicos import consultar_fila_pedidos
+
+    unidade, _, _ = operacao
+    for numero in range(2, 6):
+        pedido = criar_pedido_simples(unidade)
+        pedido.numero = f"BH-{numero:03}"
+        pedido.save(update_fields=["numero"])
+        aprovar_pagamento(criar_pagamento(unidade, pedido).id)
+    with django_assert_max_num_queries(6):
+        assert (
+            len(
+                PedidoAdministrativoSerializer(
+                    consultar_fila_pedidos(unidade=unidade), many=True
+                ).data
+            )
+            == 4
+        )
+
+
+def test_lote_de_40_pagamentos_com_reentrega_preserva_comandas_e_valores(operacao):
+    from pedidos.models import ComandaImpressao, Pedido
+
+    unidade, _, cliente = operacao
+    for numero in range(2, 42):
+        pedido = criar_pedido_simples(unidade)
+        pedido.numero = f"BH-{numero:03}"
+        pedido.save(update_fields=["numero"])
+        pagamento = criar_pagamento(unidade, pedido)
+        aprovar_pagamento(pagamento.id)
+        aprovar_pagamento(pagamento.id)
+    assert ComandaImpressao.objetos.por_unidade(unidade).count() == 40
+    assert Pedido.objetos.por_unidade(unidade).filter(estado="confirmado").count() == 40
+    fila = cliente.get("/api/administracao/unidades/bh/pedidos/").json()["pedidos"]
+    assert len(fila) == 40
+    assert len({item["numero"] for item in fila}) == 40
+    assert all(item["valores"]["total"] == "50.00" for item in fila)

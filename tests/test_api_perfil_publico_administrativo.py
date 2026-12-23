@@ -194,3 +194,55 @@ def test_isolamento_entre_unidades() -> None:
     resposta = _cliente_autenticado(gerente).get(_rota(outra))
 
     assert resposta.status_code == 403
+
+
+@pytest.mark.django_db
+def test_excecoes_por_data_incluem_dia_fechado_e_retorno_automatico():
+    from datetime import datetime
+
+    from unidades.servicos import calcular_aberto_agora, calcular_proxima_abertura
+
+    unidade = Unidade.objects.create(
+        nome="BH", slug="bh", endereco=ENDERECO, horarios_funcionamento=EXPEDIENTE
+    )
+    cliente = _cliente_autenticado(
+        _criar_operador(unidade, PapelUsuarioUnidade.GERENTE_UNIDADE)
+    )
+
+    def salvar(datas):
+        return cliente.patch(
+            _rota(unidade),
+            data=json.dumps({"horarios_especiais": datas}),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=_obter_token_csrf(cliente),
+        )
+
+    datas = [
+        {"data": "2026-12-24", "abre": "08:00", "fecha": "13:30"},
+        {"data": "2026-12-25"},
+    ]
+    assert salvar(datas).json().get("horarios_especiais") == datas
+    unidade.refresh_from_db()
+    assert unidade.horarios_funcionamento == EXPEDIENTE
+
+    def momento(texto):
+        return datetime.fromisoformat(texto + "-03:00")
+
+    assert calcular_aberto_agora(unidade, momento("2026-12-24T13:29"))
+    assert not calcular_aberto_agora(unidade, momento("2026-12-24T13:30"))
+    assert not calcular_aberto_agora(unidade, momento("2026-12-25T12:00"))
+    assert calcular_proxima_abertura(unidade, momento("2026-12-24T15:00")) == momento(
+        "2026-12-26T08:00"
+    )
+    assert calcular_aberto_agora(unidade, momento("2026-12-31T15:00"))
+    assert calcular_aberto_agora(unidade, momento("2027-01-08T12:00"))
+    for invalidos in [
+        datas + datas,
+        [{"data": "2026-02-30"}],
+        [{"data": "2026-12-24", "abre": "08:00"}],
+        [dict(datas[0], fecha="07:00")],
+    ]:
+        assert salvar(invalidos).status_code == 400
+    assert salvar([]).status_code == 200
+    unidade.refresh_from_db()
+    assert calcular_aberto_agora(unidade, momento("2026-12-25T12:00"))

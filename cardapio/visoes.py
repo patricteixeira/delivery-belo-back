@@ -281,10 +281,12 @@ class FotoProdutoAdministrativaView(BaseCardapioAdministrativoView):
 
 
 @api_view(["GET"])
-def servir_foto_publica(_request, slug_unidade, identificador):
+def servir_foto_publica(request, slug_unidade, identificador):
     try:
         arquivo = abrir_foto_publica(
-            slug_unidade=slug_unidade, identificador=identificador
+            slug_unidade=slug_unidade,
+            identificador=identificador,
+            miniatura=request.query_params.get("miniatura") == "1",
         )
     except RecursoPublicoNaoEncontrado:
         return responder_recurso_nao_encontrado()

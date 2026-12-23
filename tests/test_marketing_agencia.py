@@ -1,16 +1,15 @@
 import re
 from datetime import timedelta
-from io import BytesIO
 from uuid import uuid4
 
 import pytest
+import pyvips
 from cryptography.fernet import Fernet
 from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
-from PIL import Image
 
 from unidades.models import Unidade, VinculoUsuarioUnidade
 
@@ -260,11 +259,10 @@ def test_arte_local_e_envio_agendado_so_depois_da_hora(gestao, client, dados, ca
         client.post(rota, {"arquivo": SimpleUploadedFile("x.jpg", b"abc")}).status_code
         == 400
     )
-    foto = BytesIO()
-    Image.new("RGB", (20, 30)).save(foto, "JPEG")
-    arte = client.post(
-        rota, {"arquivo": SimpleUploadedFile("cafe.jpg", foto.getvalue())}
-    ).json()["arte"]
+    foto = pyvips.Image.black(20, 30, bands=3).jpegsave_buffer()
+    arte = client.post(rota, {"arquivo": SimpleUploadedFile("cafe.jpg", foto)}).json()[
+        "arte"
+    ]
     assert Client().get(PUBLICO + "artes/" + arte + "/")["Content-Type"] == "image/jpeg"
     Unidade.objects.create(slug="sp", nome="Outra loja")
     assert (

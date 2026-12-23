@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from django.core.cache import cache
 
 from execucao.tarefas import TarefaComRegistroDeFalha
 
@@ -52,6 +53,7 @@ def conciliar_pix_periodico(identificador_gateway: str) -> None:
         conciliar_evento_pagamento(identificador_gateway)
     except GatewayPixIndisponivel:
         # A consulta seguinte já está agendada, sem retries simultâneos.
+        cache.set("belo:pix:atrasado", True, timeout=65)
         registro.warning("Consulta periódica de Pix indisponível neste ciclo.")
 
 

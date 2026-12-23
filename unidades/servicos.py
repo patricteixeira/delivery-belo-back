@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -276,6 +276,10 @@ def alterar_perfil_publico(*, unidade: Unidade, alteracoes: dict) -> Unidade:
         "horarios_funcionamento": unidade.horarios_funcionamento,
     }
     valores.update(alteracoes)
+    if "horarios_especiais" in alteracoes:
+        valores["horarios_especiais"] = normalizar_especiais(
+            alteracoes["horarios_especiais"]
+        )
     valores["endereco"] = _normalizar_endereco_unidade(valores["endereco"])
     valores["horarios_funcionamento"] = normalizar_horarios_semanais(
         valores["horarios_funcionamento"]
@@ -361,6 +365,52 @@ def _normalizar_endereco_unidade(endereco) -> dict[str, str]:
     return normalizado
 
 
+def normalizar_especiais(datas):
+    campo = "horarios_especiais"
+    if not isinstance(datas, list) or len(datas) > 100:
+        raise PerfilPublicoInvalido(campo, "Informe até 100 datas especiais.")
+    agenda = {}
+    for item in datas:
+        if not isinstance(item, dict) or set(item) not in (
+            {"data"},
+            {"data", "abre", "fecha"},
+        ):
+            raise PerfilPublicoInvalido(
+                campo, "Informe a data e os dois horários ou marque fechado."
+            )
+        try:
+            dia = date.fromisoformat(item["data"])
+        except (TypeError, ValueError) as erro:
+            raise PerfilPublicoInvalido(campo, "Informe uma data válida.") from erro
+        if dia.isoformat() != item["data"] or dia in agenda:
+            raise PerfilPublicoInvalido(
+                campo, "Informe cada data uma vez, no formato AAAA-MM-DD."
+            )
+        if "abre" in item:
+            try:
+                normalizar_horarios_semanais([{**item, "dia_semana": dia.weekday()}])
+            except PerfilPublicoInvalido as erro:
+                raise PerfilPublicoInvalido(
+                    campo, "Confira os horários dessa data."
+                ) from erro
+        agenda[dia] = item
+    return [agenda[dia] for dia in sorted(agenda)]
+
+
+def expediente_do_dia(unidade, dia):
+    for especial in unidade.horarios_especiais or []:
+        if especial["data"] == dia.isoformat():
+            return especial if "abre" in especial else None
+    return next(
+        (
+            item
+            for item in unidade.horarios_funcionamento or []
+            if item.get("dia_semana") == dia.weekday()
+        ),
+        None,
+    )
+
+
 def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> bool:
     """Diz se a unidade está dentro do expediente, no fuso dela.
 
@@ -372,13 +422,8 @@ def calcular_aberto_agora(unidade: Unidade, momento: datetime | None = None) -> 
     agora = (momento or timezone.now()).astimezone(fuso)
     hora_corrente = agora.strftime("%H:%M")
 
-    for horario in unidade.horarios_funcionamento or []:
-        if horario.get("dia_semana") != agora.weekday():
-            continue
-        # Intervalo fechado na abertura e aberto no fechamento.
-        return horario["abre"] <= hora_corrente < horario["fecha"]
-
-    return False
+    horario = expediente_do_dia(unidade, agora.date())
+    return horario is not None and horario["abre"] <= hora_corrente < horario["fecha"]
 
 
 def calcular_estado_cardapio(
@@ -415,12 +460,11 @@ def calcular_proxima_abertura(
     """
     fuso = ZoneInfo(unidade.fuso_horario)
     agora = (momento or timezone.now()).astimezone(fuso)
-    # Hoje e os sete dias seguintes cobrem qualquer expediente semanal.
-    for deslocamento in range(8):
+    # Cada exceção pode suprimir uma semana inteira se a loja só abre um dia.
+    for deslocamento in range(8 + 7 * len(unidade.horarios_especiais or [])):
         dia = agora.date() + timedelta(days=deslocamento)
-        for horario in unidade.horarios_funcionamento or []:
-            if horario.get("dia_semana") != dia.weekday():
-                continue
+        horario = expediente_do_dia(unidade, dia)
+        if horario:
             hora, minuto = (int(parte) for parte in horario["abre"].split(":"))
             abertura = datetime(dia.year, dia.month, dia.day, hora, minuto, tzinfo=fuso)
             if abertura > agora:
