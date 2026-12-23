@@ -255,3 +255,104 @@ def test_contato_apenas_com_email_nao_herda_visitas_de_outra_pessoa(
     assert not pessoa["telefone"]
     assert pessoa["nome"] == "Lia"
     assert post(equipe, CLIENTES, {"pessoa": pessoa["id"]})["historico"] == []
+
+
+PERMITIR_ACOES = {"permitir": True, "versao": "interacoes-v2"}
+
+
+def test_permissao_antiga_nao_autoriza_detalhes(equipe, client):
+    lote = {"eventos": [{"tipo": "abrir_sacola", "codigo": str(uuid4())}]}
+    post(client, VISITAS, lote, 403)
+    post(client, VISITAS, {"permitir": True})
+    assert not client.get(VISITAS).json().get("detalhada")
+    post(client, VISITAS, lote, 403)
+    post(client, VISITAS, PERMITIR_ACOES)
+    assert client.get(VISITAS).json()["detalhada"]
+    post(client, VISITAS, lote)
+    pessoa = post(equipe, CLIENTES, {})["clientes"][0]
+    assert pessoa["visitas"] == 0
+    assert post(equipe, CLIENTES, {"filtro": "viu_sem_comprar"})["total"] == 0
+    assert not post(equipe, CLIENTES, {"pessoa": pessoa["id"]})["historico"]
+    registro = post(
+        equipe, CLIENTES, {"pessoa": pessoa["id"], "incluir_interacoes": True}
+    )["historico"][0]
+    assert registro["acao"] == "Abrir sacola"
+    post(client, VISITAS, {"permitir": False})
+    post(client, VISITAS, lote, 403)
+    assert post(equipe, CLIENTES, {})["total"] == 0
+
+
+def test_tempo_cliques_e_movimentos_vinculados_ao_pedido(
+    equipe, compra_bh, monkeypatch
+):
+    _, dados = compra_bh
+    navegador = APIClient()
+    produto = dados["itens"][0]["produto_id"]
+    post(navegador, VISITAS, PERMITIR_ACOES)
+
+    def evento(tipo, **campos):
+        return {"tipo": tipo, "codigo": str(uuid4()), "produto_id": produto, **campos}
+
+    visita = evento("visita", tempo_ms=2500)
+    lote = {
+        "eventos": [
+            visita,
+            evento("ampliar_foto"),
+            evento("adicionar", quantidade=3),
+            evento("retirar", quantidade=2),
+        ]
+    }
+    post(navegador, VISITAS, lote)
+    post(navegador, VISITAS, {"eventos": [dict(visita, tempo_ms=72340)]})
+    post(navegador, VISITAS, lote)
+    hora_pedido = timezone.now() + timedelta(seconds=80)
+    monkeypatch.setattr(timezone, "now", lambda: hora_pedido)
+    assert comprar(navegador, dados, lembrar_cliente=True).status_code == 201
+    for filtro in ("viu_sem_comprar", "adicionou", "retirou", "clicou"):
+        pessoa = post(equipe, CLIENTES, {"busca": "espresso", "filtro": filtro})[
+            "clientes"
+        ][0]
+        assert pessoa["visitas"] == 1
+        assert pessoa["sem_compra"] == 1
+        assert pessoa["nome"] == "Pessoa Teste"
+    eventos = post(
+        equipe, CLIENTES, {"pessoa": pessoa["id"], "incluir_interacoes": True}
+    )["historico"]
+    assert [e["tipo"] for e in eventos] == [
+        "pedido",
+        "retirar",
+        "adicionar",
+        "clique",
+        "visita",
+    ]
+    assert eventos[1]["quantidade"] == 2
+    assert eventos[2]["quantidade"] == 3
+    assert eventos[3]["acao"] == "Ampliar foto"
+    assert eventos[4]["tempo_ms"] == 72340
+    assert all(e["produto"] == "Espresso" for e in eventos[1:])
+    post(navegador, VISITAS, {"permitir": False})
+    assert len(post(equipe, CLIENTES, {"pessoa": pessoa["id"]})["historico"]) == 1
+
+
+def test_lote_so_aceita_acoes_conhecidas_sem_dados_livres(equipe, compra_bh, client):
+    _, dados = compra_bh
+    post(client, VISITAS, PERMITIR_ACOES)
+    item = {
+        "tipo": "adicionar",
+        "codigo": str(uuid4()),
+        "produto_id": dados["itens"][0]["produto_id"],
+        "quantidade": 2,
+    }
+    for campos in (
+        {"quantidade": 0},
+        {"tipo": "texto"},
+        {"observacao": "segredo"},
+        {"telefone": "31"},
+        {"tempo_ms": 1},
+        {"codigo": "x"},
+        {"tipo": "visita", "tempo_ms": -1},
+    ):
+        post(client, VISITAS, {"eventos": [item, {**item, **campos}]}, 400)
+    post(client, VISITAS, {"eventos": [{**item, "produto_id": 999999}]}, 404)
+    post(client, VISITAS, {"eventos": [item] * 21}, 400)
+    assert post(equipe, CLIENTES, {})["total"] == 0

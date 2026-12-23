@@ -786,6 +786,15 @@ def _grupos_com_preco_pendente(unidade):
     )
 
 
+def nomes_de_produtos_publicos(unidade, identificadores):
+    agora = timezone.localtime(timezone.now(), ZoneInfo(unidade.fuso_horario))
+    return dict(
+        _produtos_publicos_da_unidade(unidade, agora)
+        .filter(categoria__ativo=True, id__in=identificadores)
+        .values_list("id", "nome")
+    )
+
+
 def obter_produto_publico(
     slug_unidade: str, produto_id: int, *, incluir_adicionais_sem_preco: bool = False
 ) -> Produto:

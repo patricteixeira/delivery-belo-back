@@ -22,6 +22,7 @@ from clientes.servicos import consultar_cliente
 from unidades.models import Unidade
 from unidades.servicos import RecursoPublicoNaoEncontrado
 
+from .interacoes import VERSAO, registrar_lote
 from .models import PermissaoVisitas, VisitaProduto
 
 PRAZO = timedelta(days=90)
@@ -74,20 +75,23 @@ def vincular_visitas(request, pedido):
         )
 
 
-def registrar_escolha(unidade, permissao, aceitar):
+def registrar_escolha(unidade, permissao, aceitar, versao="visitas-v1"):
     if aceitar and not settings.MARKETING_SOMENTE_META:
         raise PermissionDenied()
     if aceitar and permissao:
-        return Response({"escolha": True})
+        if versao == VERSAO and permissao.versao != VERSAO:
+            permissao.versao = versao
+            permissao.save(update_fields=["versao"])
+        return Response({"escolha": True, "detalhada": permissao.versao == VERSAO})
     if permissao:
         permissao.delete()
     codigo = RECUSA
     if aceitar:
         codigo = secrets.token_urlsafe(32)
         PermissaoVisitas.objetos.por_unidade(unidade).create(
-            unidade=unidade, resumo=resumo(codigo)
+            unidade=unidade, resumo=resumo(codigo), versao=versao
         )
-    resposta = Response({"escolha": aceitar})
+    resposta = Response({"escolha": aceitar, "detalhada": aceitar and versao == VERSAO})
     resposta.set_cookie(
         nome_cookie(unidade),
         codigo,
@@ -114,8 +118,8 @@ class VisitasView(APIView):
         escolha = None
         if request.COOKIES.get(nome_cookie(unidade)) == RECUSA:
             escolha = False
-        elif permissao_atual(request, unidade):
-            escolha = True
+        elif permissao := permissao_atual(request, unidade):
+            return Response({"escolha": True, "detalhada": permissao.versao == VERSAO})
         return Response({"escolha": escolha})
 
     @transaction.atomic
@@ -128,28 +132,57 @@ class VisitasView(APIView):
             request.data["permitir"], bool
         ):
             return registrar_escolha(unidade, permissao, request.data["permitir"])
-        if set(request.data) != {"produto_id"}:
-            raise serializers.ValidationError("Informe apenas o produto.")
-        if not permissao or not settings.MARKETING_SOMENTE_META:
-            raise PermissionDenied()
-        produto_id = serializers.IntegerField(
-            min_value=1, max_value=2**63 - 1
-        ).run_validation(request.data["produto_id"])
-        try:
-            produto = obter_produto_publico(slug_unidade, produto_id)
-        except RecursoPublicoNaoEncontrado as erro:
-            raise NotFound() from erro
-        acesso = request.COOKIES.get(NOME_COOKIE)
-        cliente = consultar_cliente(slug_unidade, acesso) if acesso else None
-        telefone = cliente["telefone"] if cliente else ""
-        lista = VisitaProduto.objetos.por_unidade(unidade)
-        campos = {
-            "permissao": permissao,
-            "telefone": telefone,
-            "produto_id": produto.pk,
-        }
-        if not lista.filter(
-            **campos, criado_em__gt=timezone.now() - timedelta(seconds=10)
-        ).exists():
-            lista.create(unidade=unidade, nome_produto=produto.nome, **campos)
-        return Response({"ok": True})
+        if request.data.get("permitir") is True and request.data == {
+            "permitir": True,
+            "versao": VERSAO,
+        }:
+            return registrar_escolha(unidade, permissao, True, VERSAO)
+        if set(request.data) == {"eventos"}:
+            if (
+                not permissao
+                or permissao.versao != VERSAO
+                or not settings.MARKETING_SOMENTE_META
+            ):
+                raise PermissionDenied()
+            registrar_lote(
+                unidade,
+                permissao,
+                telefone_cliente(request, slug_unidade),
+                request.data["eventos"],
+            )
+            return Response({"ok": True})
+        return registrar_abertura(request, unidade, permissao)
+
+
+def telefone_cliente(request, slug_unidade):
+    acesso = request.COOKIES.get(NOME_COOKIE)
+    cliente = consultar_cliente(slug_unidade, acesso) if acesso else None
+    return cliente["telefone"] if cliente else ""
+
+
+def registrar_abertura(request, unidade, permissao):
+    slug_unidade = unidade.slug
+    if set(request.data) != {"produto_id"}:
+        raise serializers.ValidationError("Informe apenas o produto.")
+    if not permissao or not settings.MARKETING_SOMENTE_META:
+        raise PermissionDenied()
+    produto_id = serializers.IntegerField(
+        min_value=1, max_value=2**63 - 1
+    ).run_validation(request.data["produto_id"])
+    try:
+        produto = obter_produto_publico(slug_unidade, produto_id)
+    except RecursoPublicoNaoEncontrado as erro:
+        raise NotFound() from erro
+    telefone = telefone_cliente(request, slug_unidade)
+    lista = VisitaProduto.objetos.por_unidade(unidade)
+    campos = {
+        "permissao": permissao,
+        "telefone": telefone,
+        "produto_id": produto.pk,
+        "tipo": "visita",
+    }
+    if not lista.filter(
+        **campos, criado_em__gt=timezone.now() - timedelta(seconds=10)
+    ).exists():
+        lista.create(unidade=unidade, nome_produto=produto.nome, **campos)
+    return Response({"ok": True})

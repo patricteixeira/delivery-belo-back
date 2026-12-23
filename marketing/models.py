@@ -38,10 +38,19 @@ class PermissaoVisitas(ModeloComEscopoDeUnidade):
 class VisitaProduto(ModeloComEscopoDeUnidade):
     permissao = models.ForeignKey(PermissaoVisitas, on_delete=models.CASCADE)
     telefone = models.CharField(max_length=16, blank=True)
-    produto_id = models.PositiveBigIntegerField()
+    produto_id = models.PositiveBigIntegerField(null=True)
     nome_produto = models.CharField(max_length=140)
+    tipo = models.CharField(max_length=32, default="visita", db_default="visita")
+    codigo = models.UUIDField(null=True)
+    tempo_ms = models.PositiveIntegerField(null=True)
+    quantidade = models.PositiveSmallIntegerField(null=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["permissao", "codigo"], name="marketing_evento_unico"
+            )
+        ]
         indexes = [
             models.Index(fields=["unidade", "telefone", "criado_em"]),
             models.Index(fields=["unidade", "criado_em"]),

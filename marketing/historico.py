@@ -2,7 +2,7 @@ import re
 import unicodedata
 
 from django.core.paginator import Paginator
-from django.db.models import Count, Exists, Max, OuterRef, Q, Window
+from django.db.models import Count, Exists, Max, OuterRef, Q, Sum, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -15,10 +15,17 @@ from rest_framework.response import Response
 from mensagens.models import Contato
 from pedidos.models import EstadoPedido, Pedido
 
+from .interacoes import CLIQUES, MOVIMENTOS
 from .models import VisitaProduto
 from .servicos import ativas
 from .visitas import PRAZO
 from .visoes import AdministracaoMarketingView
+
+FILTROS_ACOES = {
+    "adicionou": {"adicionar"},
+    "retirou": {"retirar"},
+    "clicou": set(CLIQUES),
+}
 
 SEM_VENDA = (EstadoPedido.CRIADO, EstadoPedido.CANCELADO)
 
@@ -26,10 +33,18 @@ SEM_VENDA = (EstadoPedido.CRIADO, EstadoPedido.CANCELADO)
 class Consulta(serializers.Serializer):
     busca = serializers.CharField(max_length=100, allow_blank=True, default="")
     filtro = serializers.ChoiceField(
-        choices=["todos", "comprou", "sem_compra", "viu_sem_comprar", "autorizou"],
+        choices=[
+            "todos",
+            "comprou",
+            "sem_compra",
+            "viu_sem_comprar",
+            "autorizou",
+            *FILTROS_ACOES,
+        ],
         default="todos",
     )
     pagina = serializers.IntegerField(min_value=1, default=1)
+    incluir_interacoes = serializers.BooleanField(default=False)
     pessoa = serializers.CharField(max_length=64, default="")
 
 
@@ -56,6 +71,9 @@ def agrupar(unidade, pedidos, visitas, consulta):
                 "compras": 0,
                 "visitas": 0,
                 "sem_compra": 0,
+                "cliques": 0,
+                "adicionados": 0,
+                "retirados": 0,
                 "canais": [],
                 "ultima_atividade": data,
             }
@@ -119,26 +137,26 @@ def incluir_visitas(visitas, pedidos, consulta, incluir):
     correspondencias = set()
     for linha in (
         visitas.order_by()
-        .values("telefone", "permissao_id", "nome_produto")
+        .values("telefone", "permissao_id", "nome_produto", "tipo")
         .annotate(
             ultima=Max("criado_em"),
             contador=Count("id"),
-            pendentes=Count("id", filter=Q(comprou=False)),
+            pendentes=Count("id", filter=Q(tipo="visita", comprou=False)),
+            unidades=Sum("quantidade"),
         )
     ):
         telefone = linha["telefone"]
         chave = telefone or linha["permissao_id"]
         pessoa = incluir(chave, telefone, linha["ultima"])
-        pessoa["visitas"] += linha["contador"]
-        pessoa["sem_compra"] += linha["pendentes"]
+        computar(pessoa, linha)
         if (
             busca
             and busca in texto(linha["nome_produto"])
-            and (consulta["filtro"] != "viu_sem_comprar" or linha["pendentes"])
+            and corresponde(linha, consulta["filtro"])
         ):
             correspondencias.add(chave)
 
-    if busca and consulta["filtro"] != "viu_sem_comprar":
+    if busca and consulta["filtro"] not in {"viu_sem_comprar", *FILTROS_ACOES}:
         for telefone, produto in (
             pedidos.order_by()
             .values_list("cliente_telefone", "itens__nome_snapshot")
@@ -147,6 +165,23 @@ def incluir_visitas(visitas, pedidos, consulta, incluir):
             if produto and busca in texto(produto):
                 correspondencias.add(telefone)
     return correspondencias
+
+
+def corresponde(linha, filtro):
+    if filtro == "viu_sem_comprar":
+        return linha["pendentes"] > 0
+    return filtro not in FILTROS_ACOES or linha["tipo"] in FILTROS_ACOES[filtro]
+
+
+def computar(pessoa, linha):
+    if linha["tipo"] == "visita":
+        pessoa["visitas"] += linha["contador"]
+        pessoa["sem_compra"] += linha["pendentes"]
+    elif linha["tipo"] in MOVIMENTOS:
+        campo = "adicionados" if linha["tipo"] == "adicionar" else "retirados"
+        pessoa[campo] += linha["unidades"]
+    else:
+        pessoa["cliques"] += linha["contador"]
 
 
 def filtrar(pessoas, consulta, correspondencias):
@@ -174,12 +209,24 @@ def filtrar(pessoas, consulta, correspondencias):
             continue
         if {
             "todos": True,
+            "clicou": pessoa["cliques"],
+            "adicionou": pessoa["adicionados"],
+            "retirou": pessoa["retirados"],
             "comprou": pessoa["compras"],
             "sem_compra": not pessoa["compras"],
             "viu_sem_comprar": pessoa["sem_compra"],
             "autorizou": pessoa["canais"],
         }[consulta["filtro"]]:
             yield chave, pessoa
+
+
+def evento_painel(item):
+    base = {"produto": item.nome_produto}
+    if item.tipo == "visita":
+        return dict(base, tipo="visita", comprou=item.comprou, tempo_ms=item.tempo_ms)
+    if item.tipo in MOVIMENTOS:
+        return dict(base, tipo=item.tipo, quantidade=item.quantidade)
+    return dict(base, tipo="clique", acao=CLIQUES[item.tipo])
 
 
 def historico(chave, pessoa, pedidos, visitas, pagina):
@@ -218,17 +265,11 @@ def historico(chave, pessoa, pedidos, visitas, pagina):
         for pedido in pedidos_pagina
     }
     detalhes.update(
-        {
-            ("visita", visita.pk): {
-                "produto": visita.nome_produto,
-                "comprou": visita.comprou,
-            }
-            for visita in visitas_pagina
-        }
+        {("visita", visita.pk): evento_painel(visita) for visita in visitas_pagina}
     )
     return {
         "historico": [
-            dict(data=data, tipo=tipo, **detalhes[tipo, pk])
+            {"data": data, "tipo": tipo, **detalhes[tipo, pk]}
             for data, tipo, pk in parte
             if (tipo, pk) in detalhes
         ],
@@ -263,6 +304,9 @@ class ClientesView(AdministracaoMarketingView):
         pessoas = agrupar(unidade, pedidos, visitas, dados)
         if dados["pessoa"]:
             for chave, pessoa in pessoas:
+                # Versões anteriores do painel exibem apenas pedidos e visitas.
+                if not dados["incluir_interacoes"]:
+                    visitas = visitas.filter(tipo="visita")
                 return Response(
                     historico(chave, pessoa, pedidos, visitas, dados["pagina"])
                 )
